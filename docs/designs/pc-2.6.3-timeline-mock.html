@@ -444,6 +444,17 @@
   .wf-bar.pill { justify-content: center; padding: 0 11px; border-radius: 11px; }
   /* 긴 기간 위쪽 고정 줄: the long periods' band over the rows. */
   .wf-band { position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: none; background: #121519; border-bottom: 1px solid #2b303b; box-shadow: 0 6px 12px -8px #000c; }
+
+  /* ---------- Final ---------- */
+  .pieces { width: auto; }
+  /* Head: ‹ 오늘 › on the left, the range centred in the row (the narrow layout drops hdr-center). */
+  .tc-row1 { position: relative; }
+  .tc-ctl { display: flex; align-items: center; gap: 8px; }
+  .tc-head.hdr-center .tc-title { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+  .tc-head.hdr-center .tc-nav.first + .tc-title .tc-jump { margin-left: 0; }
+  .win-wgrip { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; color: #6b7587; font-size: 11.5px; cursor: ew-resize; user-select: none; }
+  .win-wgrip:hover { background: #1a1e25; color: #a0aaba; }
+  .wf-bar.bare { padding: 0; }
 </style>
 </head>
 <body>
@@ -607,11 +618,12 @@ Object.assign(I, {
 })();
 
 // ---------- State ----------
-// Confirmed: rounds 1–2, 빈 자리에 채우기 in the view options' timeline item, bars in the soft fill
-// with thin edges (round 3: a 2px line at each real end, 1px top and bottom lines fading in from it).
-// Open: the date-only look (donly), the head (hdr), how rows go on over time (flow).
+// Everything is decided: 계단 반복 rows (빈 자리에 채우기 in the view options' timeline item), bars in
+// the soft fill with a 1px line at each real end and 1px top and bottom lines, the date-only due as
+// a soft day bar with "하루", the range in the middle of the head with ‹ 오늘 › fixed on the left
+// (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
 const s = {
-  pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
+  winW: 1440, pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -639,7 +651,7 @@ const quickAdd = day => `<div class="tc-quick"><div class="qa-in"><span class="q
   <div class="qa-chips"><span class="qa-chip on">${I.cal}<span>${mdK(day)}</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div></div>`;
 
 // ---------- The waterfall ----------
-const AXH = 47, ROW = 32;
+const AXH = 47, ROW = 32, GAP = 8; // GAP: a name outside its bar keeps 8px from it
 const MIN_PPH = 0.75, MAX_PPH = 400; // 6 weeks … under 2 hours in the 765px plot
 const v = { t0: TODAY - DAY, pph: 4.5, y: 0 };
 let C = null, pendingReset = false, pendingFollow = false;
@@ -747,36 +759,30 @@ function settle() {
 }
 
 // ----- Bars -----
-// A line along the top and the bottom that is strong at a real end and fades within 30% of the
-// bar (44px at most), so a short bar keeps a clear middle.
-function edgeLine(c, w, l, r, alpha = 'd0') {
-  const k = Math.min(44, w * .3), S = c + alpha, T = c + '00';
-  return `linear-gradient(90deg, ${l ? S : T} 0px, ${T} ${k.toFixed(1)}px, ${T} ${(w - k).toFixed(1)}px, ${r ? S : T} ${w.toFixed(1)}px)`;
+// A 1px line along the top and the bottom, the whole length, a little stronger near a real end.
+function edgeLine(c, w, l, r, strong = 'b3', mid = '59') {
+  const k = Math.min(36, w * .3), S = c + strong, M = c + mid;
+  return `linear-gradient(90deg, ${l ? S : M} 0px, ${M} ${k.toFixed(1)}px, ${M} ${(w - k).toFixed(1)}px, ${r ? S : M} ${w.toFixed(1)}px)`;
 }
 const lined = (g, fill) => `background:${g} left top/100% 1px no-repeat, ${g} left bottom/100% 1px no-repeat, ${fill}`;
+const ends = (c, l, r) => [l && `inset 1px 0 0 ${c}`, r && `inset -1px 0 0 ${c}`].filter(Boolean).join(', ') || 'none';
+// A period: 1px lines at both real ends. A date-only due: its day, softer, with both ends too (it is
+// all inside that day). A due: a 1px line at the due, the top and bottom lines fading out to the left.
 function paint(t, kind, donly, w, l, r) {
   const c = CATS[t.cat].color;
-  if (donly) {
-    if (s.donly === 'old') return `background:${c}12;border:1px dashed ${c}b0`;
-    if (s.donly === 'soft') return lined(edgeLine(c, w, l, r, '80'), `${c}14`);
-    if (s.donly === 'hatch') return lined(edgeLine(c, w, l, r, '80'), `repeating-linear-gradient(135deg, ${c}40 0 1.5px, transparent 1.5px 7px), ${c}0c`);
-    return `background:${c}2e;box-shadow:inset 0 0 0 1px ${c}80`;
-  }
-  if (kind === 'tail') return `${lined(edgeLine(c, w, false, true), `${c}40`)};box-shadow:inset -2px 0 0 ${c}`;
-  const sh = [l && `inset 2px 0 0 ${c}`, r && `inset -2px 0 0 ${c}`].filter(Boolean).join(', ') || 'none';
-  return `${lined(edgeLine(c, w, l, r), `${c}38`)};box-shadow:${sh}`;
+  if (donly) return `${lined(edgeLine(c, w, l, r, '99', '40'), `${c}14`)};box-shadow:${ends(c + 'b3', l, r)}`;
+  if (kind === 'tail') return `${lined(`linear-gradient(90deg, ${c}00 0px, ${c}b3 100%)`, `${c}40`)};box-shadow:inset -1px 0 0 ${c}`;
+  return `${lined(edgeLine(c, w, l, r), `${c}38`)};box-shadow:${ends(c, l, r)}`;
 }
 const doneCls = t => t.done ? 'dim wf-done' : '';
 
 function waterfall() {
-  const title = `<h1 class="tc-title"><span class="tc-jump ${s.hdr === 'fixed' ? 'fixedw' : ''}" data-tip="날짜로 가기"><span class="tc-jump-t" data-wtitle></span><span class="c">${I.chev}</span></span></h1>`;
-  const nav = `<span class="tc-nav ${s.hdr === 'navFirst' ? 'first' : s.hdr === 'right' ? 'right' : ''} ${s.hdr !== 'old' ? 'is-new' : ''}"><span class="tc-ghost" data-act="nav" data-d="-1" data-navprev data-tip="하루 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="nav" data-d="0" data-tip="지금으로">오늘</span><span class="tc-ghost" data-act="nav" data-d="1" data-tip="하루 뒤 · Shift 한 주 뒤">${I.next()}</span></span>`;
-  const tail = `${viewSeg()}<span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span>`;
-  const row1 = s.hdr === 'navFirst' ? `${nav}${title}<span class="tc-push"></span>${tail}`
-    : s.hdr === 'right' ? `${title}<span class="tc-push"></span>${nav}${tail}`
-    : `${title}${nav}<span class="tc-push"></span>${tail}`;
+  const title = `<h1 class="tc-title"><span class="tc-jump" data-tip="날짜로 가기"><span class="tc-jump-t" data-wtitle></span><span class="c">${I.chev}</span></span></h1>`;
+  const nav = `<span class="tc-nav first" data-navbox><span class="tc-ghost" data-act="nav" data-d="-1" data-navprev data-tip="하루 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="nav" data-d="0" data-tip="지금으로">오늘</span><span class="tc-ghost" data-act="nav" data-d="1" data-tip="하루 뒤 · Shift 한 주 뒤">${I.next()}</span></span>`;
+  const tail = `<span class="tc-ctl" data-ctl>${viewSeg()}<span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span></span>`;
+  const row1 = `${nav}${title}<span class="tc-push"></span>${tail}`;
   return `<div class="tc">
-    <div class="tc-head" data-hdr><div class="tc-row1">${row1}</div>
+    <div class="tc-head hdr-center" data-hdr><div class="tc-row1">${row1}</div>
       <p class="tc-finding" data-wfind></p></div>
     <div class="wf lk-a" data-wf>
       <div class="wf-plot">
@@ -896,15 +902,15 @@ function itemHtml(i, W, X, next) {
     const vis = Math.min(dr, W) - Math.max(dl, 0), need = labelW(t) + 16 + (cl ? 12 : 0);
     let inner = '', out = '';
     if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
-    else out = lab(dr + 6);
-    return `<div class="wf-bar ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
+    else if (vis >= 4) out = lab(dr + GAP);
+    return `<div class="wf-bar ${inner ? '' : 'bare'} ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
   }
   const Xd = X(g.b), lw = labelW(t) + 4;
   if (Xd < 0 || Xd > W + 10) return '';
   const a = Math.min(X(g.a), Xd - 18);
   const bar = `<div class="wf-tail ${dc} ${sel}" style="left:${a.toFixed(1)}px;width:${(Xd - a).toFixed(1)}px;${paint(t, 'tail', false, Xd - a, false, true)}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`;
-  if (Xd + 6 + lw > roomR && a - 6 - lw > 6) return bar + lab(a - 6 - lw, lw, 'end');
-  return bar + lab(Xd + 6);
+  if (Xd + GAP + lw > roomR && a - GAP - lw > 6) return bar + lab(a - GAP - lw, lw, 'end');
+  return bar + lab(Xd + GAP);
 }
 function rowHtml(r, y, W, X, hints = s.flow !== 'stair' && s.flow !== 'view') {
   let html = '';
@@ -930,7 +936,7 @@ function headerUpdate(t1) {
   let openN = 0, overN = 0;
   for (const t of TASKS) { if (t.done || t.end == null) continue; if (t.end < NOW) overN++; if (t.end >= v.t0 && t.end < t1) openN++; }
   const title = rangeTitle(a, b), find = `${spanLabel(t1 - v.t0)} · ${openN ? `남은 할 일 ${openN}개` : '남은 할 일이 없어요'}${overN ? ` · <b>기한 지난 할 일 ${overN}개</b>` : ''}`;
-  if (title + find !== lastHead) { lastHead = title + find; if (C.title) C.title.textContent = title; if (C.find) C.find.innerHTML = find; }
+  if (title + find !== lastHead) { lastHead = title + find; if (C.title) C.title.textContent = title; if (C.find) C.find.innerHTML = find; fitHead(); }
   const key = a + ':' + b;
   if (key !== lastShown) { lastShown = key; document.querySelectorAll('.tp-mm-c[data-day]').forEach(el => { const d = +el.dataset.day; el.classList.toggle('shown', d >= a && d <= b); }); }
 }
@@ -969,6 +975,16 @@ function renderChart() {
   } else C.vbar.style.display = 'none';
   headerUpdate(t1);
   markChart();
+}
+
+// The range sits in the middle of the head row; when it would come within 12px of ‹ 오늘 › or the
+// right-hand buttons, it goes back right after ‹ 오늘 ›.
+function fitHead() {
+  const head = document.querySelector('[data-hdr]');
+  if (!head) return;
+  const row = head.querySelector('.tc-row1').getBoundingClientRect(), nav = head.querySelector('[data-navbox]').getBoundingClientRect();
+  const ctl = head.querySelector('[data-ctl]').getBoundingClientRect(), w = head.querySelector('.tc-jump').offsetWidth, mid = row.left + row.width / 2;
+  head.classList.toggle('hdr-center', mid - w / 2 >= nav.right + 12 && mid + w / 2 <= ctl.left - 12);
 }
 
 // ----- Animation: wheel zoom (eased toward a target, around the mouse), moves, fling -----
@@ -1141,33 +1157,17 @@ function settingsHtml() {
         ${srow('업데이트 후 변경 내용 보기', '새 버전으로 바뀐 뒤 처음 열 때 바뀐 점을 창으로 보여 줘요.', '<span class="settings-toggle on"></span>')}
       </div></div></main></div></div>`;
 }
-const mainWin = () => `<div class="win" style="height:${s.winH}px">${topBar()}<div class="body">${sidebar()}${waterfall()}<div class="splitter"></div>${panel()}</div>${settingsHtml()}</div>
-  <div class="win-cap"></div>`;
+const mainWin = () => `<div class="win" style="width:${s.winW}px;height:${s.winH}px">${topBar()}<div class="body">${sidebar()}${waterfall()}<div class="splitter"></div>${panel()}</div>${settingsHtml()}</div>
+  <div class="win-cap"><span class="win-wgrip" data-wgrip title="두 번 누르면 1440px">⟷ 창 너비 ${s.winW}px · 좌우로 끌어서 바꾸기</span></div>`;
 
 // ---------- Notes ----------
 const closePops = () => { s.vm = false; s.settings = false; s.menu = null; };
-const OPTS = [
-  { key: 'donly', title: '날짜만 있는 기한 모양', at: '.wf-donly', show: () => closePops(),
-    items: [['old', '기존 (점선 막대)', '그날 0시 ~ 24시를 점선 막대로 (2차 모양)', 'old'],
-      ['soft', '옅은 하루 막대 + "하루"', '아주 옅은 채움에 위아래 얇은 선만, 양 끝 선은 없음(시작 · 끝이 없으니까). 이름 뒤에 작은 "하루"', 'rec'],
-      ['hatch', '빗금 하루 막대', '그날 칸을 옅은 빗금으로. 잘 띄지만 많으면 어수선'],
-      ['pill', '날짜 가운데 알약', '그날 가운데 이름 크기만 한 둥근 표시. 깔끔하지만 하루 길이가 안 보이고, 축소하면 옆 날로 넘침']] },
-  { key: 'hdr', title: '머리의 날짜 범위와 ‹ 오늘 ›', at: '[data-hdr] .tc-nav, [data-hdr] .tc-jump', show: () => closePops(),
-    items: [['old', '기존 (범위 다음에 ‹ 오늘 ›)', '범위 글자 길이가 바뀔 때마다 버튼이 좌우로 움직임', 'old'],
-      ['navFirst', '‹ 오늘 › 를 범위 앞에', '버튼이 늘 같은 자리, 범위는 그 뒤. 구글 캘린더 같은 순서', 'rec'],
-      ['fixed', '범위 칸 너비 고정', '범위 칸을 긴 범위만큼 잡아 둠. 짧은 범위면 버튼 앞이 비고, 해가 바뀌는 범위처럼 더 길면 여전히 밀림'],
-      ['right', '버튼을 오른쪽 끝으로', '보기 전환 왼쪽에 ‹ 오늘 ›. 안 움직이지만 범위 글자와 멀어짐']] },
-  { key: 'flow', title: '할 일이 쌓일 때 줄 흐름', at: '.wf-body', show: () => { closePops(); pendingFollow = true; },
-    items: [['old', '기존 (할 일마다 한 줄, 시작 순)', '가로로 옮기면 그 범위의 첫 할 일로 세로가 따라감. 6주 앞으로 가면 그 전에 시작한 긴 기간은 위로 밀려 안 보이고, 줄이 끝없이 늘어남', 'old'],
-      ['stair', '계단 반복', '화면에 들어가는 줄 수(약 19줄)만 씀. 다음 할 일은 한 줄 아래, 맨 아래에 닿으면 다시 맨 위부터. 긴 기간은 끝날 때까지 자기 줄을 지키고 다른 할 일은 그 줄을 건너뜀. 어디로 가도 세로 스크롤 없이 한 화면. 다시 맨 위로 돌아가는 곳에선 나중 할 일이 위에 옴(확대하면 잘 보임). 보기 옵션의 줄 배치는 "계단 반복 / 빈 자리에 채우기"', 'rec'],
-      ['view', '보이는 범위 기준', '옮기기를 멈추면 지금 보이는 할 일만 위에서부터 다시 줄 세움(줄이 미끄러지듯 이동). 범위 전체를 덮는 긴 기간은 맨 위. 6주 앞으로 가도 맨 위부터 차지만, 옮길 때마다 줄 순서가 바뀜'],
-      ['band', '긴 기간 위쪽 고정 줄', '3일 넘는 기간은 위쪽 띠에 모아 어디서든 보임. 나머지는 아래에서 한 줄씩(기존처럼), 가로로 옮기면 세로가 따라감']] },
-];
+const OPTS = []; // everything is decided
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
     <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
@@ -1310,7 +1310,7 @@ function choose(o, val) {
 }
 let shiftOn = false;
 // The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
-const PRIO = ['donly', 'hdr', 'flow'];
+const PRIO = [];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
@@ -1374,7 +1374,8 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.6.3 타임라인(워터폴) 시안 3차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  if (!OPTS.length) return 'PC 2.6.3 타임라인(워터폴) 시안 (확정)\n정할 것은 모두 정했어요.';
+  return 'PC 2.6.3 타임라인(워터폴) 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
@@ -1387,6 +1388,17 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => { if (e.target.matches('[data-nnew]')) { s.showNew = e.target.checked; render(); } });
 render();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { twCache.clear(); render(); });
+
+// The window's width (the grip under it): the head shows its narrow layout below about 1215px.
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-wgrip]'); if (!g) return;
+  e.preventDefault();
+  const x0 = e.clientX, w0 = s.winW;
+  const move = ev => { const w = Math.round(Math.max(1180, Math.min(1440, w0 + ev.clientX - x0))); if (w !== s.winW) { s.winW = w; render(); } };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+});
+document.addEventListener('dblclick', e => { if (e.target.closest('[data-wgrip]')) { s.winW = 1440; render(); } });
 </script>
 </body>
 </html>
