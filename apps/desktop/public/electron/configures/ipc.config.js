@@ -151,9 +151,11 @@ module.exports = function (s) {
     }
   });
 
-  s.register("system/maximize_window", (event, reqId, param) => {
+  // The title bar's maximize / 이전 크기로 button (#113): main toggles by the real state.
+  s.register("system/toggle_maximize_window", (event, reqId, param) => {
     let currentWindow = BrowserWindow.fromWebContents(event.sender);
-    if (currentWindow) currentWindow.maximize();
+    if (currentWindow)
+      s.sender("system/toggle_maximize_window", reqId, true, s.windowService.toggleMaximize(currentWindow));
   });
 
   s.register("system/minimize_window", (event, reqId, param) => {
@@ -161,15 +163,11 @@ module.exports = function (s) {
     if (currentWindow) currentWindow.minimize();
   });
 
-  s.register("system/restore_window", (event, reqId, param) => {
-    let currentWindow = BrowserWindow.fromWebContents(event.sender);
-    if (currentWindow) currentWindow.restore();
-  });
-
-  s.register("system/isMaximizable", (event, reqId, param) => {
+  // Whether the window is maximized now (#113: isMaximizable is true for any resizable window).
+  s.register("system/isMaximized", (event, reqId, param) => {
     let currentWindow = BrowserWindow.fromWebContents(event.sender);
     if (currentWindow)
-      s.sender("system/isMaximizable", reqId, true, currentWindow.isMaximizable());
+      s.sender("system/isMaximized", reqId, true, currentWindow.isMaximized());
   });
 
   s.register("system/modal", (event, reqId, _claimedId, route, options, parameter) => {

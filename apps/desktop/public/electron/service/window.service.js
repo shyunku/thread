@@ -32,6 +32,10 @@ class WindowService {
     this.pendingReveal = null;
     // Set from start until the first screen is known (#107): { timer }.
     this.firstScreen = null;
+    // Whether the main window was maximized last (#113): saved for a window that is minimized or
+    // hidden (a minimized window is not maximized), and set to the state a hidden workspace
+    // window will show with.
+    this.lastMaximized = false;
   }
 
   /**
@@ -189,11 +193,14 @@ class WindowService {
   // Saves the main window's place and size shortly after it moves or resizes, and when it closes.
   trackWindowState(window) {
     let timer = null;
+    window.on("maximize", () => { this.lastMaximized = true; });
+    window.on("unmaximize", () => { this.lastMaximized = false; });
+    const maximized = () => (window.isVisible() && !window.isMinimized() ? window.isMaximized() : this.lastMaximized);
     const save = () => {
       clearTimeout(timer);
       timer = null;
       if (!this.workspaceWindow || window.isDestroyed() || window.isFullScreen()) return;
-      saveWindowState(app, { ...window.getNormalBounds(), maximized: window.isMaximized() });
+      saveWindowState(app, { ...window.getNormalBounds(), maximized: maximized() });
     };
     const later = () => {
       clearTimeout(timer);
@@ -245,6 +252,7 @@ class WindowService {
     if (saved) w.setBounds(this.placeSaved(saved));
     this.workspaceWindow = true;
     const maximized = saved ? saved.maximized : !!old?.maximized;
+    this.lastMaximized = maximized;
     clearTimeout(this.pendingReveal?.timer);
     this.pendingReveal = null;
     if (visible || first) {
@@ -256,6 +264,15 @@ class WindowService {
       w.once("show", () => { if (this.workspaceWindow && !w.isDestroyed()) w.maximize(); });
     }
     return true;
+  }
+
+  // The title bar's maximize button (#113): by the window's real state, so it works whatever icon
+  // the button shows. Returns whether the window is maximized now.
+  toggleMaximize(window) {
+    if (!window || window.isDestroyed()) return false;
+    if (window.isMaximized()) window.unmaximize();
+    else window.maximize();
+    return window.isMaximized();
   }
 
   revealMainWindow({ maximize = true } = {}) {

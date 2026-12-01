@@ -17,9 +17,7 @@ const TopBar = ({ searchQuery = "", setSearchQuery }) => {
   const update = useReleaseAlert();
   const searchRef = useRef(null);
   useEffect(() => {
-    IpcSender.system.isMaximizable(({ success, data }) => {
-      if (success) setMaximized(data);
-    });
+    // Listening first, then asking: a change after the answer still comes (#113).
     const listener = IpcSender.onAll(
       "win_state_changed",
       ({ success, data }) => {
@@ -27,6 +25,9 @@ const TopBar = ({ searchQuery = "", setSearchQuery }) => {
           setMaximized(data === "maximize");
       }
     );
+    IpcSender.system.isMaximized(({ success, data }) => {
+      if (success) setMaximized(data === true);
+    });
     const onKeyDown = (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
@@ -93,9 +94,9 @@ const TopBar = ({ searchQuery = "", setSearchQuery }) => {
           aria-label={maximized ? "이전 크기로" : "최대화"}
           data-tip={maximized ? "이전 크기로" : "최대화"}
           onClick={() =>
-            maximized
-              ? IpcSender.system.restoreWindow()
-              : IpcSender.system.maximizeWindow()
+            IpcSender.system.toggleMaximizeWindow(({ success, data } = {}) => {
+              if (success) setMaximized(data === true);
+            })
           }
         >
           {maximized ? <VscChromeRestore /> : <VscChromeMaximize />}

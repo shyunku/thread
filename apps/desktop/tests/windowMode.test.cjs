@@ -7,7 +7,7 @@ const electron={app:{getPath:()=>dir},BrowserWindow:class{},screen:{getDisplayMa
 const load=Module._load;
 Module._load=function(request,...rest){return request==="electron"?electron:load.call(this,request,...rest);};
 const WindowService=require("../public/electron/service/window.service");
-const {saveWindowState}=require("../public/electron/modules/windowState");
+const {saveWindowState,loadWindowState}=require("../public/electron/modules/windowState");
 Module._load=load;
 test.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
 
@@ -120,4 +120,81 @@ test("a first screen that never says what it is still shows after a while",(t)=>
  assert.ok(login.showFirstScreen());
  assert.equal(lw.isVisible(),true);
  assert.equal(login.showFirstScreen(),false);
+});
+
+// #113: the title bar showed 이전 크기로 on a window that was not maximized and its button did
+// nothing (it asked isMaximizable, true for any resizable window, and restore() leaves a normal
+// window as it is). A window minimized or hidden while maximized was saved as not maximized.
+function trackedWindow(){
+ const w=fakeWindow(),handlers={};
+ let minimized=false;
+ const maximize=w.maximize;
+ w.on=(event,f)=>{(handlers[event]=handlers[event]||[]).push(f);};
+ w.emit=event=>(handlers[event]||[]).forEach(f=>f());
+ w.isMinimized=()=>minimized;
+ w.maximize=()=>{maximize();w.emit("maximize");};
+ // Windows: a window minimized from maximized is not maximized, and no unmaximize comes.
+ w.minimize=()=>{minimized=true;w.unmaximize();w.emit("minimize");};
+ w.restore=()=>{minimized=false;maximize();w.emit("restore");w.emit("maximize");};
+ return w;
+}
+
+test("the maximize button goes by the window's real state",()=>{
+ const service=new WindowService(),w=fakeWindow();
+ assert.equal(service.toggleMaximize(w),true);
+ assert.equal(w.isMaximized(),true);
+ assert.equal(service.toggleMaximize(w),false);
+ assert.equal(w.isMaximized(),false);
+ assert.equal(service.toggleMaximize({isDestroyed:()=>true}),false);
+});
+
+test("the title bar asks whether the window is maximized, and toggles it in main",()=>{
+ const {REQUEST_TOPICS}=require("../public/electron/modules/preload");
+ for(const topic of ["system/isMaximized","system/toggle_maximize_window","system/minimize_window","system/close_window"])assert.ok(REQUEST_TOPICS.includes(topic),topic);
+ for(const topic of ["system/isMaximizable","system/maximize_window","system/restore_window"])assert.equal(REQUEST_TOPICS.includes(topic),false,topic);
+ const source=fs.readFileSync(path.join(__dirname,"../public/electron/configures/ipc.config.js"),"utf8");
+ assert.match(source,/"system\/isMaximized"[\s\S]{0,240}\.isMaximized\(\)/);
+ assert.match(source,/"system\/toggle_maximize_window"[\s\S]{0,240}toggleMaximize\(/);
+ assert.doesNotMatch(source,/isMaximizable\(\)/);
+});
+
+test("a window minimized while maximized is saved maximized, and so is one hidden in the tray",()=>{
+ saveWindowState(electron.app,{x:100,y:80,width:1300,height:850,maximized:false});
+ const service=new WindowService(),w=trackedWindow();
+ service.mainWindow=w;
+ service.trackWindowState(w);
+ service.workspaceWindow=true;
+ w.setBounds({x:120,y:90,width:1200,height:800});
+ w.maximize();
+ w.minimize();
+ w.emit("close");
+ assert.equal(loadWindowState(electron.app).maximized,true);
+ w.restore();
+ w.hide();
+ w.emit("close");
+ assert.equal(loadWindowState(electron.app).maximized,true);
+ w.show();
+ w.unmaximize();w.emit("unmaximize");
+ w.minimize();
+ w.emit("close");
+ assert.equal(loadWindowState(electron.app).maximized,false);
+});
+
+test("while the workspace waits to show, a save keeps the maximized state it will show with",()=>{
+ saveWindowState(electron.app,{x:100,y:80,width:1300,height:850,maximized:true});
+ const service=new WindowService(),w=trackedWindow();
+ service.mainWindow=w;
+ service.trackWindowState(w);
+ service.setVaultMode("lock");
+ assert.ok(service.setVaultMode("app"));
+ assert.equal(w.isVisible(),false);
+ // The moves' save, or a lock before it has shown.
+ service.flushWindowState();
+ assert.equal(loadWindowState(electron.app).maximized,true);
+ service.setVaultMode("lock");
+ assert.equal(loadWindowState(electron.app).maximized,true);
+ assert.ok(service.setVaultMode("app"));
+ assert.ok(service.revealMainWindow());
+ assert.equal(w.isMaximized(),true);
+ clearTimeout(service.pendingReveal?.timer);
 });

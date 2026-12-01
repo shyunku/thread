@@ -150,20 +150,19 @@ const IpcSender = {
     relaunch: () => {
       sender("system/relaunch", null);
     },
-    maximizeWindow: () => {
-      sender("system/maximize_window", null, currentWindow.id);
+    // Maximizes, or puts back a maximized window (#113: main goes by the real state). The reply
+    // data is whether it is maximized now.
+    toggleMaximizeWindow: (callback) => {
+      sender("system/toggle_maximize_window", callback, currentWindow.id);
     },
     minimizeWindow: () => {
       sender("system/minimize_window", null, currentWindow.id);
     },
-    restoreWindow: () => {
-      sender("system/restore_window", null, currentWindow.id);
-    },
     closeWindow: () => {
       sender("system/close_window", null, currentWindow.id);
     },
-    isMaximizable: (callback) => {
-      sender("system/isMaximizable", callback, currentWindow.id);
+    isMaximized: (callback) => {
+      sender("system/isMaximized", callback, currentWindow.id);
     },
     modal: (url, windowProperty = {}, parameter) => {
       sender(

@@ -193,7 +193,7 @@ export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) 
   IpcSender.onAll = (_topic, listener) => listener;
   IpcSender.offAll = () => {};
   IpcSender.off = () => {};
-  IpcSender.system = new Proxy({}, { get: (_, name) => (name === "isMaximizable" ? ok(true) : () => {}) });
+  IpcSender.system = new Proxy({}, { get: (_, name) => (name === "isMaximized" ? ok(true) : () => {}) });
   const status = params.get("update");
   const update = status ? { version: "2.0.10", mandatory: params.get("mandatory") === "1", status, autoInstall: ["downloading", "installing"].includes(status) } : null;
   IpcSender.releaseAlerts = { get: ok(update), update: () => {}, cancel: () => {} };

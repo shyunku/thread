@@ -3,7 +3,7 @@ import TopBar from "./TopBar";
 import IpcSender from "../utils/IpcSender";
 jest.mock("../utils/IpcSender",()=>({
  onAll:jest.fn(),off:jest.fn(),releaseAlerts:{get:jest.fn()},
- system:{isMaximizable:jest.fn(),minimizeWindow:jest.fn(),maximizeWindow:jest.fn(),restoreWindow:jest.fn(),closeWindow:jest.fn()}
+ system:{isMaximized:jest.fn(),minimizeWindow:jest.fn(),toggleMaximizeWindow:jest.fn(),closeWindow:jest.fn()}
 }));
 test("update indicator opens the notice and the version sits beside the logo",()=>{
  const listeners={};
@@ -23,4 +23,30 @@ test("update indicator opens the notice and the version sits beside the logo",()
  expect(screen.getByRole("button",{name:/실패/})).toHaveTextContent("업데이트 실패");
  fireEvent.click(button);expect(open).toHaveBeenCalledTimes(1);
  view.unmount();window.removeEventListener("thread:open-update",open);
+});
+
+// #113: it asked isMaximizable (true for any resizable window), so a window that was not
+// maximized showed 이전 크기로, and restore() on it did nothing.
+test("the maximize button shows the window's real state and main toggles it",()=>{
+ const listeners={},order=[];
+ IpcSender.onAll.mockImplementation((topic,receive)=>{order.push(topic);listeners[topic]=receive;return receive;});
+ IpcSender.releaseAlerts.get.mockImplementation(receive=>receive({success:true,data:null}));
+ IpcSender.system.isMaximized.mockImplementation(receive=>{order.push("isMaximized");receive({success:true,data:false});});
+ IpcSender.system.toggleMaximizeWindow.mockImplementation(receive=>receive({success:true,data:true}));
+ const view=render(<TopBar/>);
+ // Listening before asking, so a change right after the answer is not lost.
+ expect(order.indexOf("win_state_changed")).toBeLessThan(order.indexOf("isMaximized"));
+ fireEvent.click(screen.getByRole("button",{name:"최대화"}));
+ expect(IpcSender.system.toggleMaximizeWindow).toHaveBeenCalledTimes(1);
+ const restore=screen.getByRole("button",{name:"이전 크기로"});
+ IpcSender.system.toggleMaximizeWindow.mockImplementation(receive=>receive({success:true,data:false}));
+ fireEvent.click(restore);
+ expect(IpcSender.system.toggleMaximizeWindow).toHaveBeenCalledTimes(2);
+ expect(screen.getByRole("button",{name:"최대화"})).toBeInTheDocument();
+ // Changes made elsewhere (a double click on the bar, Win+↑) come as events.
+ act(()=>listeners.win_state_changed({success:true,data:"maximize"}));
+ expect(screen.getByRole("button",{name:"이전 크기로"})).toBeInTheDocument();
+ act(()=>listeners.win_state_changed({success:true,data:"unmaximize"}));
+ expect(screen.getByRole("button",{name:"최대화"})).toBeInTheDocument();
+ view.unmount();
 });
