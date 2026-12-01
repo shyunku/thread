@@ -314,16 +314,62 @@
   .tp-pop .tp-hd { padding: 8px 10px 2px; font-size: 11.5px; color: var(--muted); }
   .tp-pop .tp-sp { height: 1px; margin: 5px 4px; background: #2b3240; }
 
-  /* ---------- Waterfall timeline (new) ---------- */
+  /* ---------- View options (ListHeader view menu, 2.6.2 final: bold heads, radio / check marks) ---------- */
+  .tc-viewmenu { width: 236px; }
+  .tc-viewmenu .tp-hd { padding: 8px 10px 4px; font-size: 12px; font-weight: 700; color: var(--text); }
+  .tc-viewmenu .tp-mi { padding-left: 12px; }
+  .tc-viewmenu .tp-mi.on { background: #253858aa; color: #fff; }
+  .tc-viewmenu .vm-g + .vm-g { margin-top: 4px; padding-top: 2px; border-top: 1px solid var(--line); }
+  .tc-viewmenu .pk-rd { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #5a6475; flex: none; }
+  .tc-viewmenu .tp-mi.on .pk-rd { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2.5px #1e2430; }
+  .tc-viewmenu .pk-cbx { width: 14px; height: 14px; border-radius: 4px; border: 2px solid #5a6475; display: grid; place-items: center; color: #fff; flex: none; }
+  .tc-viewmenu .pk-cbx.on { background: var(--accent); border-color: var(--accent); }
+  .tc-viewmenu .vm-g.vm-tl .tp-hd small { margin-left: 6px; font-weight: 400; color: var(--muted); }
+  .tc-ghost.on { background: var(--raise); color: var(--text); }
+  /* 줄 배치 toggle in the timeline head (설정 위치: 머리의 작은 토글). */
+  .tc-pack { display: flex; gap: 2px; height: 32px; padding: 2px; border-radius: 8px; background: var(--surface); margin-right: 4px; }
+  .tc-pack span { width: 32px; display: grid; place-items: center; border-radius: 6px; color: var(--secondary); cursor: pointer; }
+  .tc-pack span.on { background: var(--raise); color: var(--text); }
+  .tc-pack span:not(.on):hover { color: var(--text); }
+  /* Settings (SettingsModal, 2.6.2 mock looks): only 일반. */
+  .set-wrap { position: absolute; inset: 0; z-index: 80; display: grid; place-items: center; }
+  .set-scrim { position: absolute; inset: 0; background: #000a; }
+  .set-modal { position: relative; display: flex; width: min(1080px, calc(100% - 80px)); height: calc(100% - 160px); border: 1px solid #354051; border-radius: 14px; background: #151a23; overflow: hidden; box-shadow: 0 24px 60px #000c; }
+  .set-close { position: absolute; top: 14px; right: 14px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--secondary); cursor: pointer; }
+  .set-close:hover { background: var(--hover); color: var(--text); }
+  .settings-sidebar { display: flex; flex: 0 0 196px; flex-direction: column; padding: 18px 10px; border-right: 1px solid #262d39; background: #12161d; }
+  .settings-sidebar__title { padding: 2px 10px 14px; font-size: 15px; font-weight: 700; }
+  .set-menu { display: flex; flex-direction: column; gap: 2px; }
+  .set-mi { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 14px; }
+  .set-mi.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .menu-content { flex: 1; min-width: 0; padding: 22px 28px 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .settings-page__head { margin: 0 44px 18px 0; }
+  .settings-page__head h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; }
+  .settings-page__head p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
+  .settings-card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .settings-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; }
+  .settings-row + .settings-row { border-top: 1px solid var(--border); }
+  .settings-row__text { flex: 1; min-width: 0; }
+  .settings-row__label { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .settings-row__desc { color: var(--secondary); font-size: 12.5px; line-height: 1.5; }
+  .settings-row__control { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .settings-segmented { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: #161a21; }
+  .settings-segmented button { height: 28px; padding: 0 12px; border-radius: 6px; color: var(--secondary); font-size: 12.5px; }
+  .settings-segmented button.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .settings-toggle { position: relative; width: 38px; height: 22px; flex: 0 0 38px; border-radius: 11px; background: #39414f; }
+  .settings-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c9d1dd; }
+  .settings-toggle.on { background: var(--accent); } .settings-toggle.on::after { left: 19px; background: #fff; }
+
+  /* ---------- Waterfall timeline ---------- */
   .wf { position: relative; flex: 1; min-height: 0; margin: 16px var(--main-x) 0; user-select: none; }
-  .wf-plot { position: absolute; top: 0; bottom: 0; right: 0; overflow: hidden; }
+  .wf-plot { position: absolute; top: 0; bottom: 0; left: 0; right: 0; overflow: hidden; }
   .wf-grid { position: absolute; inset: 0; pointer-events: none; }
   .wf-grid i { position: absolute; top: 0; bottom: 0; width: 1px; }
   .wf-grid .gd { background: #232831; }
   .wf-grid .gd.soft { background: #1a1e25; top: 26px; }
   .wf-grid .gm { background: #333a47; }
   .wf-grid .gh { top: 26px; background: #171a20; }
-  .wf-grid .gt { top: 46px; width: auto; background: #6294ff0c; }
+  .wf-grid .gt { top: 46px; width: auto; background: #6294ff0e; }
   .wf-axis { position: absolute; left: 0; right: 0; top: 0; height: 46px; border-bottom: 1px solid var(--line); cursor: grab; }
   .ax-d { position: absolute; top: 2px; height: 24px; display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--secondary); white-space: nowrap; }
   .ax-d b { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
@@ -337,8 +383,9 @@
   .ax-n.sun { color: #b86a71; } .ax-n.sat { color: #6585c9; }
   .ax-n.today { color: #fff; background: var(--accent); border-radius: 4px; font-weight: 600; }
   .ax-now { position: absolute; top: 28px; transform: translateX(-50%); z-index: 3; padding: 0 6px; border-radius: 5px; background: #3a1f24; color: #ffb3b9; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; box-shadow: 0 0 0 3px var(--canvas); }
-  .wf-nowline { position: absolute; top: 44px; bottom: 0; width: 1px; margin-left: -.5px; background: var(--danger); opacity: .8; pointer-events: none; z-index: 2; }
-  .wf-allday { position: absolute; left: 0; right: 0; top: 47px; border-bottom: 1px solid var(--line); background: #13161b99; cursor: grab; }
+  /* 지금 and today over the bars: a red line with dark edges, the day's edges in blue. */
+  .wf-nowline { position: absolute; top: 44px; bottom: 0; width: 2px; margin-left: -1px; background: #f0838b; box-shadow: 0 0 0 1px #10121699; pointer-events: none; z-index: 4; }
+  .wf-todayedge { position: absolute; top: 47px; bottom: 0; border-left: 1px solid #6294ff40; border-right: 1px solid #6294ff40; background: #6294ff07; pointer-events: none; z-index: 3; }
   .wf-body { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; cursor: grab; }
   .wf.dragging, .wf.dragging * { cursor: grabbing !important; }
   .wf.dragging .wf-row:hover { background: none; }
@@ -346,43 +393,35 @@
   .wf-row { position: absolute; left: 0; right: 0; }
   .wf-row:hover { background: #ffffff05; }
   .wf-row.sel { background: #6294ff12; }
-  .wf-grp { position: absolute; left: 4px; bottom: 5px; display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 600; color: var(--secondary); white-space: nowrap; }
-  .wf-grp i { width: 8px; height: 8px; border-radius: 50%; }
-  .wf-grp span { color: var(--muted); font-weight: 400; }
-  .wf-row.wf-gr { border-bottom: 1px solid #1d2129; }
-  .wf-row.wf-gr:hover { background: none; }
-  .wf-bar { position: absolute; top: 5px; height: 22px; display: flex; align-items: center; gap: 4px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; line-height: 16px; color: var(--text); white-space: nowrap; overflow: hidden; cursor: pointer; }
-  .wf-bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: none !important; }
+
+  /* Bars: every bar (period, short due bar, date-only) has the same height; its name, inside or
+     outside, has a line box of that height at the same top, so both centres meet. */
+  /* --ink: the glyphs of Oxanium + Noto Sans KR sit 0.5px under their line box's middle. */
+  .wf { --bt: 5px; --bh: 22px; --lt: 5px; --lh: 22px; --ink: -0.5px; }
+  .wf.lk-c { --bt: 20px; --bh: 6px; --lt: 2px; --lh: 16px; }
+  .wf-bar, .wf-tail { position: absolute; top: var(--bt); height: var(--bh); border-radius: 6px; cursor: pointer; }
+  .wf-bar { display: flex; align-items: center; gap: 4px; padding: 0 8px; overflow: hidden; }
+  .wf-bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .wf-bar.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-  .wf-bar:hover, .wf-dia:hover, .wf-tail:hover { filter: brightness(1.18); }
-  .wf-bar b, .wf-lbl b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; position: relative; top: 1px; }
-  .wf-bar .gl { flex: none; color: #8fb0f0; font-size: 10px; }
-  .wf-bar .ic, .wf-lbl .ic { flex: none; display: grid; place-items: center; color: var(--muted); }
-  .wf-bar .ic.st, .wf-lbl .ic.st { color: var(--star); }
-  .wf-bar.donly { background: transparent; border: 1px dashed; }
-  .wf-lbl { position: absolute; top: 5px; height: 22px; display: flex; align-items: center; gap: 4px; font-size: 11.5px; line-height: 16px; color: var(--text); white-space: nowrap; overflow: hidden; cursor: pointer; }
-  .wf-lbl.end { justify-content: flex-end; }
-  .wf-lbl:hover b { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff55; }
-  .wf-lbl.over b { color: var(--danger); }
-  .wf-dia { position: absolute; top: 11px; width: 10px; height: 10px; margin-left: -5px; border-radius: 2px; transform: rotate(45deg); cursor: pointer; }
-  .wf-dia.over { box-shadow: 0 0 0 2px #f0838b88; }
-  .wf-tail { position: absolute; top: 9px; height: 14px; border-radius: 0 3px 3px 0; cursor: pointer; }
-  /* Done: 기존 grey and struck, 흐리게 lighter. */
-  .wf .done-old.wf-bar { background: #20252e !important; box-shadow: inset 3px 0 0 #4d5666 !important; color: var(--muted); }
-  .wf .done-old.wf-bar.donly { background: transparent !important; box-shadow: none !important; border-color: #4d5666 !important; }
-  .wf .done-old b { color: var(--muted); text-decoration: line-through; }
-  .wf .done-old.wf-dia, .wf .done-old.wf-tail { background: #4d5666 !important; }
+  .wf-lbl { position: absolute; top: var(--lt); height: var(--lh); display: flex; align-items: center; gap: 4px; overflow: hidden; cursor: pointer; }
+  .wf-t { display: block; min-width: 0; height: var(--lh); line-height: var(--lh); font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; top: var(--ink, 0px); }
+  .wf-t.imp { color: var(--star); }
+  .wf-lbl.over .wf-t { color: var(--danger); }
+  .wf-lbl:hover .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff55; }
+  .wf-bar .gl { flex: none; height: var(--lh); line-height: var(--lh); color: #8fb0f0; font-size: 10px; position: relative; top: var(--ink, 0px); }
+  .wf-ic { flex: none; height: var(--lh); display: grid; place-items: center; color: var(--muted); }
+  .wf-bar:hover, .wf-tail:hover { filter: brightness(1.2); }
   .wf .dim { opacity: .38; }
-  .wf .sel.wf-bar, .wf .sel.wf-dia, .wf .sel.wf-tail { outline: 2px solid #6fa0ff; outline-offset: 1px; }
-  .wf .sel.wf-lbl b { color: #cfe0ff; }
-  /* Thin bars with the name above (이름 위치: 막대 위). */
-  .wf.above .wf-bar { top: 20px; height: 7px; padding: 0; border-radius: 4px; }
-  .wf.above .wf-bar.cl { border-radius: 0 4px 4px 0; }
-  .wf.above .wf-dia { top: 18px; width: 9px; height: 9px; }
-  .wf.above .wf-tail { top: 20px; height: 7px; }
-  .wf.above .wf-lbl { top: 1px; height: 18px; font-size: 11px; }
-  .wf-hint { position: absolute; top: 6px; z-index: 3; max-width: 46%; height: 20px; display: flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; cursor: pointer; }
+  .wf .sel.wf-bar, .wf .sel.wf-tail { outline: 2px solid #6fa0ff; outline-offset: 1px; }
+  .wf .sel.wf-lbl .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #6fa0ff; }
+  /* A short due bar fades in from the left and ends in a solid edge at the due. */
+  .wf-tail { -webkit-mask-image: linear-gradient(90deg, #0000004d 0, #000 85%); mask-image: linear-gradient(90deg, #0000004d 0, #000 85%); border-radius: 0 3px 3px 0; }
+  .wf.lk-c .wf-tail { border-radius: 0 3px 3px 0; }
+  .wf.lk-c .wf-bar { padding: 0; border-radius: 3px; }
+  .wf.lk-c .wf-bar.cl { border-radius: 0 3px 3px 0; }
+  .wf-hint { position: absolute; top: 6px; z-index: 3; max-width: 46%; height: 20px; display: flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 11px; line-height: 20px; white-space: nowrap; overflow: hidden; cursor: pointer; }
   .wf-hint b { font-weight: 500; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .wf-hint b.imp { color: #c9a640; }
   .wf-hint span { flex: none; }
   .wf-hint.l { left: 6px; } .wf-hint.r { right: 10px; }
   .wf-hint:hover { background: var(--raise); color: var(--text); }
@@ -390,50 +429,9 @@
   .wf-fade { position: absolute; top: 0; bottom: 0; width: 14px; pointer-events: none; z-index: 2; }
   .wf-fade.l { left: 0; background: linear-gradient(90deg, var(--canvas), #10121600); }
   .wf-fade.r { right: 0; background: linear-gradient(270deg, var(--canvas), #10121600); }
-  .wf-vbar { position: absolute; top: 4px; right: 1px; bottom: 4px; width: 8px; z-index: 4; display: none; cursor: default; }
+  .wf-vbar { position: absolute; top: 4px; right: 1px; bottom: 4px; width: 8px; z-index: 5; display: none; cursor: default; }
   .wf-vbar i { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: #2b303b; }
   .wf-vbar:hover i, .wf.vdrag .wf-vbar i { background: #3a4252; }
-  .wf-ad { position: absolute; height: 20px; display: flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 5px; font-size: 11px; color: var(--text); white-space: nowrap; overflow: hidden; cursor: pointer; border: 1px dashed; }
-  .wf-ad b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .wf-ad.sel { outline: 2px solid #6fa0ff; outline-offset: 1px; }
-  /* Left name column (이름 위치: 왼쪽 열). */
-  .wf-namecol { position: absolute; left: 0; top: 0; bottom: 0; width: 180px; border-right: 1px solid var(--line); overflow: hidden; cursor: grab; }
-  .nc-head { position: absolute; left: 0; right: 0; top: 0; height: 47px; display: flex; align-items: flex-end; padding: 0 0 7px 4px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 12px; }
-  .nc-body { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; }
-  .nc-rows { position: absolute; left: 0; right: 0; top: 0; }
-  .nc-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 4px; font-size: 12.5px; color: var(--text); white-space: nowrap; cursor: pointer; }
-  .nc-row:hover { background: #ffffff05; }
-  .nc-row.sel { background: #6294ff12; }
-  .nc-row i { width: 7px; height: 7px; border-radius: 50%; flex: none; }
-  .nc-row b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .nc-row .more { flex: none; color: var(--muted); font-size: 11px; }
-  .nc-row.done b { color: var(--muted); text-decoration: line-through; }
-  .nc-row.dim { opacity: .45; }
-  .nc-row.over b { color: var(--danger); }
-  .nc-row.nc-gr { align-items: flex-end; padding-bottom: 5px; color: var(--secondary); font-size: 12px; font-weight: 600; cursor: default; border-bottom: 1px solid #1d2129; }
-  .nc-row.nc-gr span { color: var(--muted); font-weight: 400; }
-  /* Aids (확대 · 이동 보조). */
-  .wf-zoom { position: absolute; right: 12px; bottom: 12px; z-index: 5; display: flex; align-items: center; gap: 2px; height: 32px; padding: 2px; border-radius: 9px; background: #1e2430; box-shadow: 0 6px 18px #0009; border: 1px solid #2f3644; cursor: default; }
-  .wf-zoom button { width: 28px; height: 26px; display: grid; place-items: center; border-radius: 6px; color: var(--secondary); }
-  .wf-zoom button:hover { background: var(--raise); color: var(--text); }
-  .wf-zoom span { min-width: 46px; text-align: center; font-size: 12px; color: var(--secondary); font-variant-numeric: tabular-nums; }
-  .wf-map { flex: none; position: relative; height: 40px; margin: 10px var(--main-x) 0; border-radius: 8px; background: #14171d; overflow: hidden; cursor: pointer; user-select: none; }
-  .wf-map .mp-ln { position: absolute; height: 2px; border-radius: 1px; }
-  .wf-map .mp-mo { position: absolute; top: 0; bottom: 0; width: 1px; background: #262b35; }
-  .wf-map .mp-mt { position: absolute; top: 2px; padding-left: 4px; font-size: 10px; line-height: 12px; color: var(--faint); white-space: nowrap; }
-  .wf-map .mp-now { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--danger); opacity: .7; }
-  .wf-map .mp-view { position: absolute; top: 1px; bottom: 1px; border-radius: 6px; background: #6294ff1c; box-shadow: inset 0 0 0 1.5px #6294ffaa; cursor: grab; }
-  .tc-unit { margin-right: 4px; }
-  .tc-seg.tc-unit span { width: auto; padding: 0 10px; font-size: 12.5px; }
-  .tc-seg.tc-unit span:hover:not(.on) { color: var(--text); }
-  /* 기한 없음 (아래 따로). */
-  .wf-tray { flex: none; display: flex; align-items: center; gap: 6px; min-height: 36px; margin: 10px var(--main-x) 0; padding: 6px 10px; border-radius: 8px; background: #14171d; overflow: hidden; }
-  .wf-tray .k { flex: none; margin-right: 4px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-  .wf-tray .k b { color: var(--secondary); font-weight: 600; }
-  .wf-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); color: var(--secondary); font-size: 12px; white-space: nowrap; cursor: pointer; }
-  .wf-chip:hover { color: var(--text); background: #2d3442; }
-  .wf-chip.sel { box-shadow: inset 0 0 0 1.5px #6fa0ff; color: var(--text); }
-  .wf-chip i { width: 7px; height: 7px; border-radius: 50%; }
 </style>
 </head>
 <body>
@@ -554,13 +552,28 @@ function whenTxt(t) {
   return w === '오늘' ? c : `${w} ${c}`;
 }
 
+Object.assign(I, {
+  tick: (z = 10) => sv('<path d="M20 6 9 17l-5-5"/>', z, 2.4),
+  // 줄 배치: one task a row (stairs) / filled lanes.
+  rowsOne: sv('<path d="M3.5 5.5h6M7 10.5h7M11 15.5h6M14.5 20.5h6"/>', 16, 2.2),
+  rowsPack: sv('<path d="M3.5 7h6M12.5 7h8M5 12.5h8M15.5 12.5h4M3.5 18h5M11 18h9"/>', 16, 2.2),
+  gGen: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 16),
+  gData: sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/>', 16),
+  gSys: sv('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 16),
+  gAcc: sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+  gInfo: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>', 16),
+});
+
 // ---------- State ----------
-// Defaults = the recommended candidates. winH: the window's height (the app's 1440 × 960).
+// Confirmed in round 1: a task a row (빈 자리에 채우기 as a setting), a due as a short bar ending at
+// it, a date-only due as its day in a dotted bar, yesterday ~ 5 days on (7 days), the name inside
+// or past the bar's right end, done dimmed and no-due tasks not shown, the mouse only.
+// Open: where the 줄 배치 setting lives (packAt) and the bar look (look). Defaults = recommended.
 const s = {
-  rows: 'task', due: 'dia', donly: 'day', range: 'week', names: 'spill', doneNone: 'dim', aid: 'none',
-  sel: null, calDay: TODAY, oldFirst: TODAY, menu: null, winH: 960, showNew: false,
+  pack: 'task', packAt: 'menu', look: 'a',
+  sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
+  prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
-const isOld = () => s.rows === 'old' || s.due === 'old';
 
 // ---------- Main window ----------
 const topBar = () => `<div class="top"><div class="brand"><img src="${ICON}" alt=""><span class="ver">Thread 2.6.3</span></div>
@@ -573,17 +586,15 @@ function sidebar() {
   return `<aside class="side"><div class="side-clock"><span class="cd">2026년 12월 1일 화요일</span><b>오후 4:30<small>:00</small></b></div>
     <div class="side-scroll">${rows.map(([l, ic, n], i) => `<div class="side-row ${i === 0 ? 'on' : ''}"><span class="ic">${ic}</span><span class="lbl">${l}</span><span class="n">${n}</span></div>`).join('')}
       <div class="grp"><span>카테고리</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic"><span class="dot" style="background:${c.color}"></span></span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
-    <div class="foot"><span class="av-w"><span class="av">김</span><i class="sync-dot"></i></span><span class="who"><span class="name">김하늘</span><small>haneul@example.com</small></span><span class="gear" data-tip="설정">${I.gear}</span></div></aside>`;
+    <div class="foot"><span class="av-w"><span class="av">김</span><i class="sync-dot"></i></span><span class="who"><span class="name">김하늘</span><small>haneul@example.com</small></span><span class="gear" data-act="gear" data-tip="설정">${I.gear}</span></div></aside>`;
 }
-// "12월 1일 – 7일", "11월 30일 – 12월 6일" (the app's rangeTitle).
 function rangeTitle(a, b) {
   const x = new Date(a), y = new Date(b);
   if (ds(a) === ds(b)) return mdK(a);
   return `${mdK(a)} – ${x.getFullYear() !== y.getFullYear() ? y.getFullYear() + '년 ' : ''}${x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear() ? '' : `${y.getMonth() + 1}월 `}${y.getDate()}일`;
 }
 const blend = (hex, a = .26, base = [26, 30, 37]) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255]; return `rgb(${c.map((v, i) => Math.round(v * a + base[i] * (1 - a))).join(',')})`; };
-const barStyle = t => `background:${blend(CATS[t.cat].color)};box-shadow:inset 3px 0 0 ${CATS[t.cat].color}`;
-const viewSeg = icon => `<div class="tc-seg"><span data-tip="목록">${I.vList}</span><span data-tip="캘린더">${I.vCal}</span><span class="on" data-tip="타임라인">${icon}</span></div>`;
+const viewSeg = () => `<div class="tc-seg"><span data-tip="목록">${I.vList}</span><span data-tip="캘린더">${I.vCal}</span><span class="on" data-tip="타임라인">${I.vFall}</span></div>`;
 const quickAdd = day => `<div class="tc-quick"><div class="qa-in"><span class="qa-plus">${I.plus()}</span><input placeholder="할 일 추가" spellcheck="false" autocomplete="off"><kbd>Ctrl N</kbd></div>
   <div class="qa-chips"><span class="qa-chip on">${I.cal}<span>${mdK(day)}</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div></div>`;
 
@@ -591,16 +602,15 @@ const quickAdd = day => `<div class="tc-quick"><div class="qa-in"><span class="q
 // One time axis across the top; a task per row, sorted by where it starts (a period by its start,
 // a due by its due), so the rows step down to the right. Drag moves (time and rows), the wheel
 // zooms around the mouse with an eased animation.
-const AXH = 47, ROW = 32, GRP = 30, COLW = 180;
-const MIN_PPH = 0.75, MAX_PPH = 400; // 6 weeks … under 2 hours in the 767px plot
+const AXH = 47, ROW = 32;
+const MIN_PPH = 0.75, MAX_PPH = 400; // 6 weeks … under 2 hours in the 765px plot
 const v = { t0: TODAY - DAY, pph: 4.5, y: 0 };
 let C = null, pendingReset = false;
 const ppm = () => v.pph / HOUR;
-const spanMs = () => (C ? C.w : 767) / ppm();
+const spanMs = () => (C ? C.w : 765) / ppm();
 const clampT = t => clamp(t, TODAY - 120 * DAY, TODAY + 365 * DAY);
 const maxY = () => (C ? Math.max(0, C.L.H + 14 - C.bodyH) : 0);
 const clampY = y => clamp(y, 0, maxY());
-// Text widths for the labels (a canvas, cached).
 const cv = document.createElement('canvas').getContext('2d');
 const twCache = new Map();
 function tw(text, font = '500 11.5px Oxanium, "Noto Sans KR", sans-serif') {
@@ -608,87 +618,81 @@ function tw(text, font = '500 11.5px Oxanium, "Noto Sans KR", sans-serif') {
   if (w == null) { cv.font = font; w = cv.measureText(text).width; twCache.set(k, w); }
   return w;
 }
-const labelW = t => tw(t.t) + (t.rep ? 15 : 0) + (t.imp ? 15 : 0);
-const labelIn = t => `<b>${esc(t.t)}</b>${t.rep ? `<i class="ic">${I.repeat}</i>` : ''}${t.imp ? `<i class="ic st">${I.star(true, 11)}</i>` : ''}`;
-
-// Where each task goes: a bar (period, or a date-only due as its day), a mark (diamond) or a tail
-// (short bar ending at the due); 'allday' goes to the 하루 종일 lane.
+// The name (yellow for 중요, no star) and the repeat mark.
+const labelW = t => tw(t.t) + (t.rep ? 15 : 0);
+const labelIn = t => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span>${t.rep ? `<i class="wf-ic">${I.repeat}</i>` : ''}`;
+// A period is a bar from its start to its end, a date-only due its day (dotted), a due a short bar
+// (an hour) ending at it.
 function geom(t) {
   if (isPeriod(t)) return { kind: 'bar', a: t.start, b: t.end };
-  if (!hasT(t.end)) {
-    if (s.donly === 'day') return { kind: 'bar', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
-    if (s.donly === 'top') return { kind: 'allday', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
-    return { kind: 'mark', a: t.end, b: t.end, donly: true };
-  }
-  if (s.due === 'bar') return { kind: 'tail', a: t.end - HOUR, b: t.end };
-  return { kind: 'mark', a: t.end, b: t.end };
+  if (!hasT(t.end)) return { kind: 'bar', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
+  return { kind: 'tail', a: t.end - HOUR, b: t.end };
 }
-const shownTasks = () => TASKS.filter(t => t.end != null && !(t.done && s.doneNone === 'hide'));
-function defaultView(kind = s.range, w = C ? C.w : 767) {
-  const [t0, span] = { old: [TODAY, 6 * DAY], week: [TODAY - DAY, 7 * DAY], day: [TODAY + 8 * HOUR, 16 * HOUR], two: [TODAY - DAY, 14 * DAY] }[kind];
-  return { t0, span, pph: w / (span / HOUR) };
-}
+const shownTasks = () => TASKS.filter(t => t.end != null && !(t.done && s.hideDone));
+function defaultView(w = C ? C.w : 765) { const span = 7 * DAY; return { t0: TODAY - DAY, span, pph: w / (span / HOUR) }; }
+const packOn = () => s.packAt !== 'none' && s.pack === 'pack';
 function layout() {
-  const items = shownTasks().map(t => ({ t, g: geom(t) }));
-  const flow = items.filter(i => i.g.kind !== 'allday').sort((p, q) => p.g.a - q.g.a || p.g.b - q.g.b);
+  const flow = shownTasks().map(t => ({ t, g: geom(t) })).sort((p, q) => p.g.a - q.g.a || p.g.b - q.g.b);
   const rows = []; let y = 0;
   const push = r => { r.y = y; y += r.h; rows.push(r); };
-  if (s.rows === 'cat') {
-    for (const [id, c] of Object.entries(CATS)) {
-      const list = flow.filter(i => i.t.cat === id);
-      if (!list.length) continue;
-      push({ grp: id, h: GRP, items: [], n: list.filter(i => !i.t.done).length });
-      list.forEach(i => push({ h: ROW, items: [i] }));
-    }
-  } else if (s.rows === 'pack') {
-    // Lanes by the space each item takes at the default zoom (its label included), so they keep
+  if (packOn()) {
+    // Lanes by the room each item takes at the default zoom (its name included), so they keep
     // when zooming.
-    const p0 = defaultView('week').pph / HOUR, lanes = [];
+    const p0 = defaultView().pph / HOUR, lanes = [];
     for (const i of flow) {
       const lw = (labelW(i.t) + 30) / p0;
-      const end = i.g.kind === 'bar' ? (i.g.b - i.g.a) * p0 >= labelW(i.t) + 24 ? i.g.b : i.g.b + lw : i.g.b + lw + 12 / p0;
+      const end = i.g.kind === 'bar' && (i.g.b - i.g.a) * p0 >= labelW(i.t) + 24 ? i.g.b : i.g.b + lw;
       let lane = lanes.find(l => l.end + HOUR <= i.g.a);
       if (!lane) { lane = { end: 0, items: [] }; lanes.push(lane); }
       lane.items.push(i); lane.end = Math.max(lane.end, end);
     }
     lanes.forEach(l => push({ h: ROW, items: l.items }));
   } else flow.forEach(i => push({ h: ROW, items: [i] }));
-  const ad = [];
-  for (const i of items.filter(i => i.g.kind === 'allday').sort((p, q) => p.g.a - q.g.a)) {
-    let k = ad.findIndex(l => l.end <= i.g.a);
-    if (k < 0) { k = ad.length; ad.push({ end: 0, items: [] }); }
-    ad[k].items.push(i); ad[k].end = i.g.b;
-  }
-  return { rows, H: y, allday: ad, adH: ad.length ? ad.length * 24 + 6 : 0 };
+  return { rows, H: y };
 }
-const doneCls = t => !t.done ? '' : s.doneNone === 'old' ? 'done-old wf-done' : 'dim wf-done';
+// The bar looks (막대 모양). Every bar has the same height; only the paint changes.
+function paint(t, kind, donly) {
+  const c = CATS[t.cat].color;
+  if (s.look === 'old') {
+    if (donly) return `background:${c}14;border:1px dashed ${c}aa`;
+    if (kind === 'tail') return `background:${blend(c, .5)};box-shadow:inset -2px 0 0 ${c}`;
+    return `background:${blend(c)};box-shadow:inset 3px 0 0 ${c}`;
+  }
+  if (s.look === 'a') {
+    if (donly) return `background:${c}12;border:1px dashed ${c}b0`;
+    if (kind === 'tail') return `background:${c}40;box-shadow:inset -3px 0 0 ${c}`;
+    return `background:${c}38;box-shadow:inset 3px 0 0 ${c}`;
+  }
+  if (s.look === 'b') {
+    if (donly) return `background:${c}0d;border:1.5px dashed ${c}c0`;
+    if (kind === 'tail') return `background:${c}1a;box-shadow:inset 0 0 0 1.5px ${c}c0, inset -3px 0 0 ${c}`;
+    return `background:${c}17;box-shadow:inset 0 0 0 1.5px ${c}c0`;
+  }
+  if (donly) return `background:repeating-linear-gradient(90deg, ${c} 0 5px, transparent 5px 9px)`;
+  return `background:${c}`;
+}
+const doneCls = t => t.done ? 'dim wf-done' : '';
 
 function waterfall() {
-  const left = s.names === 'left', adH = layout().adH;
-  const units = s.aid === 'unit' ? `<div class="tc-seg tc-unit is-new">${[['h', '시간'], ['d', '일'], ['w', '주']].map(([k, n]) => `<span data-act="unit" data-u="${k}">${n}</span>`).join('')}</div>` : '';
-  const noDue = TASKS.filter(t => t.end == null);
+  const pack = s.packAt === 'head' ? `<div class="tc-pack is-new"><span class="${s.pack === 'task' ? 'on' : ''}" data-act="pack" data-v="task" data-tip="할 일마다 한 줄">${I.rowsOne}</span><span class="${s.pack === 'pack' ? 'on' : ''}" data-act="pack" data-v="pack" data-tip="빈 자리에 채우기">${I.rowsPack}</span></div>` : '';
   return `<div class="tc">
     <div class="tc-head"><div class="tc-row1"><h1 class="tc-title"><span class="tc-jump" data-tip="날짜로 가기"><span class="tc-jump-t" data-wtitle></span><span class="c">${I.chev}</span></span></h1>
       <span class="tc-nav"><span class="tc-ghost" data-act="nav" data-d="-1" data-tip="하루 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="nav" data-d="0" data-tip="지금으로">오늘</span><span class="tc-ghost" data-act="nav" data-d="1" data-tip="하루 뒤 · Shift 한 주 뒤">${I.next()}</span></span>
-      <span class="tc-push"></span>${units}${viewSeg(I.vFall)}<span class="tc-ghost" data-tip="보기 옵션">${I.sliders}</span></div>
+      <span class="tc-push"></span>${pack}${viewSeg()}<span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span></div>
       <p class="tc-finding" data-wfind></p></div>
-    <div class="wf ${s.names === 'above' ? 'above' : ''}" data-wf>
-      ${left ? `<div class="wf-namecol"><div class="nc-head">할 일</div><div class="nc-body" style="top:${AXH + adH}px"><div class="nc-rows" data-ncrows></div></div></div>` : ''}
-      <div class="wf-plot" style="left:${left ? COLW : 0}px">
+    <div class="wf lk-${s.look}" data-wf>
+      <div class="wf-plot">
         <div class="wf-grid" data-grid></div>
         <div class="wf-axis is-new" data-axis></div>
-        ${adH ? `<div class="wf-allday is-new" style="height:${adH}px" data-allday></div>` : ''}
-        <div class="wf-body" style="top:${AXH + adH}px" data-body>
+        <div class="wf-body" style="top:${AXH}px" data-body>
           <div class="wf-rows" data-rows></div>
           <i class="wf-fade l"></i><i class="wf-fade r"></i>
           <div class="wf-vbar" data-vbar><i></i></div>
         </div>
+        <div class="wf-todayedge" data-today></div>
         <div class="wf-nowline" data-now></div>
-        ${s.aid === 'zoom' ? `<div class="wf-zoom is-new"><button data-act="zoom" data-z="-1" data-tip="축소">${I.minus(15)}</button><span data-zlabel></span><button data-act="zoom" data-z="1" data-tip="확대">${I.plus(15)}</button></div>` : ''}
       </div>
     </div>
-    ${s.doneNone === 'tray' ? `<div class="wf-tray is-new"><span class="k">기한 없음 <b>${noDue.filter(t => !t.done).length}</b></span>${noDue.map(t => `<span class="wf-chip ${s.sel === t.id ? 'sel' : ''}" data-act="sel" data-tid="${t.id}" data-tip="${esc(t.t)} · 기한 없음"><i style="background:${CATS[t.cat].color}"></i>${esc(t.t)}</span>`).join('')}</div>` : ''}
-    ${s.aid === 'map' ? `<div class="wf-map is-new" data-map><div data-mapin style="position:absolute;inset:0"></div><div class="mp-view" data-mapview></div></div>` : ''}
     ${quickAdd(s.calDay)}
   </div>`;
 }
@@ -701,20 +705,14 @@ function setupChart() {
   const plot = q('.wf-plot'), w = plot.clientWidth;
   const first = !setupChart.done;
   if (C && C.w && C.w !== w) v.pph *= w / C.w;
-  C = { wf, plot, w, bodyH: q('[data-body]').clientHeight, L: layout(), axis: q('[data-axis]'), grid: q('[data-grid]'), rows: q('[data-rows]'), now: q('[data-now]'),
-    vbar: q('[data-vbar]'), allday: q('[data-allday]'), ncrows: q('[data-ncrows]'), zlabel: q('[data-zlabel]'),
-    title: document.querySelector('[data-wtitle]'), find: document.querySelector('[data-wfind]'), map: null };
+  C = { wf, plot, w, bodyH: q('[data-body]').clientHeight, L: layout(), axis: q('[data-axis]'), grid: q('[data-grid]'), rows: q('[data-rows]'), now: q('[data-now]'), today: q('[data-today]'),
+    vbar: q('[data-vbar]'), title: document.querySelector('[data-wtitle]'), find: document.querySelector('[data-wfind]') };
   if (first || pendingReset) { resetView(); setupChart.done = true; pendingReset = false; }
-  const mapEl = document.querySelector('[data-map]');
-  if (mapEl) setupMap(mapEl);
   v.y = clampY(v.y);
 }
-// The first row the visible time reaches (so 오늘 and a new range start there).
 function firstRowY(t0, t1) {
-  const k = C.L.rows.findIndex(r => r.items.some(i => i.g.b >= t0 && i.g.a <= t1));
-  if (k < 0) return 0;
-  const r = k > 0 && C.L.rows[k - 1].grp ? C.L.rows[k - 1] : C.L.rows[k];
-  return r.y < 8 ? 0 : r.y - 4;
+  const r = C.L.rows.find(r => r.items.some(i => i.g.b >= t0 && i.g.a <= t1));
+  return !r || r.y < 8 ? 0 : r.y - 4;
 }
 function resetView() {
   const d = defaultView();
@@ -729,7 +727,6 @@ function axisHtml(W, X, t1) {
   let html = '';
   const d0 = ds(v.t0);
   if (pxDay >= 48) {
-    // Days on top (sticky at the left edge), hours under them.
     for (let d = d0; d < t1; d = addDays(d, 1)) {
       const L = X(d), R = X(addDays(d, 1)), dt = new Date(d), today = d === TODAY;
       const narrow = pxDay < 90, showM = dt.getDate() === 1 || (d === d0 && !narrow) || pxDay >= 220;
@@ -745,7 +742,6 @@ function axisHtml(W, X, t1) {
       html += `<span class="ax-h" style="left:${X(t).toFixed(1)}px">${clockS(t)}</span>`;
     }
   } else {
-    // Zoomed out: months on top, the day numbers under them.
     for (let m = new Date(d0).setDate(1); m < t1; m = new Date(new Date(m).getFullYear(), new Date(m).getMonth() + 1, 1).getTime()) {
       const dm = new Date(m), next = new Date(dm.getFullYear(), dm.getMonth() + 1, 1).getTime();
       const L = X(m), R = X(next), txt = `${dm.getFullYear() !== YEAR ? dm.getFullYear() + '년 ' : ''}${dm.getMonth() + 1}월`;
@@ -780,69 +776,50 @@ function gridHtml(W, X, t1) {
   }
   return html;
 }
-const tipOf = t => `${esc(t.t)} · ${esc(whenTxt(t))}${t.rep ? ' · ' + repName(t) : ''}`;
-// The items of a row. `next`: where the next item of the lane starts (labels stop before it).
+const tipOf = t => `${esc(t.t)} · ${esc(whenTxt(t))}${t.rep ? ' · ' + repName(t) : ''}${t.imp ? ' · 중요' : ''}`;
+// The items of a row. `next`: where the next item of the lane starts (names stop before it).
 function itemHtml(i, W, X, next) {
-  const t = i.t, g = i.g, c = CATS[t.cat].color, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t), opt = g.donly ? 'wf-donly' : '';
-  const names = s.names, roomR = Math.min(W - 6, next - 8);
-  const lab = (left, cls = '', maxW = roomR - left) => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${opt} ${g.kind !== 'bar' ? 'wf-due' : ''} ${isOver(t) && g.kind !== 'bar' ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
+  const t = i.t, g = i.g, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t), above = s.look === 'c';
+  const roomR = Math.min(W - 6, next - 8);
+  const lab = (left, maxW = roomR - left, cls = '') => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${g.kind === 'tail' && isOver(t) ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
   if (g.kind === 'bar') {
     const L = X(g.a), R = X(g.b);
-    if (R < -2 || L > W + 2) return '';
-    const dl = Math.max(L, -1), dr = Math.min(Math.max(R, L + 6), W + 1), cl = L < -1, cr = R > W + 1;
-    const style = g.donly ? `background:${c}14;border-color:${c}aa` : barStyle(t);
+    if (R < 0 || L > W + 2) return '';
+    const dl = Math.max(L, -1), dr = Math.min(Math.max(R, L + 8), W + 1), cl = L < -1, cr = R > W + 1;
     const vis = Math.min(dr, W) - Math.max(dl, 0), need = labelW(t) + 16 + (cl ? 12 : 0);
     let inner = '', out = '';
-    if (names === 'old') inner = vis > 22 ? labelIn(t) : '';
-    else if (names === 'spill') {
-      if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
-      else out = lab(dr + 6);
-    } else if (names === 'above') { const lx = Math.max(dl + 1, 8); out = lab(lx, '', Math.min(W, next) - lx - 6); }
-    return `<div class="wf-bar ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel} ${opt}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${style}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl && names !== 'above' ? '<span class="gl">◂</span>' : ''}${names === 'above' ? '' : inner}</div>${out}`;
+    // 얇은 선: the name above the line from its start; otherwise inside, or past the right end.
+    if (above) { const lx = Math.max(dl + 1, 8); out = lab(lx, Math.min(W, next) - lx - 6); }
+    else if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
+    else out = lab(dr + 6);
+    return `<div class="wf-bar ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
   }
-  // A due: a diamond (or a short bar ending at it) and the name after it; near the right edge the
-  // name goes before it.
+  // A due: a short bar (an hour, 18px at least) ending at it, the name after it; near the right
+  // edge the name goes before the bar.
   const Xd = X(g.b), lw = labelW(t) + 4;
-  if (Xd < -6 || Xd > W + 10) return '';
-  const mark = g.kind === 'tail'
-    ? (() => { const a = Math.min(X(g.a), Xd - 14); return `<div class="wf-tail ${dc} ${sel} ${opt} wf-due" style="left:${a.toFixed(1)}px;width:${(Xd - a).toFixed(1)}px;background:linear-gradient(90deg, ${c}00, ${blend(c, .5)});box-shadow:inset -2px 0 0 ${c}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`; })()
-    : `<div class="wf-dia ${dc} ${sel} ${opt} wf-due ${isOver(t) ? 'over' : ''}" style="left:${Xd.toFixed(1)}px;background:${c}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`;
-  if (names === 'left') return mark;
-  const gap = g.kind === 'tail' ? 6 : 10;
-  if (Xd + gap + lw > roomR && Xd - gap - lw > 6 && names !== 'above') return mark + lab(Xd - gap - lw, 'end', lw);
-  return mark + lab(names === 'above' ? Xd - 4 : Xd + gap);
+  if (Xd < 0 || Xd > W + 10) return '';
+  const a = Math.min(X(g.a), Xd - 18);
+  const bar = `<div class="wf-tail ${dc} ${sel}" style="left:${a.toFixed(1)}px;width:${(Xd - a).toFixed(1)}px;${paint(t, 'tail')}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`;
+  if (above) { const lx = Math.max(a + 1, 8); return bar + lab(lx, Math.min(W, next) - lx - 6); }
+  if (Xd + 6 + lw > roomR && a - 6 - lw > 6) return bar + lab(a - 6 - lw, lw, 'end');
+  return bar + lab(Xd + 6);
 }
 function rowHtml(r, W, X) {
-  if (r.grp) { const c = CATS[r.grp]; return `<div class="wf-row wf-gr" style="top:${r.y}px;height:${r.h}px"><span class="wf-grp"><i style="background:${c.color}"></i>${c.title}<span>${r.n}</span></span></div>`; }
   let html = '';
-  r.items.forEach((i, k) => { const n = r.items[k + 1]; html += itemHtml(i, W, X, n ? X(n.g.a) - (n.g.kind === 'bar' ? 0 : 8) : Infinity); });
-  // Rows whose items are all outside the view point to them.
-  if (!r.items.some(i => X(i.g.b) >= -6 && X(i.g.a) <= W)) {
-    const right = r.items.find(i => X(i.g.a) > W), left = [...r.items].reverse().find(i => X(i.g.b) < -6);
+  r.items.forEach((i, k) => { const n = r.items[k + 1]; html += itemHtml(i, W, X, n ? X(n.g.a) : Infinity); });
+  // Rows whose items are all out of sight point to them.
+  if (!r.items.some(i => X(i.g.b) >= 0 && X(i.g.a) <= W)) {
+    const right = r.items.find(i => X(i.g.a) > W), left = [...r.items].reverse().find(i => X(i.g.b) < 0);
     const pick = right && left ? (X(right.g.a) - W < -X(left.g.b) ? right : left) : right || left;
     if (pick) {
-      const t = pick.t, tid = t.id;
+      const t = pick.t, nm = `<b class="${t.imp ? 'imp' : ''}">${esc(t.t)}</b>`;
       html += pick === right
-        ? `<div class="wf-hint r is-new ${t.done ? 'dimh' : ''}" data-goto="${tid}" data-tip="${esc(t.t)}(으)로 이동"><b>${esc(t.t)}</b><span>${mdS(isPeriod(t) ? t.start : t.end)} ▸</span></div>`
-        : `<div class="wf-hint l is-new ${t.done ? 'dimh' : ''}" data-goto="${tid}" data-tip="${esc(t.t)}(으)로 이동"><span>◂ ${mdS(t.end)}</span><b>${esc(t.t)}</b></div>`;
+        ? `<div class="wf-hint r is-new ${t.done ? 'dimh' : ''}" data-goto="${t.id}" data-tip="${esc(t.t)}(으)로 이동">${nm}<span>${mdS(isPeriod(t) ? t.start : t.end)} ▸</span></div>`
+        : `<div class="wf-hint l is-new ${t.done ? 'dimh' : ''}" data-goto="${t.id}" data-tip="${esc(t.t)}(으)로 이동"><span>◂ ${mdS(t.end)}</span>${nm}</div>`;
     }
   }
   const sel = r.items.some(i => i.t.id === s.sel);
   return `<div class="wf-row ${sel ? 'sel' : ''}" style="top:${r.y}px;height:${r.h}px">${html}</div>`;
-}
-function ncRowHtml(r) {
-  if (r.grp) { const c = CATS[r.grp]; return `<div class="nc-row nc-gr" style="top:${r.y}px;height:${r.h}px"><i style="background:${c.color}"></i>${c.title}<span>${r.n}</span></div>`; }
-  const t = r.items[0].t, more = r.items.length - 1;
-  return `<div class="nc-row ${r.items.some(i => i.t.id === s.sel) ? 'sel' : ''} ${t.done ? (s.doneNone === 'old' ? 'done' : 'dim') : ''} ${isOver(t) && !isPeriod(t) ? 'over' : ''}" style="top:${r.y}px;height:${r.h}px" data-tid="${t.id}" data-tip="${tipOf(t)}"><i style="background:${CATS[t.cat].color}"></i><b>${esc(t.t)}</b>${more ? `<span class="more">+${more}</span>` : ''}</div>`;
-}
-function alldayHtml(W, X) {
-  let html = '';
-  C.L.allday.forEach((lane, k) => lane.items.forEach(i => {
-    const t = i.t, c = CATS[t.cat].color, L = X(i.g.a) + 2, R = X(i.g.b) - 2;
-    if (R < 0 || L > W) return;
-    html += `<div class="wf-ad wf-donly ${doneCls(t)} ${s.sel === t.id ? 'sel' : ''}" style="top:${4 + k * 24}px;left:${L.toFixed(1)}px;width:${Math.max(8, R - L).toFixed(1)}px;background:${c}14;border-color:${c}aa" data-tid="${t.id}" data-tip="${tipOf(t)}">${R - L > 30 ? `<b>${esc(t.t)}</b>` : ''}</div>`;
-  }));
-  return html;
 }
 const spanLabel = ms => ms < 36 * HOUR ? `${Math.round(ms / HOUR)}시간` : ms < 21 * DAY ? `${Math.round(ms / DAY)}일` : `${Math.round(ms / DAY / 7)}주`;
 function visibleDays() { const t1 = v.t0 + spanMs(); return [ds(v.t0 + 1), ds(t1 - 1)]; }
@@ -853,7 +830,6 @@ function headerUpdate(t1) {
   for (const t of TASKS) { if (t.done || t.end == null) continue; if (t.end < NOW) overN++; if (t.end >= v.t0 && t.end < t1) openN++; }
   const title = rangeTitle(a, b), find = `${spanLabel(t1 - v.t0)} · ${openN ? `남은 할 일 ${openN}개` : '남은 할 일이 없어요'}${overN ? ` · <b>기한 지난 할 일 ${overN}개</b>` : ''}`;
   if (title + find !== lastHead) { lastHead = title + find; if (C.title) C.title.textContent = title; if (C.find) C.find.innerHTML = find; }
-  // The panel's month tints the shown days (as the app's setShownDays).
   const key = a + ':' + b;
   if (key !== lastShown) { lastShown = key; document.querySelectorAll('.tp-mm-c[data-day]').forEach(el => { const d = +el.dataset.day; el.classList.toggle('shown', d >= a && d <= b); }); }
 }
@@ -863,27 +839,23 @@ function renderChart() {
   const X = t => (t - v.t0) * ppm();
   C.axis.innerHTML = axisHtml(W, X, t1);
   C.grid.innerHTML = gridHtml(W, X, t1);
-  let html = '', nc = '';
+  let html = '';
   for (const r of C.L.rows) {
     if (r.y + r.h < v.y - 2 || r.y > v.y + H + 2) continue;
     html += rowHtml(r, W, X);
-    if (C.ncrows) nc += ncRowHtml(r);
   }
   C.rows.innerHTML = html;
   C.rows.style.transform = `translateY(${-v.y}px)`;
-  if (C.ncrows) { C.ncrows.innerHTML = nc; C.ncrows.style.transform = `translateY(${-v.y}px)`; }
-  if (C.allday) C.allday.innerHTML = alldayHtml(W, X);
-  const nx = X(NOW);
+  const nx = X(NOW), tl = X(TODAY), tr = X(TODAY + DAY);
   C.now.style.display = nx >= 0 && nx <= W ? '' : 'none';
   C.now.style.left = nx + 'px';
+  C.today.style.display = tr > 0 && tl < W ? '' : 'none';
+  C.today.style.left = tl + 'px'; C.today.style.width = Math.max(0, tr - tl) + 'px';
   const total = C.L.H + 14;
   if (total > H) {
     const th = Math.max(28, H * H / total), top = (v.y / (total - H)) * (H - 8 - th);
     C.vbar.style.display = 'block'; C.vbar.firstChild.style.cssText = `top:${top}px;height:${th}px`;
   } else C.vbar.style.display = 'none';
-  if (C.zlabel) C.zlabel.textContent = spanLabel(t1 - v.t0);
-  document.querySelectorAll('.tc-unit [data-u]').forEach(el => el.classList.toggle('on', el.dataset.u === unitNow()));
-  if (C.map) mapUpdate();
   headerUpdate(t1);
   markChart();
 }
@@ -951,108 +923,11 @@ function goToDay(day) {
   const d = defaultView(), frac = (TODAY - d.t0) / d.span, span = spanMs();
   animateTo({ center: day - frac * span + span / 2 });
 }
-const UNITS = { h: 16 * HOUR, d: 7 * DAY, w: 42 * DAY };
-const unitNow = () => { const sp = spanMs(); return sp < 2 * DAY ? 'h' : sp < 16 * DAY ? 'd' : 'w'; };
-function goUnit(u) {
-  const span = UNITS[u], pph = C.w / (span / HOUR), t1 = v.t0 + spanMs();
-  const frac = { h: .35, d: (NOW - (TODAY - DAY)) / (7 * DAY), w: (NOW - (TODAY - 7 * DAY)) / (42 * DAY) }[u];
-  const center = NOW >= v.t0 && NOW <= t1 ? NOW - frac * span + span / 2 : v.t0 + spanMs() / 2;
-  animateTo({ center, pph });
-}
-
-// ----- The minimap (확대 · 이동 보조: 미니맵) -----
-function setupMap(el) {
-  const inner = el.querySelector('[data-mapin]'), MW = el.clientWidth, MH = el.clientHeight;
-  const list = C.L.rows.flatMap(r => r.items);
-  const A = Math.min(TODAY - 7 * DAY, ...list.map(i => i.g.a)) - 2 * DAY, B = Math.max(...list.map(i => i.g.b)) + 2 * DAY;
-  const X = t => (t - A) / (B - A) * MW;
-  let html = '';
-  for (let m = new Date(A).setDate(1); m < B; m = new Date(new Date(m).getFullYear(), new Date(m).getMonth() + 1, 1).getTime()) {
-    if (m <= A) continue;
-    const dm = new Date(m);
-    html += `<i class="mp-mo" style="left:${X(m)}px"></i><span class="mp-mt" style="left:${X(m)}px">${dm.getFullYear() !== YEAR ? dm.getFullYear() + '년 ' : ''}${dm.getMonth() + 1}월</span>`;
-  }
-  const n = Math.max(1, list.length - 1);
-  list.forEach((i, k) => { const x1 = X(i.g.a), w = Math.max(2, X(i.g.b) - x1); html += `<i class="mp-ln" style="left:${x1}px;width:${w}px;top:${6 + k * (MH - 12) / n}px;background:${CATS[i.t.cat].color};opacity:${i.t.done ? .35 : .85}"></i>`; });
-  html += `<i class="mp-now" style="left:${X(NOW)}px"></i>`;
-  inner.innerHTML = html;
-  C.map = { el, A, B, MW, view: el.querySelector('[data-mapview]') };
-}
-function mapUpdate() {
-  const { A, B, MW, view } = C.map, t1 = v.t0 + spanMs();
-  const l = (v.t0 - A) / (B - A) * MW, r = (t1 - A) / (B - A) * MW;
-  view.style.left = Math.max(-2, l) + 'px'; view.style.width = Math.max(10, Math.min(MW + 2, r) - Math.max(-2, l)) + 'px';
-}
-
-// ---------- The current timeline (기존), from the 2.6.1 mock: day cells 3 × 2 ----------
-const COLS = 3;
-const oldRowCount = () => s.winH >= 900 ? 2 : 1;
-function oldLanes(first, n) {
-  const last = addDays(first, n - 1);
-  const list = TASKS.filter(t => multiDay(t) && ds(t.start) <= last && ds(t.end) >= first).sort((x, y) => ds(x.start) - ds(y.start) || (y.end - y.start) - (x.end - x.start));
-  const laneEnd = [], segs = [];
-  for (const t of list) {
-    const a = Math.max(0, dayDiff(t.start, first)), b = Math.min(n - 1, dayDiff(t.end, first));
-    let lane = laneEnd.findIndex(e => e < a); if (lane < 0) { lane = laneEnd.length; laneEnd.push(b); } else laneEnd[lane] = b;
-    segs.push({ t, a, b, lane });
-  }
-  return { segs, n: laneEnd.length, first, last };
-}
-function oldBand(L, col) {
-  if (!L.n) return '';
-  return `<div class="tv-band" style="height:${L.n * 24}px">${L.segs.filter(g => g.a <= col && col <= g.b).map(g => {
-    const t = g.t, contL = col > g.a || ds(t.start) < L.first, contR = col < g.b || ds(t.end) > L.last;
-    return `<div class="tv-seg ${contL ? 'cl' : ''} ${contR ? 'cr' : ''} ${col < g.b ? 'br' : ''}" style="top:${g.lane * 24}px;${t.done ? 'background:#20252e;box-shadow:inset 3px 0 0 #4d5666' : barStyle(t)}" data-act="sel" data-tid="${t.id}" data-tip="${tipOf(t)}">${col === g.a ? `${contL ? '<span class="gl">◂</span>' : ''}<b>${esc(t.t)}</b><span class="rng">~${mdS(t.end)}${hasT(t.end) ? ' ' + clockS(t.end) : ''}</span>` : ''}</div>`;
-  }).join('')}</div>`;
-}
-function oldRow(t, blk) {
-  const c = CATS[t.cat], over = isOver(t);
-  let time = '';
-  if (blk) { const a = clockL(t.start), b = hasT(t.end) ? clockL(t.end) : '하루 끝'; time = `<span class="span">${a} ~ ${a.slice(0, 2) === b.slice(0, 2) ? b.slice(3) : b} · ${Math.round((t.end - t.start) / 36e5 * 10) / 10}시간</span>`; }
-  else if (hasT(t.end) && new Date(t.end).getMinutes()) time = `<span class="${over ? 'over' : ''}">${clockL(t.end)}</span>`;
-  return `<div class="task-row ${blk ? 'blk' : ''} ${t.done ? 'done' : ''} ${s.sel === t.id ? 'sel' : ''}" style="--c:${c.color}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
-    <div class="tx"><div class="t">${esc(t.t)}</div><div class="meta"><span><span class="dot" style="background:${c.color}"></span><b>${c.title}</b></span>${time}</div></div>${t.imp ? `<span class="st on">${I.star(true, 17)}</span>` : ''}</div>`;
-}
-function oldCell(day, L, col, r) {
-  const date = new Date(day), isToday = day === TODAY;
-  const items = TASKS.filter(t => t.end != null && !multiDay(t) && ds(t.end) === day);
-  const key = t => isPeriod(t) ? t.start : t.end;
-  const hour = t => isPeriod(t) ? new Date(t.start).getHours() : hasT(t.end) ? new Date(t.end).getHours() : 24;
-  const groups = [];
-  for (const t of [...items].sort((a, b) => key(a) - key(b))) { const h = hour(t), g = groups[groups.length - 1]; if (g && g.h === h && !isPeriod(t) && !g.blk) g.ts.push(t); else groups.push({ h, ts: [t], blk: isPeriod(t) }); }
-  let body = '', nowDrawn = !isToday;
-  const nowH = new Date(NOW).getHours(), nowLine = `<div class="tv-now">지금 ${clockS(NOW)}</div>`;
-  for (const g of groups) {
-    if (!nowDrawn && g.h > nowH) { body += nowLine; nowDrawn = true; }
-    const label = g.h === 24 ? '하루 끝' : g.blk ? (hasT(g.ts[0].end) ? clockRange(g.ts[0].start, g.ts[0].end) : `${clockS(g.ts[0].start)} ~ 하루 끝`) : clockS(new Date(2026, 0, 1, g.h).getTime());
-    body += `<div class="tv-group"><div class="tv-hour ${g.blk ? 'blkh' : ''}">${label}</div><div class="tv-box">${g.ts.map(t => oldRow(t, g.blk)).join('')}</div></div>`;
-  }
-  if (!nowDrawn) body += nowLine;
-  if (!items.length) body += '<div class="tv-empty">할 일 없음</div>';
-  return `<section class="tv-col ${isToday ? 'today' : ''}" style="grid-row:${r + 1};grid-column:${col + 1}"><div class="tv-head"><b>${date.getDate()}</b><span>${WD[date.getDay()]}요일</span>${isToday ? '<em>오늘</em>' : ''}<span class="cnt">${items.filter(t => !t.done).length}</span></div>
-    ${oldBand(L, col)}<div class="tv-body">${body}</div><i class="tv-fade"></i></section>`;
-}
-function oldTimeline() {
-  const R = oldRowCount(), n = COLS * R, first = s.oldFirst, last = addDays(first, n - 1);
-  let openN = 0, overN = 0;
-  for (const t of TASKS) { if (t.done || t.end == null) continue; if (t.end < NOW) overN++; if (t.end >= first && t.end < addDays(last, 1)) openN++; }
-  let cells = '';
-  for (let r = 0; r < R; r++) { const rf = addDays(first, r * COLS), L = oldLanes(rf, COLS); for (let c = 0; c < COLS; c++) cells += oldCell(addDays(rf, c), L, c, r); }
-  return `<div class="tc">
-    <div class="tc-head"><div class="tc-row1"><span class="tc-jump" data-tip="날짜로 가기">${rangeTitle(first, last)}<span class="c">${I.chev}</span></span>
-      <span class="tc-nav"><span class="tc-ghost" data-act="onav" data-d="-1" data-tip="3일 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="onav" data-d="0">오늘</span><span class="tc-ghost" data-act="onav" data-d="1" data-tip="3일 뒤 · Shift 한 주 뒤">${I.next()}</span></span>
-      <span class="tc-push"></span>${viewSeg(I.vTime)}<span class="tc-ghost" data-tip="보기 옵션">${I.sliders}</span></div>
-      <p class="tc-finding">${n}일 · ${openN ? `남은 할 일 ${openN}개` : '남은 할 일이 없어요'}${overN ? ` · <b>기한 지난 할 일 ${overN}개</b>는 목록에서 볼 수 있어요` : ''}</p></div>
-    <div class="tv-cols"><div class="tv-grid" style="grid-template-columns:repeat(${COLS}, minmax(0, 1fr));grid-template-rows:repeat(${R}, minmax(0, 1fr))">${cells}</div></div>
-    ${quickAdd(first)}
-  </div>`;
-}
-
 // ---------- Right panel (2.6.2: 캘린더 tab, 할 일 상세) ----------
 function miniMonth() {
   const y = 2026, m = 11, first = new Date(y, m, 1), gs = addDays(first.getTime(), -first.getDay());
   const weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
-  const [a, b] = isOld() ? [s.oldFirst, addDays(s.oldFirst, COLS * oldRowCount() - 1)] : C ? visibleDays() : [TODAY - DAY, TODAY + 5 * DAY];
+  const [a, b] = C ? visibleDays() : [TODAY - DAY, TODAY + 5 * DAY];
   const marks = new Set();
   TASKS.forEach(t => { if (t.done || t.end == null) return; for (let k = ds(t.start ?? t.end); k <= ds(t.end); k = addDays(k, 1)) marks.add(k); });
   let cells = '';
@@ -1112,52 +987,66 @@ function menuHtml() {
     <div class="tp-sp"></div>${mi(I.star(t.imp, 15), t.imp ? '중요 해제' : '중요로 표시', '', '', 'imp')}${mi(I.tag, '카테고리', I.next(14))}${mi(I.copy, '복제')}
     <div class="tp-sp"></div>${mi(I.trash(15), '삭제', 'Del', 'danger')}</div>`;
 }
-const mainWin = () => `<div class="win" style="height:${s.winH}px">${topBar()}<div class="body">${sidebar()}${isOld() ? oldTimeline() : waterfall()}<div class="splitter"></div>${panel()}</div></div>
-  <div class="win-cap">${isOld() ? '지금 타임라인 화면이에요 (1 · 2번에서 "기존"을 고른 상태)' : ''}</div>`;
+// ---------- View options (the sliders button; ListHeader SECTIONS + 완료 숨기기) ----------
+const SECTIONS = [
+  { head: '묶기', key: 'group', items: [['date', '날짜별'], ['none', '묶지 않기 (기한 순)']] },
+  { head: '기한 없음 묶음', key: 'noneTop', items: [[false, '맨 아래'], [true, '맨 위']] },
+  { head: '정렬 (묶음 안에서)', key: 'sort', items: [['due', '기한 순'], ['created', '생성일 순']] },
+  { head: '줄', key: 'density', items: [['normal', '보통 (두 줄)'], ['compact', '촘촘 (한 줄)']], toggle: ['showRemain', '남은 시간 보이기'] },
+];
+const PACKS = [['task', '할 일마다 한 줄'], ['pack', '빈 자리에 채우기']];
+function viewMenu() {
+  if (!s.vm) return '';
+  const mark = (on, check) => check ? `<span class="pk-cbx ${on ? 'on' : ''}">${on ? I.tick() : ''}</span>` : '<span class="pk-rd"></span>';
+  const item = (on, l, act, k, val, check) => `<div class="tp-mi ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" data-v="${val}">${mark(on, check)}<span class="tp-lb">${l}</span></div>`;
+  // 설정 위치 = 보기 옵션: a timeline-only group on top (only in the timeline).
+  const tl = s.packAt === 'menu' ? `<div class="vm-g vm-tl is-new"><div class="tp-hd">타임라인 줄 배치<small>타임라인만</small></div>${PACKS.map(([val, l]) => item(s.pack === val, l, 'pack', 'pack', val)).join('')}</div>` : '';
+  return `<div class="tp-pop tp-menu tc-viewmenu" data-viewmenu>${tl}${SECTIONS.map(sec =>
+    `<div class="vm-g"><div class="tp-hd">${sec.head}</div>${sec.items.map(([val, l]) => item(s.prefs[sec.key] === val, l, 'vmset', sec.key, val)).join('')}${sec.toggle ? item(!!s.prefs[sec.toggle[0]], sec.toggle[1], 'vmset', sec.toggle[0], 'toggle', true) : ''}</div>`).join('')}
+    <div class="tp-sp"></div>${item(s.hideDone, '완료한 할 일 숨기기', 'vmset', 'hideDone', 'toggle', true)}</div>`;
+}
+// ---------- 설정 > 일반 (only what the mock needs) ----------
+const srow = (label, desc, ctrl, cls = '') => `<div class="settings-row ${cls}"><div class="settings-row__text"><div class="settings-row__label">${label}</div>${desc ? `<div class="settings-row__desc">${desc}</div>` : ''}</div><div class="settings-row__control">${ctrl}</div></div>`;
+const segCtl = (opts, cur, act = '') => `<div class="settings-segmented">${opts.map(([val, l]) => `<button class="${cur === val ? 'on' : ''}" ${act ? `data-act="${act}" data-v="${val}"` : ''}>${l}</button>`).join('')}</div>`;
+function settingsHtml() {
+  if (!s.settings) return '';
+  const menu = [['일반', I.gGen], ['데이터 및 보안', I.gData], ['시스템', I.gSys], ['계정', I.gAcc], ['정보', I.gInfo]];
+  return `<div class="set-wrap"><div class="set-scrim" data-act="setX"></div><div class="set-modal"><span class="set-close" data-act="setX">${I.close(18)}</span>
+    <aside class="settings-sidebar"><div class="settings-sidebar__title">설정</div><nav class="set-menu">${menu.map(([l, ic], i) => `<span class="set-mi ${i === 0 ? 'on' : ''}">${ic}<span>${l}</span></span>`).join('')}</nav></aside>
+    <main class="menu-content"><div class="settings-page"><header class="settings-page__head"><h2>일반</h2><p>앱의 기본 동작을 정합니다.</p></header>
+      <div class="settings-card">
+        ${srow('시작할 때 보기', '앱을 열면 처음 보여 줄 화면', segCtl([['l', '목록'], ['c', '캘린더'], ['t', '타임라인']], 'l'))}
+        ${srow('주 시작 요일', '캘린더의 첫 번째 열', segCtl([[0, '일요일'], [1, '월요일']], 0))}
+        ${s.packAt === 'settings' ? srow('타임라인 줄 배치', '할 일마다 한 줄, 또는 시간이 겹치지 않으면 한 줄에 여러 개', segCtl(PACKS, s.pack, 'pack'), 'set-pack is-new') : ''}
+        ${srow('시각 형식', '오후 3시 / 15시', segCtl([['12', '12시간'], ['24', '24시간']], '12'))}
+        ${srow('업데이트 후 변경 내용 보기', '새 버전으로 바뀐 뒤 처음 열 때 바뀐 점을 창으로 보여 줘요.', '<span class="settings-toggle on"></span>')}
+      </div></div></main></div></div>`;
+}
+const mainWin = () => `<div class="win" style="height:${s.winH}px">${topBar()}<div class="body">${sidebar()}${waterfall()}<div class="splitter"></div>${panel()}</div>${settingsHtml()}</div>
+  <div class="win-cap"></div>`;
 
 // ---------- Notes ----------
+const closePops = () => { s.vm = false; s.settings = false; s.menu = null; };
 const OPTS = [
-  { key: 'rows', title: '행 구성', at: '.wf-body, .tv-grid', show: () => { pendingReset = true; },
-    items: [['old', '기존 (지금 타임라인)', '날짜 칸 3 × 2, 칸 안에서 시간 묶음이 세로로 내려감. 2번 "기존"과 같은 화면', 'old'],
-      ['task', '할 일마다 한 줄', '시작 순서로 한 줄씩, 오른쪽 아래로 계단처럼 내려감. 기간은 시작, 기한만 있으면 기한 기준', 'rec'],
-      ['cat', '카테고리별 묶음', '카테고리 머리 줄 아래 그 카테고리 할 일을 시작 순으로'],
-      ['pack', '빈 자리에 채우기', '시간이 겹치지 않으면 한 줄에 여러 개. 줄은 적지만 계단 모양이 흐려지고 이름이 짧게 잘림']] },
-  { key: 'due', title: '시각이 있는 기한', at: '.wf-due:not(.wf-donly), .tv-box .task-row:not(.blk)',
-    items: [['old', '기존 (지금 타임라인)', '그날 칸의 "오후 8시" 같은 시간 묶음 안의 한 줄. 1번 "기존"과 같은 화면', 'old'],
-      ['dia', '마름모 + 이름', '기한 시각에 마름모, 바로 오른쪽에 이름. 기간 막대와 모양으로 구분', 'rec'],
-      ['bar', '기한에서 끝나는 짧은 막대', '기한 앞 1시간을 옅은 막대로, 기한에 끝 선. 짧은 기간과 헷갈릴 수 있음']] },
-  { key: 'donly', title: '날짜만 있는 기한 (시각 없음)', at: '.wf-donly, .wf-allday',
-    items: [['old', '하루 끝에 마름모', '지금의 "하루 끝" 묶음처럼 그날 밤 12시 직전. 이름은 다음 날 칸에 걸침', 'old'],
-      ['day', '그날 하루 점선 막대', '그날 0시 ~ 24시를 점선 막대로. 실선인 기간과 구분되고 어느 날인지 바로 보임', 'rec'],
-      ['top', '맨 위 "하루 종일" 줄', '눈금 바로 아래 줄에 날짜별로 모음(캘린더 앱처럼). 할 일 줄이 그만큼 줄어듦']] },
-  { key: 'range', title: '처음 보이는 범위 (기본 확대)', at: '.wf-axis', show: () => { pendingReset = true; },
-    items: [['old', '오늘부터 6일', '지금처럼 오늘 0시가 왼쪽 끝, 6일. 하루 약 128px', 'old'],
-      ['week', '어제 ~ 5일 뒤 (7일)', '하루 약 110px. 어제 지난 기한도 보이고 지금 선은 왼쪽 1/3쯤', 'rec'],
-      ['day', '오늘 하루를 시간 단위로', '오늘 오전 8시 ~ 밤 12시. 1시간 약 48px'],
-      ['two', '2주 개요', '어제 ~ 12일 뒤. 하루 약 55px, 짧은 일정은 이름이 밖으로 나감']] },
-  { key: 'names', title: '이름 위치', at: '.wf-bar:not(.wf-donly), .wf-namecol',
-    items: [['old', '막대 안, 넘치면 말줄임', '지금 여러 날 기간 띠처럼. 짧은 막대는 이름이 잘리거나 안 보임', 'old'],
-      ['spill', '막대 안, 넘치면 막대 오른쪽 밖', '짧은 막대도 이름이 다 보임. 왼쪽 끝을 넘어간 막대는 이름이 화면 안쪽에 붙어 따라옴', 'rec'],
-      ['left', '왼쪽 고정 이름 열', '왼쪽 180px 이름 열 + 오른쪽 그래프. 이름은 늘 보이지만 그래프 폭이 줄어듦'],
-      ['above', '막대 위 작은 글자', '막대는 얇게, 이름은 그 위에 작게. 줄 높이는 같음']] },
-  { key: 'doneNone', title: '완료한 할 일 · 기한 없는 할 일', at: '.wf-done, .wf-tray, .tc-finding',
-    items: [['old', '완료는 줄 긋고 그대로 · 기한 없음은 안 보임', '지금 타임라인과 같음 (보기 옵션 "완료 숨기기"는 그대로 따름)', 'old'],
-      ['dim', '완료는 흐리게 · 기한 없음은 안 보임', '완료가 덜 눈에 띄고 자리는 그대로. 기한 없는 할 일은 목록에서', 'rec'],
-      ['hide', '완료는 숨김', '완료하면 그래프에서 빠지고 그 줄도 없어짐'],
-      ['tray', '기한 없음은 아래 따로', '그래프 아래 "기한 없음" 줄에 이름표로 모음. 완료는 흐리게']] },
-  { key: 'aid', title: '확대 · 이동 보조', at: '.tc-nav, .wf-zoom, .wf-map, .tc-unit',
-    items: [['none', '기능 없음 (마우스만)', '끌어서 이동, 휠로 확대 · 축소. 지금으로는 머리의 "오늘"', 'old rec'],
-      ['zoom', '오른쪽 아래 − + 버튼', '그래프 위에 떠 있는 작은 버튼과 지금 보이는 길이(7일 등)'],
-      ['map', '아래 전체 범위 미니맵', '모든 할 일을 얇은 줄로 줄여 보여 주고, 보이는 범위 창을 끌거나 눌러 이동'],
-      ['unit', '머리에 시간 · 일 · 주 전환', '보기 전환 옆 세 칸 버튼. 하루 / 일주일 / 6주로 바로']] },
+  { key: 'packAt', title: '"빈 자리에 채우기"를 켜는 곳', at: '.wf-body, [data-vmbtn], .vm-tl, .tc-pack, .set-pack, .side .foot .gear',
+    show: () => { closePops(); if (s.packAt === 'menu') s.vm = true; if (s.packAt === 'settings') s.settings = true; if (s.packAt === 'none') s.pack = 'task'; },
+    items: [['none', '기능 없음', '늘 할 일마다 한 줄. 채우기는 못 씀', 'old'],
+      ['menu', '보기 옵션 창의 타임라인 항목', '머리 오른쪽 슬라이더 버튼 창 맨 위에 "타임라인 줄 배치" 두 줄 (타임라인에서만 보임)', 'rec'],
+      ['head', '타임라인 머리의 작은 토글', '보기 전환 왼쪽 아이콘 두 개. 한 번에 바뀌지만 머리가 붐빔'],
+      ['settings', '설정 > 일반', '"타임라인 줄 배치" 한 줄. 자주 바꾸기엔 멂']] },
+  { key: 'look', title: '막대 모양', at: '.wf-bar, .wf-tail, .wf-lbl', show: () => closePops(),
+    items: [['old', '기존 (1차 시안)', '불투명 채움 + 왼쪽 선. 높이 · 가운데만 맞춤. 오늘 칸 · 격자가 막대 뒤로 가려짐', 'old'],
+      ['a', '옅은 채움 + 왼쪽 선', '카테고리 색 22% 채움, 왼쪽 3px 선, 22px. 오늘 칸 · 격자가 비쳐 보임. 기한 막대는 오른쪽 끝 선', 'rec'],
+      ['b', '테두리 막대', '카테고리 색 테두리 + 아주 옅은 채움, 22px. 가볍지만 막대가 많으면 선이 많아 보임'],
+      ['c', '얇은 선 + 위 제목', '6px 선, 제목은 선 위 왼쪽. 가장 차분하지만 제목과 막대가 떨어져 보임']] },
 ];
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
     <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
-    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([v, nm, dsc, tag]) =>
-      `<div class="n-row ${s[o.key] === v ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${v}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === v ? `<textarea class="n-cm" rows="1" data-cm="${i}:${v}" data-fk="cm:${i}:${v}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + v] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
+    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([val, nm, dsc, tag]) =>
+      `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
   </aside>`;
 }
@@ -1169,19 +1058,17 @@ function render() {
   const a = document.activeElement, fk = a && a.dataset && a.dataset.fk ? [a.dataset.fk, a.selectionStart, a.selectionEnd] : null;
   const keepN = document.querySelector('.n-scroll')?.scrollTop ?? 0;
   s.winH = Math.min(960, maxWinH());
-  document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}${menuHtml()}`;
+  document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}${menuHtml()}${viewMenu()}`;
   const ns = document.querySelector('.n-scroll'); if (ns) ns.scrollTop = keepN;
   document.querySelectorAll('.n-cm').forEach(grow);
   lastHead = ''; lastShown = '';
   setupChart();
   renderChart();
-  if (isOld()) document.querySelectorAll('.tv-body').forEach(b => {
-    const line = b.querySelector('.tv-now'); if (line && b.closest('.today')) b.scrollTop = Math.max(0, line.offsetTop - b.offsetTop - 48);
-    const fade = () => b.closest('.tv-col').classList.toggle('more', b.scrollTop + b.clientHeight < b.scrollHeight - 2);
-    fade(); b.addEventListener('scroll', fade);
-  });
   const menu = document.querySelector('[data-menu]');
   if (menu) { const r = menu.getBoundingClientRect(); menu.style.left = Math.min(r.left, innerWidth - r.width - 8) + 'px'; menu.style.top = Math.max(8, Math.min(r.top, innerHeight - r.height - 8)) + 'px'; }
+  // The view options open under their button, right edges lined up (bottom-end, 4px).
+  const vm = document.querySelector('[data-viewmenu]'), btn = document.querySelector('[data-vmbtn]');
+  if (vm && btn) { const r = btn.getBoundingClientRect(); vm.style.left = (r.right - vm.offsetWidth) + 'px'; vm.style.top = (r.bottom + 4) + 'px'; }
   document.body.classList.toggle('show-new', s.showNew);
   markHot();
   if (fk) { const el = document.querySelector(`[data-fk="${fk[0]}"]`); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fk[1], fk[2]); } catch (e) {} } }
@@ -1190,48 +1077,40 @@ function render() {
 // ---------- Events ----------
 document.addEventListener('click', e => {
   if (e.target.closest('.opt-pop') || document.body.classList.contains('shift-on')) return;
-  const a = e.target.closest('.win [data-act], [data-menu] [data-act]');
+  const a = e.target.closest('.win [data-act], [data-menu] [data-act], [data-viewmenu] [data-act]');
   if (!a) return;
   const k = a.dataset.act;
   if (k === 'nav') { const d = +a.dataset.d; if (d === 0) goToday(); else animateTo({ center: v.t0 + spanMs() / 2 + d * (e.shiftKey ? 7 : 1) * DAY }, 380); return; }
-  if (k === 'zoom') { animateTo({ center: v.t0 + spanMs() / 2, pph: v.pph * (+a.dataset.z > 0 ? 1.6 : 1 / 1.6) }, 300); return; }
-  if (k === 'unit') { goUnit(a.dataset.u); return; }
-  if (k === 'onav') { const d = +a.dataset.d; s.oldFirst = d === 0 ? TODAY : addDays(s.oldFirst, d * (e.shiftKey ? 7 : COLS)); }
-  else if (k === 'sel') s.sel = a.dataset.tid;
+  if (k === 'sel') s.sel = a.dataset.tid;
   else if (k === 'unsel') s.sel = null;
   else if (k === 'ck') { e.stopPropagation(); const t = task(a.dataset.tid); t.done = !t.done; }
   else if (k === 'star') { const t = task(a.dataset.tid); t.imp = !t.imp; }
-  else if (k === 'calday') { s.calDay = +a.dataset.day; if (isOld()) s.oldFirst = s.calDay; else { render(); goToDay(s.calDay); return; } }
+  else if (k === 'calday') { s.calDay = +a.dataset.day; render(); goToDay(s.calDay); return; }
   else if (k === 'mi') { const t = task(s.menu.tid); if (a.dataset.m === 'open') s.sel = t.id; if (a.dataset.m === 'imp') t.imp = !t.imp; s.menu = null; }
+  else if (k === 'vm') { s.vm = !s.vm; s.menu = null; }
+  else if (k === 'vmset') { const key = a.dataset.k; if (key === 'hideDone') s.hideDone = !s.hideDone; else if (a.dataset.v === 'toggle') s.prefs[key] = !s.prefs[key]; else s.prefs[key] = a.dataset.v === 'true' ? true : a.dataset.v === 'false' ? false : a.dataset.v; }
+  else if (k === 'pack') { s.pack = a.dataset.v; const keep = v.y; render(); v.y = clampY(Math.min(keep, firstRowY(v.t0, v.t0 + spanMs()))); renderChart(); return; }
+  else if (k === 'gear') { s.settings = true; s.vm = false; }
+  else if (k === 'setX') s.settings = false;
   render();
 });
+
 // Drag: move in time and over the rows (the name column and the scroll thumb move the rows only),
 // with a fling on release; a press without a move opens the task (or jumps to an arrow's task).
 let drag = null;
 document.addEventListener('pointerdown', e => {
   if (s.menu && !e.target.closest('[data-menu]')) { s.menu = null; render(); return; }
+  if (s.vm && !e.target.closest('[data-viewmenu], [data-vmbtn]')) { s.vm = false; render(); return; }
   if (e.button !== 0 || shiftOn || !C) return;
-  const mapEl = e.target.closest('[data-map]');
-  const area = mapEl || e.target.closest('.wf-plot, .wf-namecol');
-  if (!area || e.target.closest('.wf-zoom')) return;
+  const area = e.target.closest('.wf-plot');
+  if (!area) return;
   e.preventDefault();
   anim.zoom = anim.move = anim.fling = null;
-  const mode = mapEl ? 'map' : e.target.closest('[data-vbar]') ? 'vbar' : area.classList.contains('wf-namecol') ? 'col' : 'pan';
+  const mode = e.target.closest('[data-vbar]') ? 'vbar' : 'pan';
   drag = { mode, x0: e.clientX, y0: e.clientY, t0: v.t0, vy0: v.y, moved: false, tid: e.target.closest('[data-tid]')?.dataset.tid, go: e.target.closest('[data-goto]')?.dataset.goto, hist: [[performance.now(), e.clientX, e.clientY]] };
-  if (mode === 'map') {
-    // Press on the window drags it; elsewhere centres there first.
-    const r = C.map.el.getBoundingClientRect(), view = C.map.view.getBoundingClientRect();
-    drag.off = e.target.closest('[data-mapview]') ? e.clientX - (view.left + view.width / 2) : 0;
-    drag.moved = true; mapDrag(e.clientX, r);
-  }
 });
-function mapDrag(cx, r = C.map.el.getBoundingClientRect()) {
-  const { A, B, MW } = C.map, center = A + (cx - drag.off - r.left) / MW * (B - A);
-  v.t0 = clampT(center - spanMs() / 2); kick();
-}
 addEventListener('pointermove', e => {
   if (!drag) return;
-  if (drag.mode === 'map') { mapDrag(e.clientX); return; }
   const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
   if (!drag.moved && Math.hypot(dx, dy) < 4) return;
   if (!drag.moved) { drag.moved = true; C.wf.classList.add('dragging'); if (drag.mode === 'vbar') C.wf.classList.add('vdrag'); hideTip(); }
@@ -1244,7 +1123,6 @@ addEventListener('pointerup', e => {
   const d = drag; drag = null;
   if (!d || !C) return;
   C.wf.classList.remove('dragging', 'vdrag');
-  if (d.mode === 'map') return;
   if (!d.moved) { if (d.go) goToTask(d.go); else if (d.tid) { s.sel = d.tid; render(); } return; }
   const h = d.hist, a = h[0], b = h[h.length - 1], dt = b[0] - a[0];
   if (d.mode !== 'vbar' && dt > 0 && performance.now() - b[0] < 90) {
@@ -1254,7 +1132,7 @@ addEventListener('pointerup', e => {
 });
 // Wheel: zoom around the mouse (eased); a sideways scroll (trackpad) moves in time.
 document.addEventListener('wheel', e => {
-  const area = e.target.closest('.wf-plot, .wf-namecol, [data-map]');
+  const area = e.target.closest('.wf-plot');
   if (!area || !C) return;
   e.preventDefault();
   if (shiftOn) return;
@@ -1262,7 +1140,7 @@ document.addEventListener('wheel', e => {
   if (e.deltaMode === 1) { dy *= 16; dx *= 16; } else if (e.deltaMode === 2) { dy *= 400; dx *= 400; }
   anim.move = anim.fling = null;
   if (Math.abs(dx) > Math.abs(dy)) { v.t0 = clampT(v.t0 + dx / ppm()); kick(); return; }
-  const r = C.plot.getBoundingClientRect(), ax = area.closest('.wf-plot') ? clamp(e.clientX - r.left, 0, C.w) : C.w / 2;
+  const r = C.plot.getBoundingClientRect(), ax = clamp(e.clientX - r.left, 0, C.w);
   const z = anim.zoom || { target: v.pph, prev: performance.now() - 16 };
   z.target = clamp(z.target * Math.exp(-clamp(dy, -400, 400) * 0.0016), MIN_PPH, MAX_PPH);
   z.ax = ax; z.at = v.t0 + ax / ppm();
@@ -1299,21 +1177,15 @@ document.addEventListener('mouseover', e => {
 });
 
 // ---------- Shift + hover pickers and the notes ----------
-// 1 and 2 "기존" are the same screen (the current timeline): they move together.
 function choose(o, val) {
   s[o.key] = val;
-  if (o.key === 'rows' || o.key === 'due') {
-    const other = OPTS.find(x => x.key === (o.key === 'rows' ? 'due' : 'rows'));
-    if (val === 'old') s[other.key] = 'old';
-    else if (s[other.key] === 'old') s[other.key] = other.items.find(it => /rec/.test(it[3] || ''))[0];
-  }
   s.menu = null;
   if (o.show) o.show();
   render();
 }
 let shiftOn = false;
-// The most specific area wins (a done diamond belongs to 6, not 2).
-const PRIO = ['doneNone', 'due', 'donly', 'names', 'aid', 'range', 'rows'];
+// The most specific area wins (a bar belongs to 막대 모양, the empty chart to 줄 배치).
+const PRIO = ['look', 'packAt'];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
@@ -1377,7 +1249,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.6.3 타임라인(워터폴) 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.6.3 타임라인(워터폴) 시안 2차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
