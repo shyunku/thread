@@ -432,6 +432,18 @@
   .wf-vbar { position: absolute; top: 4px; right: 1px; bottom: 4px; width: 8px; z-index: 5; display: none; cursor: default; }
   .wf-vbar i { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: #2b303b; }
   .wf-vbar:hover i, .wf.vdrag .wf-vbar i { background: #3a4252; }
+
+  /* ---------- Round 3 ---------- */
+  /* Head: ‹ 오늘 › before the range, at the far right, or the range in a fixed-width box. */
+  .tc-nav.first { margin-left: -8px; margin-right: 10px; }
+  .tc-nav.first + .tc-title .tc-jump { margin-left: 0; }
+  .tc-nav.right { margin-left: 0; margin-right: 4px; }
+  .tc-jump.fixedw .tc-jump-t { display: inline-block; min-width: 236px; font-variant-numeric: tabular-nums; }
+  /* Bars: no outer radius trick needed for the thin top / bottom lines (backgrounds). */
+  .wf-day { flex: none; height: 16px; padding: 0 4px; border-radius: 4px; background: #ffffff12; color: var(--secondary); font-size: 10px; font-weight: 500; line-height: 16px; }
+  .wf-bar.pill { justify-content: center; padding: 0 11px; border-radius: 11px; }
+  /* 긴 기간 위쪽 고정 줄: the long periods' band over the rows. */
+  .wf-band { position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: none; background: #121519; border-bottom: 1px solid #2b303b; box-shadow: 0 6px 12px -8px #000c; }
 </style>
 </head>
 <body>
@@ -554,9 +566,6 @@ function whenTxt(t) {
 
 Object.assign(I, {
   tick: (z = 10) => sv('<path d="M20 6 9 17l-5-5"/>', z, 2.4),
-  // 줄 배치: one task a row (stairs) / filled lanes.
-  rowsOne: sv('<path d="M3.5 5.5h6M7 10.5h7M11 15.5h6M14.5 20.5h6"/>', 16, 2.2),
-  rowsPack: sv('<path d="M3.5 7h6M12.5 7h8M5 12.5h8M15.5 12.5h4M3.5 18h5M11 18h9"/>', 16, 2.2),
   gGen: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 16),
   gData: sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/>', 16),
   gSys: sv('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 16),
@@ -564,13 +573,45 @@ Object.assign(I, {
   gInfo: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>', 16),
 });
 
+// ---------- About three months of synthetic tasks (round 3) ----------
+// Long periods by hand; days from 11/16 to 2/26 get random dues, blocks, date-only dues and a few
+// short periods (a fixed seed, so every run is the same). The hand-made week around today stays.
+(() => {
+  let seed = 7;
+  const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const NAMES = {
+    work: ['주간 보고', '고객사 메일 회신', '코드 리뷰', '스프린트 회고', '예산안 검토', '1:1 미팅', '릴리스 점검', '디자인 시안 피드백', '분기 계획 정리', '채용 면접', '계약서 검토', '세미나 발표 준비'],
+    home: ['장보기', '세탁소 맡기기', '은행 업무', '병원 예약', '택배 반품', '가족 모임', '대청소', '관리비 납부', '친구 생일 선물', '차량 점검'],
+    study: ['영어 회화 수업', '알고리즘 문제 풀이', '독서 모임', '온라인 강의 듣기', '논문 요약', '단어 복습'],
+    gym: ['헬스 PT', '러닝 5km', '요가 수업', '수영', '등산'],
+  };
+  const endOf = d => new Date(d).setHours(23, 59, 59, 0);
+  let n = 0;
+  [['논문 읽기 스터디', 'study', day0(2026, 11, 16), endOf(day0(2026, 12, 18))],
+    ['헬스 3개월 챌린지', 'gym', day0(2026, 12, 1), endOf(day0(2027, 2, 28))],
+    ['신규 서비스 기획', 'work', day0(2026, 12, 14), endOf(day0(2027, 1, 22))],
+    ['연말 정산 서류 준비', 'home', day0(2027, 1, 5), endOf(day0(2027, 1, 30))],
+    ['자격증 실기 준비', 'study', day0(2027, 1, 12), endOf(day0(2027, 2, 20))],
+    ['프로젝트 B 개발', 'work', day0(2027, 1, 18), endOf(day0(2027, 2, 26))],
+  ].forEach(([t, cat, start, end]) => TASKS.push({ id: 'L' + n++, t, cat, start, end }));
+  const add = (cat, x) => { x.id = 'g' + n++; x.cat = cat; x.t = pick(NAMES[cat]); if (rnd() < .08) x.imp = true; if (x.end < NOW && rnd() > .08) x.done = true; TASKS.push(x); };
+  for (let d = day0(2026, 11, 16); d <= day0(2027, 2, 26); d = addDays(d, 1)) {
+    if (d >= day0(2026, 11, 28) && d <= day0(2026, 12, 10)) continue;
+    const we = [0, 6].includes(new Date(d).getDay()), cat = () => pick(Object.keys(NAMES));
+    if (rnd() < (we ? .15 : .42)) { const h = 8 + Math.floor(rnd() * 13); add(cat(), { end: new Date(d).setHours(h, rnd() < .3 ? 30 : 0, 0, 0) }); }
+    if (rnd() < (we ? .12 : .25)) { const h = 9 + Math.floor(rnd() * 9), len = 1 + Math.floor(rnd() * 3); add(cat(), { start: new Date(d).setHours(h, 0, 0, 0), end: new Date(d).setHours(h + len, 0, 0, 0) }); }
+    if (rnd() < (we ? .05 : .1)) add(cat(), { end: endOf(d) });
+    if (rnd() < .03) { const len = 2 + Math.floor(rnd() * 3); add(cat(), { start: d, end: endOf(addDays(d, len - 1)) }); }
+  }
+})();
+
 // ---------- State ----------
-// Confirmed in round 1: a task a row (빈 자리에 채우기 as a setting), a due as a short bar ending at
-// it, a date-only due as its day in a dotted bar, yesterday ~ 5 days on (7 days), the name inside
-// or past the bar's right end, done dimmed and no-due tasks not shown, the mouse only.
-// Open: where the 줄 배치 setting lives (packAt) and the bar look (look). Defaults = recommended.
+// Confirmed: rounds 1–2, 빈 자리에 채우기 in the view options' timeline item, bars in the soft fill
+// with thin edges (round 3: a 2px line at each real end, 1px top and bottom lines fading in from it).
+// Open: the date-only look (donly), the head (hdr), how rows go on over time (flow).
 const s = {
-  pack: 'task', packAt: 'menu', look: 'a',
+  pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -593,23 +634,20 @@ function rangeTitle(a, b) {
   if (ds(a) === ds(b)) return mdK(a);
   return `${mdK(a)} – ${x.getFullYear() !== y.getFullYear() ? y.getFullYear() + '년 ' : ''}${x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear() ? '' : `${y.getMonth() + 1}월 `}${y.getDate()}일`;
 }
-const blend = (hex, a = .26, base = [26, 30, 37]) => { const n = parseInt(hex.slice(1), 16), c = [n >> 16, n >> 8 & 255, n & 255]; return `rgb(${c.map((v, i) => Math.round(v * a + base[i] * (1 - a))).join(',')})`; };
 const viewSeg = () => `<div class="tc-seg"><span data-tip="목록">${I.vList}</span><span data-tip="캘린더">${I.vCal}</span><span class="on" data-tip="타임라인">${I.vFall}</span></div>`;
 const quickAdd = day => `<div class="tc-quick"><div class="qa-in"><span class="qa-plus">${I.plus()}</span><input placeholder="할 일 추가" spellcheck="false" autocomplete="off"><kbd>Ctrl N</kbd></div>
   <div class="qa-chips"><span class="qa-chip on">${I.cal}<span>${mdK(day)}</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div></div>`;
 
 // ---------- The waterfall ----------
-// One time axis across the top; a task per row, sorted by where it starts (a period by its start,
-// a due by its due), so the rows step down to the right. Drag moves (time and rows), the wheel
-// zooms around the mouse with an eased animation.
 const AXH = 47, ROW = 32;
 const MIN_PPH = 0.75, MAX_PPH = 400; // 6 weeks … under 2 hours in the 765px plot
 const v = { t0: TODAY - DAY, pph: 4.5, y: 0 };
-let C = null, pendingReset = false;
+let C = null, pendingReset = false, pendingFollow = false;
 const ppm = () => v.pph / HOUR;
 const spanMs = () => (C ? C.w : 765) / ppm();
 const clampT = t => clamp(t, TODAY - 120 * DAY, TODAY + 365 * DAY);
-const maxY = () => (C ? Math.max(0, C.L.H + 14 - C.bodyH) : 0);
+const bandH = () => (C && C.L.band ? C.L.band.H : 0);
+const maxY = () => (C ? Math.max(0, C.L.H + 14 - (C.bodyH - bandH())) : 0);
 const clampY = y => clamp(y, 0, maxY());
 const cv = document.createElement('canvas').getContext('2d');
 const twCache = new Map();
@@ -618,11 +656,10 @@ function tw(text, font = '500 11.5px Oxanium, "Noto Sans KR", sans-serif') {
   if (w == null) { cv.font = font; w = cv.measureText(text).width; twCache.set(k, w); }
   return w;
 }
-// The name (yellow for 중요, no star) and the repeat mark.
-const labelW = t => tw(t.t) + (t.rep ? 15 : 0);
-const labelIn = t => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span>${t.rep ? `<i class="wf-ic">${I.repeat}</i>` : ''}`;
-// A period is a bar from its start to its end, a date-only due its day (dotted), a due a short bar
-// (an hour) ending at it.
+// The name (yellow for 중요), the repeat mark and, for a date-only due drawn as a soft day, "하루".
+const dayMark = t => !isPeriod(t) && !hasT(t.end) && s.donly === 'soft';
+const labelW = t => tw(t.t) + (t.rep ? 15 : 0) + (dayMark(t) ? 26 : 0);
+const labelIn = t => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span>${t.rep ? `<i class="wf-ic">${I.repeat}</i>` : ''}${dayMark(t) ? '<span class="wf-day">하루</span>' : ''}`;
 function geom(t) {
   if (isPeriod(t)) return { kind: 'bar', a: t.start, b: t.end };
   if (!hasT(t.end)) return { kind: 'bar', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
@@ -630,62 +667,124 @@ function geom(t) {
 }
 const shownTasks = () => TASKS.filter(t => t.end != null && !(t.done && s.hideDone));
 function defaultView(w = C ? C.w : 765) { const span = 7 * DAY; return { t0: TODAY - DAY, span, pph: w / (span / HOUR) }; }
-const packOn = () => s.packAt !== 'none' && s.pack === 'pack';
-function layout() {
-  const flow = shownTasks().map(t => ({ t, g: geom(t) })).sort((p, q) => p.g.a - q.g.a || p.g.b - q.g.b);
-  const rows = []; let y = 0;
-  const push = r => { r.y = y; y += r.h; rows.push(r); };
-  if (packOn()) {
-    // Lanes by the room each item takes at the default zoom (its name included), so they keep
-    // when zooming.
-    const p0 = defaultView().pph / HOUR, lanes = [];
-    for (const i of flow) {
-      const lw = (labelW(i.t) + 30) / p0;
-      const end = i.g.kind === 'bar' && (i.g.b - i.g.a) * p0 >= labelW(i.t) + 24 ? i.g.b : i.g.b + lw;
-      let lane = lanes.find(l => l.end + HOUR <= i.g.a);
-      if (!lane) { lane = { end: 0, items: [] }; lanes.push(lane); }
-      lane.items.push(i); lane.end = Math.max(lane.end, end);
-    }
-    lanes.forEach(l => push({ h: ROW, items: l.items }));
-  } else flow.forEach(i => push({ h: ROW, items: [i] }));
-  return { rows, H: y };
+const packOn = () => s.pack === 'pack';
+const byA = (p, q) => p.g.a - q.g.a || p.g.b - q.g.b;
+
+// ----- Rows over time (flow) -----
+// The room an item takes at the default zoom, its name included (so lanes keep when zooming).
+function roomOf(i) {
+  const p0 = defaultView().pph / HOUR, lw = (labelW(i.t) + 30) / p0;
+  if (i.g.donly && s.donly === 'pill') { const mid = (i.g.a + i.g.b) / 2, half = (labelW(i.t) + 36) / 2 / p0; return [Math.min(i.g.a, mid - half), Math.max(i.g.b, mid + half)]; }
+  if (i.g.kind === 'bar' && (i.g.b - i.g.a) * p0 >= labelW(i.t) + 24) return [i.g.a, i.g.b];
+  return [i.g.a, i.g.b + lw];
 }
-// The bar looks (막대 모양). Every bar has the same height; only the paint changes.
-function paint(t, kind, donly) {
+const fits = (lane, [a, b]) => lane.every(([x, y]) => b + HOUR <= x || a >= y + HOUR);
+// 빈 자리에 채우기: each item in the first lane where it fits.
+function firstFit(list) {
+  const lanes = [];
+  for (const i of list) {
+    const sp = roomOf(i); let k = lanes.findIndex(l => fits(l.sp, sp));
+    if (k < 0) { k = lanes.length; lanes.push({ sp: [], items: [] }); }
+    lanes[k].sp.push(sp); lanes[k].items.push(i);
+  }
+  return lanes.map(l => l.items);
+}
+// 계단 반복: as many lanes as the chart shows; each next item one lane below the last, back to the top
+// after the bottom one; a lane still taken (a long period) is skipped.
+function stair(list, K) {
+  const lanes = Array.from({ length: K }, () => ({ sp: [], items: [] }));
+  let prev = -1;
+  for (const i of list) {
+    const sp = roomOf(i);
+    let k = prev + 1 >= K ? 0 : prev + 1, tries = 0;
+    while (tries < lanes.length && !fits(lanes[k].sp, sp)) { k = (k + 1) % lanes.length; tries++; }
+    if (tries >= lanes.length) { lanes.push({ sp: [], items: [] }); k = lanes.length - 1; }
+    lanes[k].sp.push(sp); lanes[k].items.push(i); prev = k;
+  }
+  while (lanes.length && !lanes[lanes.length - 1].items.length) lanes.pop();
+  return lanes.map(l => l.items);
+}
+const laneRows = (lanes, p) => lanes.map((items, k) => ({ key: p + k, y: k * ROW, h: ROW, items: items.sort(byA) }));
+function layout() {
+  let flow = shownTasks().map(t => ({ t, g: geom(t) })).sort(byA), band = null;
+  if (s.flow === 'band') {
+    const long = i => i.g.kind === 'bar' && !i.g.donly && i.g.b - i.g.a > 3 * DAY;
+    const rows = laneRows(firstFit(flow.filter(long)), 'b');
+    band = { rows, H: rows.length ? rows.length * ROW + 8 : 0 };
+    flow = flow.filter(i => !long(i));
+  }
+  let rows;
+  if (s.flow === 'stair') {
+    const K = Math.max(6, Math.floor((((C && C.bodyH) || 647) - 8) / ROW));
+    rows = laneRows(packOn() ? firstFit(flow) : stair(flow, K), packOn() ? 'p' : 's');
+  } else {
+    if (s.flow === 'view') {
+      // 보이는 범위 기준: what the view shows first (periods over all of it on top), then what comes
+      // after it, then what is past.
+      const t0 = v.t0, t1 = v.t0 + spanMs(), inV = i => i.g.b >= t0 && i.g.a <= t1, over = i => i.g.a < t0 && i.g.b > t1;
+      flow = [...flow.filter(i => inV(i) && over(i)), ...flow.filter(i => inV(i) && !over(i)), ...flow.filter(i => i.g.a > t1), ...flow.filter(i => i.g.b < t0).reverse()];
+    }
+    rows = packOn() ? laneRows(firstFit(flow), 'p') : flow.map((i, k) => ({ key: i.t.id, y: k * ROW, h: ROW, items: [i] }));
+  }
+  return { rows, H: rows.length * ROW, band };
+}
+// Where the rows go when a move in time ends: 기존 and 긴 기간 띠 follow the first task the view
+// shows (기존 skips periods over all of it, so they end up above); 보이는 범위 starts at the top;
+// 계단 반복 fits on one screen and stays.
+function followY() {
+  if (!C || s.flow === 'stair') return null;
+  if (s.flow === 'view') return 0;
+  const t0 = v.t0, t1 = v.t0 + spanMs();
+  const r = C.L.rows.find(r => r.items.some(i => i.g.b >= t0 && i.g.a <= t1 && !(s.flow === 'old' && i.g.a < t0 && i.g.b > t1)));
+  return r ? Math.max(0, r.y - 4) : null;
+}
+function settle() {
+  if (!C) return;
+  if (s.flow === 'view') { C.L = layout(); }
+  const y = followY();
+  if (y != null && Math.abs(clampY(y) - v.y) > 1) { anim.vy = { start: performance.now(), dur: 380, y0: v.y, y1: clampY(y) }; }
+  kick();
+}
+
+// ----- Bars -----
+// A line along the top and the bottom that is strong at a real end and fades within 30% of the
+// bar (44px at most), so a short bar keeps a clear middle.
+function edgeLine(c, w, l, r, alpha = 'd0') {
+  const k = Math.min(44, w * .3), S = c + alpha, T = c + '00';
+  return `linear-gradient(90deg, ${l ? S : T} 0px, ${T} ${k.toFixed(1)}px, ${T} ${(w - k).toFixed(1)}px, ${r ? S : T} ${w.toFixed(1)}px)`;
+}
+const lined = (g, fill) => `background:${g} left top/100% 1px no-repeat, ${g} left bottom/100% 1px no-repeat, ${fill}`;
+function paint(t, kind, donly, w, l, r) {
   const c = CATS[t.cat].color;
-  if (s.look === 'old') {
-    if (donly) return `background:${c}14;border:1px dashed ${c}aa`;
-    if (kind === 'tail') return `background:${blend(c, .5)};box-shadow:inset -2px 0 0 ${c}`;
-    return `background:${blend(c)};box-shadow:inset 3px 0 0 ${c}`;
+  if (donly) {
+    if (s.donly === 'old') return `background:${c}12;border:1px dashed ${c}b0`;
+    if (s.donly === 'soft') return lined(edgeLine(c, w, l, r, '80'), `${c}14`);
+    if (s.donly === 'hatch') return lined(edgeLine(c, w, l, r, '80'), `repeating-linear-gradient(135deg, ${c}40 0 1.5px, transparent 1.5px 7px), ${c}0c`);
+    return `background:${c}2e;box-shadow:inset 0 0 0 1px ${c}80`;
   }
-  if (s.look === 'a') {
-    if (donly) return `background:${c}12;border:1px dashed ${c}b0`;
-    if (kind === 'tail') return `background:${c}40;box-shadow:inset -3px 0 0 ${c}`;
-    return `background:${c}38;box-shadow:inset 3px 0 0 ${c}`;
-  }
-  if (s.look === 'b') {
-    if (donly) return `background:${c}0d;border:1.5px dashed ${c}c0`;
-    if (kind === 'tail') return `background:${c}1a;box-shadow:inset 0 0 0 1.5px ${c}c0, inset -3px 0 0 ${c}`;
-    return `background:${c}17;box-shadow:inset 0 0 0 1.5px ${c}c0`;
-  }
-  if (donly) return `background:repeating-linear-gradient(90deg, ${c} 0 5px, transparent 5px 9px)`;
-  return `background:${c}`;
+  if (kind === 'tail') return `${lined(edgeLine(c, w, false, true), `${c}40`)};box-shadow:inset -2px 0 0 ${c}`;
+  const sh = [l && `inset 2px 0 0 ${c}`, r && `inset -2px 0 0 ${c}`].filter(Boolean).join(', ') || 'none';
+  return `${lined(edgeLine(c, w, l, r), `${c}38`)};box-shadow:${sh}`;
 }
 const doneCls = t => t.done ? 'dim wf-done' : '';
 
 function waterfall() {
-  const pack = s.packAt === 'head' ? `<div class="tc-pack is-new"><span class="${s.pack === 'task' ? 'on' : ''}" data-act="pack" data-v="task" data-tip="할 일마다 한 줄">${I.rowsOne}</span><span class="${s.pack === 'pack' ? 'on' : ''}" data-act="pack" data-v="pack" data-tip="빈 자리에 채우기">${I.rowsPack}</span></div>` : '';
+  const title = `<h1 class="tc-title"><span class="tc-jump ${s.hdr === 'fixed' ? 'fixedw' : ''}" data-tip="날짜로 가기"><span class="tc-jump-t" data-wtitle></span><span class="c">${I.chev}</span></span></h1>`;
+  const nav = `<span class="tc-nav ${s.hdr === 'navFirst' ? 'first' : s.hdr === 'right' ? 'right' : ''} ${s.hdr !== 'old' ? 'is-new' : ''}"><span class="tc-ghost" data-act="nav" data-d="-1" data-navprev data-tip="하루 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="nav" data-d="0" data-tip="지금으로">오늘</span><span class="tc-ghost" data-act="nav" data-d="1" data-tip="하루 뒤 · Shift 한 주 뒤">${I.next()}</span></span>`;
+  const tail = `${viewSeg()}<span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span>`;
+  const row1 = s.hdr === 'navFirst' ? `${nav}${title}<span class="tc-push"></span>${tail}`
+    : s.hdr === 'right' ? `${title}<span class="tc-push"></span>${nav}${tail}`
+    : `${title}${nav}<span class="tc-push"></span>${tail}`;
   return `<div class="tc">
-    <div class="tc-head"><div class="tc-row1"><h1 class="tc-title"><span class="tc-jump" data-tip="날짜로 가기"><span class="tc-jump-t" data-wtitle></span><span class="c">${I.chev}</span></span></h1>
-      <span class="tc-nav"><span class="tc-ghost" data-act="nav" data-d="-1" data-tip="하루 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="nav" data-d="0" data-tip="지금으로">오늘</span><span class="tc-ghost" data-act="nav" data-d="1" data-tip="하루 뒤 · Shift 한 주 뒤">${I.next()}</span></span>
-      <span class="tc-push"></span>${pack}${viewSeg()}<span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span></div>
+    <div class="tc-head" data-hdr><div class="tc-row1">${row1}</div>
       <p class="tc-finding" data-wfind></p></div>
-    <div class="wf lk-${s.look}" data-wf>
+    <div class="wf lk-a" data-wf>
       <div class="wf-plot">
         <div class="wf-grid" data-grid></div>
         <div class="wf-axis is-new" data-axis></div>
         <div class="wf-body" style="top:${AXH}px" data-body>
           <div class="wf-rows" data-rows></div>
+          <div class="wf-band is-new" data-band></div>
           <i class="wf-fade l"></i><i class="wf-fade r"></i>
           <div class="wf-vbar" data-vbar><i></i></div>
         </div>
@@ -705,9 +804,11 @@ function setupChart() {
   const plot = q('.wf-plot'), w = plot.clientWidth;
   const first = !setupChart.done;
   if (C && C.w && C.w !== w) v.pph *= w / C.w;
-  C = { wf, plot, w, bodyH: q('[data-body]').clientHeight, L: layout(), axis: q('[data-axis]'), grid: q('[data-grid]'), rows: q('[data-rows]'), now: q('[data-now]'), today: q('[data-today]'),
+  C = { wf, plot, w, bodyH: q('[data-body]').clientHeight, axis: q('[data-axis]'), grid: q('[data-grid]'), rows: q('[data-rows]'), band: q('[data-band]'), now: q('[data-now]'), today: q('[data-today]'),
     vbar: q('[data-vbar]'), title: document.querySelector('[data-wtitle]'), find: document.querySelector('[data-wfind]') };
+  C.L = layout();
   if (first || pendingReset) { resetView(); setupChart.done = true; pendingReset = false; }
+  if (pendingFollow) { pendingFollow = false; const y = followY(); v.y = y == null ? 0 : y; }
   v.y = clampY(v.y);
 }
 function firstRowY(t0, t1) {
@@ -717,8 +818,8 @@ function firstRowY(t0, t1) {
 function resetView() {
   const d = defaultView();
   v.t0 = d.t0; v.pph = d.pph;
-  anim.zoom = anim.move = anim.fling = null;
-  if (C) v.y = clampY(firstRowY(d.t0, d.t0 + d.span));
+  anim.zoom = anim.move = anim.fling = anim.vy = null;
+  if (C) { if (s.flow === 'view') C.L = layout(); const y = followY(); v.y = clampY(y == null ? 0 : y); }
 }
 
 // ----- One frame of the chart -----
@@ -734,7 +835,7 @@ function axisHtml(W, X, t1) {
       const w = tw(`${showM ? `${dt.getMonth() + 1}월 ` : ''}${dt.getDate()} ${wd}`, '600 13.5px Oxanium, "Noto Sans KR", sans-serif') + (pill ? 40 : 0) + 6;
       let lx = Math.max(L, 0) + 8;
       if (lx + w > R - 4) lx = R - 4 - w;
-      html += `<div class="ax-d ${today ? 'today' : ''} ${today && !pill ? 'tight' : ''} ${dt.getDay() === 0 ? 'sun' : dt.getDay() === 6 ? 'sat' : ''}" style="left:${lx.toFixed(1)}px">${showM ? `<span class="m">${dt.getMonth() + 1}월</span>` : ''}<b>${dt.getDate()}</b><span class="wd">${wd}</span>${pill ? '<em>오늘</em>' : ''}</div>`;
+      html += `<div class="ax-d ${today ? 'today' : ''} ${today && !pill ? 'tight' : ''} ${dt.getDay() === 0 ? 'sun' : dt.getDay() === 6 ? 'sat' : ''}" style="left:${lx.toFixed(1)}px">${showM ? `<span class="m">${dt.getFullYear() !== YEAR && (dt.getDate() === 1 || d === d0) ? dt.getFullYear() + '년 ' : ''}${dt.getMonth() + 1}월</span>` : ''}<b>${dt.getDate()}</b><span class="wd">${wd}</span>${pill ? '<em>오늘</em>' : ''}</div>`;
     }
     const step = [0.25, 0.5, 1, 2, 3, 6, 12].find(h => h * v.pph >= 54);
     if (step) for (let t = d0; t < t1; t += step * HOUR) {
@@ -779,36 +880,36 @@ function gridHtml(W, X, t1) {
 const tipOf = t => `${esc(t.t)} · ${esc(whenTxt(t))}${t.rep ? ' · ' + repName(t) : ''}${t.imp ? ' · 중요' : ''}`;
 // The items of a row. `next`: where the next item of the lane starts (names stop before it).
 function itemHtml(i, W, X, next) {
-  const t = i.t, g = i.g, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t), above = s.look === 'c';
+  const t = i.t, g = i.g, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t);
   const roomR = Math.min(W - 6, next - 8);
   const lab = (left, maxW = roomR - left, cls = '') => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${g.kind === 'tail' && isOver(t) ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
+  if (g.donly && s.donly === 'pill') {
+    // A pill the size of the name, in the middle of its day.
+    const pw = labelW(t) + 32, mid = X((g.a + g.b) / 2), L = mid - pw / 2;
+    if (L + pw < 0 || L > W) return '';
+    return `<div class="wf-bar pill ${dc} ${sel}" style="left:${L.toFixed(1)}px;width:${pw.toFixed(1)}px;${paint(t, 'bar', true, pw, true, true)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
+  }
   if (g.kind === 'bar') {
     const L = X(g.a), R = X(g.b);
     if (R < 0 || L > W + 2) return '';
     const dl = Math.max(L, -1), dr = Math.min(Math.max(R, L + 8), W + 1), cl = L < -1, cr = R > W + 1;
     const vis = Math.min(dr, W) - Math.max(dl, 0), need = labelW(t) + 16 + (cl ? 12 : 0);
     let inner = '', out = '';
-    // 얇은 선: the name above the line from its start; otherwise inside, or past the right end.
-    if (above) { const lx = Math.max(dl + 1, 8); out = lab(lx, Math.min(W, next) - lx - 6); }
-    else if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
+    if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
     else out = lab(dr + 6);
-    return `<div class="wf-bar ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
+    return `<div class="wf-bar ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
   }
-  // A due: a short bar (an hour, 18px at least) ending at it, the name after it; near the right
-  // edge the name goes before the bar.
   const Xd = X(g.b), lw = labelW(t) + 4;
   if (Xd < 0 || Xd > W + 10) return '';
   const a = Math.min(X(g.a), Xd - 18);
-  const bar = `<div class="wf-tail ${dc} ${sel}" style="left:${a.toFixed(1)}px;width:${(Xd - a).toFixed(1)}px;${paint(t, 'tail')}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`;
-  if (above) { const lx = Math.max(a + 1, 8); return bar + lab(lx, Math.min(W, next) - lx - 6); }
+  const bar = `<div class="wf-tail ${dc} ${sel}" style="left:${a.toFixed(1)}px;width:${(Xd - a).toFixed(1)}px;${paint(t, 'tail', false, Xd - a, false, true)}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`;
   if (Xd + 6 + lw > roomR && a - 6 - lw > 6) return bar + lab(a - 6 - lw, lw, 'end');
   return bar + lab(Xd + 6);
 }
-function rowHtml(r, W, X) {
+function rowHtml(r, y, W, X, hints = s.flow !== 'stair' && s.flow !== 'view') {
   let html = '';
   r.items.forEach((i, k) => { const n = r.items[k + 1]; html += itemHtml(i, W, X, n ? X(n.g.a) : Infinity); });
-  // Rows whose items are all out of sight point to them.
-  if (!r.items.some(i => X(i.g.b) >= 0 && X(i.g.a) <= W)) {
+  if (hints && !r.items.some(i => X(i.g.b) >= 0 && X(i.g.a) <= W)) {
     const right = r.items.find(i => X(i.g.a) > W), left = [...r.items].reverse().find(i => X(i.g.b) < 0);
     const pick = right && left ? (X(right.g.a) - W < -X(left.g.b) ? right : left) : right || left;
     if (pick) {
@@ -819,7 +920,7 @@ function rowHtml(r, W, X) {
     }
   }
   const sel = r.items.some(i => i.t.id === s.sel);
-  return `<div class="wf-row ${sel ? 'sel' : ''}" style="top:${r.y}px;height:${r.h}px">${html}</div>`;
+  return `<div class="wf-row ${sel ? 'sel' : ''}" style="top:${y.toFixed(1)}px;height:${r.h}px">${html}</div>`;
 }
 const spanLabel = ms => ms < 36 * HOUR ? `${Math.round(ms / HOUR)}시간` : ms < 21 * DAY ? `${Math.round(ms / DAY)}일` : `${Math.round(ms / DAY / 7)}주`;
 function visibleDays() { const t1 = v.t0 + spanMs(); return [ds(v.t0 + 1), ds(t1 - 1)]; }
@@ -833,19 +934,29 @@ function headerUpdate(t1) {
   const key = a + ':' + b;
   if (key !== lastShown) { lastShown = key; document.querySelectorAll('.tp-mm-c[data-day]').forEach(el => { const d = +el.dataset.day; el.classList.toggle('shown', d >= a && d <= b); }); }
 }
+// Rows glide to new places (보이는 범위 re-sorting, a new layout) instead of jumping.
+const dispY = new Map();
+let lastGlide = 0, gliding = false;
 function renderChart() {
   if (!C) return;
-  const W = C.w, H = C.bodyH, t1 = v.t0 + spanMs();
+  const W = C.w, bh = bandH(), H = C.bodyH - bh, t1 = v.t0 + spanMs();
   const X = t => (t - v.t0) * ppm();
+  const now = performance.now(), k = 1 - Math.exp(-Math.min(64, now - (lastGlide || now - 16)) / 90);
+  lastGlide = now; gliding = false;
   C.axis.innerHTML = axisHtml(W, X, t1);
   C.grid.innerHTML = gridHtml(W, X, t1);
   let html = '';
   for (const r of C.L.rows) {
-    if (r.y + r.h < v.y - 2 || r.y > v.y + H + 2) continue;
-    html += rowHtml(r, W, X);
+    let y = dispY.has(r.key) ? dispY.get(r.key) : r.y;
+    if (Math.abs(y - r.y) < .5) y = r.y; else { y += (r.y - y) * k; gliding = true; }
+    dispY.set(r.key, y);
+    if (y + r.h < v.y - 2 || y > v.y + H + 2) continue;
+    html += rowHtml(r, y, W, X);
   }
   C.rows.innerHTML = html;
-  C.rows.style.transform = `translateY(${-v.y}px)`;
+  C.rows.style.transform = `translateY(${(bh - v.y).toFixed(1)}px)`;
+  if (C.L.band && bh) { C.band.style.display = 'block'; C.band.style.height = bh + 'px'; C.band.innerHTML = C.L.band.rows.map(r => rowHtml(r, r.y + 4, W, X, true)).join(''); }
+  else C.band.style.display = 'none';
   const nx = X(NOW), tl = X(TODAY), tr = X(TODAY + DAY);
   C.now.style.display = nx >= 0 && nx <= W ? '' : 'none';
   C.now.style.left = nx + 'px';
@@ -853,7 +964,7 @@ function renderChart() {
   C.today.style.left = tl + 'px'; C.today.style.width = Math.max(0, tr - tl) + 'px';
   const total = C.L.H + 14;
   if (total > H) {
-    const th = Math.max(28, H * H / total), top = (v.y / (total - H)) * (H - 8 - th);
+    const th = Math.max(28, H * H / total), top = bh + (v.y / (total - H)) * (H - 8 - th);
     C.vbar.style.display = 'block'; C.vbar.firstChild.style.cssText = `top:${top}px;height:${th}px`;
   } else C.vbar.style.display = 'none';
   headerUpdate(t1);
@@ -861,24 +972,24 @@ function renderChart() {
 }
 
 // ----- Animation: wheel zoom (eased toward a target, around the mouse), moves, fling -----
-const anim = { zoom: null, move: null, fling: null };
+const anim = { zoom: null, move: null, fling: null, vy: null };
 let raf = 0, dirty = false;
 const kick = () => { dirty = true; if (!raf) raf = requestAnimationFrame(tick); };
 const ease = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
 const frames = []; // per-frame zoom/pan values, read by the checks
 function tick() {
   raf = 0;
-  if (!C) { anim.zoom = anim.move = anim.fling = null; return; }
+  if (!C) { anim.zoom = anim.move = anim.fling = anim.vy = null; return; }
   const now = performance.now();
-  let more = false;
-  const moving = !!(anim.zoom || anim.move || anim.fling);
+  let more = false, toSettle = false;
+  const moving = !!(anim.zoom || anim.move || anim.fling || anim.vy) || gliding;
   const z = anim.zoom;
   if (z) {
     const dt = Math.min(48, now - z.prev); z.prev = now;
     const lp = Math.log(v.pph), lt = Math.log(z.target);
     const nl = Math.abs(lt - lp) < 0.002 ? lt : lp + (lt - lp) * (1 - Math.exp(-dt / 85));
     v.pph = Math.exp(nl); v.t0 = clampT(z.at - z.ax / ppm());
-    if (nl === lt) anim.zoom = null; else more = true;
+    if (nl === lt) { anim.zoom = null; toSettle = true; } else more = true;
   }
   const m = anim.move;
   if (m) {
@@ -886,28 +997,35 @@ function tick() {
     v.pph = Math.exp(m.lp0 + (m.lp1 - m.lp0) * e);
     v.t0 = clampT(m.c0 + (m.c1 - m.c0) * e - C.w / 2 / ppm());
     if (m.y1 != null) v.y = m.y0 + (m.y1 - m.y0) * e;
-    if (p >= 1) anim.move = null; else more = true;
+    if (p >= 1) { if (m.settle) toSettle = true; anim.move = null; } else more = true;
+  }
+  const yv = anim.vy;
+  if (yv) {
+    const p = Math.min(1, (now - yv.start) / yv.dur);
+    v.y = yv.y0 + (yv.y1 - yv.y0) * ease(p);
+    if (p >= 1) anim.vy = null; else more = true;
   }
   const f = anim.fling;
   if (f) {
     const dt = Math.min(48, now - f.last); f.last = now;
     v.t0 = clampT(v.t0 - f.vx * dt / ppm()); v.y = clampY(v.y - f.vy * dt);
     const k = Math.exp(-dt / 260); f.vx *= k; f.vy *= k;
-    if (Math.abs(f.vx) < 0.015 && Math.abs(f.vy) < 0.015) anim.fling = null; else more = true;
+    if (Math.abs(f.vx) < 0.015 && Math.abs(f.vy) < 0.015) { if (f.settle) toSettle = true; anim.fling = null; } else more = true;
   }
   v.y = clampY(v.y);
   if (dirty || moving) { dirty = false; renderChart(); frames.push([now, v.pph, v.t0, v.y]); if (frames.length > 600) frames.shift(); }
-  if (more) raf = requestAnimationFrame(tick);
+  if (toSettle && !drag) settle();
+  if ((more || gliding) && !raf) raf = requestAnimationFrame(tick);
 }
 function animateTo({ center, pph = v.pph, y = null }, dur = 420) {
-  anim.zoom = anim.fling = null;
-  anim.move = { start: performance.now(), dur, c0: v.t0 + spanMs() / 2, c1: center, lp0: Math.log(v.pph), lp1: Math.log(clamp(pph, MIN_PPH, MAX_PPH)), y0: v.y, y1: y == null ? null : clampY(y) };
+  anim.zoom = anim.fling = anim.vy = null;
+  anim.move = { start: performance.now(), dur, c0: v.t0 + spanMs() / 2, c1: center, lp0: Math.log(v.pph), lp1: Math.log(clamp(pph, MIN_PPH, MAX_PPH)), y0: v.y, y1: y == null ? null : clampY(y), settle: y == null || s.flow === 'view' };
   kick();
 }
 // 오늘: now back where the default range puts it, at the current zoom.
 function goToday() {
   const d = defaultView(), frac = (NOW - d.t0) / d.span, span = spanMs(), t0 = NOW - frac * span;
-  animateTo({ center: t0 + span / 2, y: firstRowY(t0, t0 + span) });
+  animateTo({ center: t0 + span / 2 });
 }
 function goToTask(id) {
   const row = C.L.rows.find(r => r.items.some(i => i.t.id === id)), it = row && row.items.find(i => i.t.id === id);
@@ -994,13 +1112,14 @@ const SECTIONS = [
   { head: '정렬 (묶음 안에서)', key: 'sort', items: [['due', '기한 순'], ['created', '생성일 순']] },
   { head: '줄', key: 'density', items: [['normal', '보통 (두 줄)'], ['compact', '촘촘 (한 줄)']], toggle: ['showRemain', '남은 시간 보이기'] },
 ];
-const PACKS = [['task', '할 일마다 한 줄'], ['pack', '빈 자리에 채우기']];
+// With 계단 반복 the setting's first choice is the stairs themselves.
+const packChoices = () => [['task', s.flow === 'stair' ? '계단 반복' : '할 일마다 한 줄'], ['pack', '빈 자리에 채우기']];
 function viewMenu() {
   if (!s.vm) return '';
   const mark = (on, check) => check ? `<span class="pk-cbx ${on ? 'on' : ''}">${on ? I.tick() : ''}</span>` : '<span class="pk-rd"></span>';
   const item = (on, l, act, k, val, check) => `<div class="tp-mi ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" data-v="${val}">${mark(on, check)}<span class="tp-lb">${l}</span></div>`;
   // 설정 위치 = 보기 옵션: a timeline-only group on top (only in the timeline).
-  const tl = s.packAt === 'menu' ? `<div class="vm-g vm-tl is-new"><div class="tp-hd">타임라인 줄 배치<small>타임라인만</small></div>${PACKS.map(([val, l]) => item(s.pack === val, l, 'pack', 'pack', val)).join('')}</div>` : '';
+  const tl = s.packAt === 'menu' ? `<div class="vm-g vm-tl is-new"><div class="tp-hd">타임라인 줄 배치<small>타임라인만</small></div>${packChoices().map(([val, l]) => item(s.pack === val, l, 'pack', 'pack', val)).join('')}</div>` : '';
   return `<div class="tp-pop tp-menu tc-viewmenu" data-viewmenu>${tl}${SECTIONS.map(sec =>
     `<div class="vm-g"><div class="tp-hd">${sec.head}</div>${sec.items.map(([val, l]) => item(s.prefs[sec.key] === val, l, 'vmset', sec.key, val)).join('')}${sec.toggle ? item(!!s.prefs[sec.toggle[0]], sec.toggle[1], 'vmset', sec.toggle[0], 'toggle', true) : ''}</div>`).join('')}
     <div class="tp-sp"></div>${item(s.hideDone, '완료한 할 일 숨기기', 'vmset', 'hideDone', 'toggle', true)}</div>`;
@@ -1017,7 +1136,7 @@ function settingsHtml() {
       <div class="settings-card">
         ${srow('시작할 때 보기', '앱을 열면 처음 보여 줄 화면', segCtl([['l', '목록'], ['c', '캘린더'], ['t', '타임라인']], 'l'))}
         ${srow('주 시작 요일', '캘린더의 첫 번째 열', segCtl([[0, '일요일'], [1, '월요일']], 0))}
-        ${s.packAt === 'settings' ? srow('타임라인 줄 배치', '할 일마다 한 줄, 또는 시간이 겹치지 않으면 한 줄에 여러 개', segCtl(PACKS, s.pack, 'pack'), 'set-pack is-new') : ''}
+        ${s.packAt === 'settings' ? srow('타임라인 줄 배치', '할 일마다 한 줄, 또는 시간이 겹치지 않으면 한 줄에 여러 개', segCtl(packChoices(), s.pack, 'pack'), 'set-pack is-new') : ''}
         ${srow('시각 형식', '오후 3시 / 15시', segCtl([['12', '12시간'], ['24', '24시간']], '12'))}
         ${srow('업데이트 후 변경 내용 보기', '새 버전으로 바뀐 뒤 처음 열 때 바뀐 점을 창으로 보여 줘요.', '<span class="settings-toggle on"></span>')}
       </div></div></main></div></div>`;
@@ -1028,17 +1147,21 @@ const mainWin = () => `<div class="win" style="height:${s.winH}px">${topBar()}<d
 // ---------- Notes ----------
 const closePops = () => { s.vm = false; s.settings = false; s.menu = null; };
 const OPTS = [
-  { key: 'packAt', title: '"빈 자리에 채우기"를 켜는 곳', at: '.wf-body, [data-vmbtn], .vm-tl, .tc-pack, .set-pack, .side .foot .gear',
-    show: () => { closePops(); if (s.packAt === 'menu') s.vm = true; if (s.packAt === 'settings') s.settings = true; if (s.packAt === 'none') s.pack = 'task'; },
-    items: [['none', '기능 없음', '늘 할 일마다 한 줄. 채우기는 못 씀', 'old'],
-      ['menu', '보기 옵션 창의 타임라인 항목', '머리 오른쪽 슬라이더 버튼 창 맨 위에 "타임라인 줄 배치" 두 줄 (타임라인에서만 보임)', 'rec'],
-      ['head', '타임라인 머리의 작은 토글', '보기 전환 왼쪽 아이콘 두 개. 한 번에 바뀌지만 머리가 붐빔'],
-      ['settings', '설정 > 일반', '"타임라인 줄 배치" 한 줄. 자주 바꾸기엔 멂']] },
-  { key: 'look', title: '막대 모양', at: '.wf-bar, .wf-tail, .wf-lbl', show: () => closePops(),
-    items: [['old', '기존 (1차 시안)', '불투명 채움 + 왼쪽 선. 높이 · 가운데만 맞춤. 오늘 칸 · 격자가 막대 뒤로 가려짐', 'old'],
-      ['a', '옅은 채움 + 왼쪽 선', '카테고리 색 22% 채움, 왼쪽 3px 선, 22px. 오늘 칸 · 격자가 비쳐 보임. 기한 막대는 오른쪽 끝 선', 'rec'],
-      ['b', '테두리 막대', '카테고리 색 테두리 + 아주 옅은 채움, 22px. 가볍지만 막대가 많으면 선이 많아 보임'],
-      ['c', '얇은 선 + 위 제목', '6px 선, 제목은 선 위 왼쪽. 가장 차분하지만 제목과 막대가 떨어져 보임']] },
+  { key: 'donly', title: '날짜만 있는 기한 모양', at: '.wf-donly', show: () => closePops(),
+    items: [['old', '기존 (점선 막대)', '그날 0시 ~ 24시를 점선 막대로 (2차 모양)', 'old'],
+      ['soft', '옅은 하루 막대 + "하루"', '아주 옅은 채움에 위아래 얇은 선만, 양 끝 선은 없음(시작 · 끝이 없으니까). 이름 뒤에 작은 "하루"', 'rec'],
+      ['hatch', '빗금 하루 막대', '그날 칸을 옅은 빗금으로. 잘 띄지만 많으면 어수선'],
+      ['pill', '날짜 가운데 알약', '그날 가운데 이름 크기만 한 둥근 표시. 깔끔하지만 하루 길이가 안 보이고, 축소하면 옆 날로 넘침']] },
+  { key: 'hdr', title: '머리의 날짜 범위와 ‹ 오늘 ›', at: '[data-hdr] .tc-nav, [data-hdr] .tc-jump', show: () => closePops(),
+    items: [['old', '기존 (범위 다음에 ‹ 오늘 ›)', '범위 글자 길이가 바뀔 때마다 버튼이 좌우로 움직임', 'old'],
+      ['navFirst', '‹ 오늘 › 를 범위 앞에', '버튼이 늘 같은 자리, 범위는 그 뒤. 구글 캘린더 같은 순서', 'rec'],
+      ['fixed', '범위 칸 너비 고정', '범위 칸을 긴 범위만큼 잡아 둠. 짧은 범위면 버튼 앞이 비고, 해가 바뀌는 범위처럼 더 길면 여전히 밀림'],
+      ['right', '버튼을 오른쪽 끝으로', '보기 전환 왼쪽에 ‹ 오늘 ›. 안 움직이지만 범위 글자와 멀어짐']] },
+  { key: 'flow', title: '할 일이 쌓일 때 줄 흐름', at: '.wf-body', show: () => { closePops(); pendingFollow = true; },
+    items: [['old', '기존 (할 일마다 한 줄, 시작 순)', '가로로 옮기면 그 범위의 첫 할 일로 세로가 따라감. 6주 앞으로 가면 그 전에 시작한 긴 기간은 위로 밀려 안 보이고, 줄이 끝없이 늘어남', 'old'],
+      ['stair', '계단 반복', '화면에 들어가는 줄 수(약 19줄)만 씀. 다음 할 일은 한 줄 아래, 맨 아래에 닿으면 다시 맨 위부터. 긴 기간은 끝날 때까지 자기 줄을 지키고 다른 할 일은 그 줄을 건너뜀. 어디로 가도 세로 스크롤 없이 한 화면. 다시 맨 위로 돌아가는 곳에선 나중 할 일이 위에 옴(확대하면 잘 보임). 보기 옵션의 줄 배치는 "계단 반복 / 빈 자리에 채우기"', 'rec'],
+      ['view', '보이는 범위 기준', '옮기기를 멈추면 지금 보이는 할 일만 위에서부터 다시 줄 세움(줄이 미끄러지듯 이동). 범위 전체를 덮는 긴 기간은 맨 위. 6주 앞으로 가도 맨 위부터 차지만, 옮길 때마다 줄 순서가 바뀜'],
+      ['band', '긴 기간 위쪽 고정 줄', '3일 넘는 기간은 위쪽 띠에 모아 어디서든 보임. 나머지는 아래에서 한 줄씩(기존처럼), 가로로 옮기면 세로가 따라감']] },
 ];
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
@@ -1089,7 +1212,7 @@ document.addEventListener('click', e => {
   else if (k === 'mi') { const t = task(s.menu.tid); if (a.dataset.m === 'open') s.sel = t.id; if (a.dataset.m === 'imp') t.imp = !t.imp; s.menu = null; }
   else if (k === 'vm') { s.vm = !s.vm; s.menu = null; }
   else if (k === 'vmset') { const key = a.dataset.k; if (key === 'hideDone') s.hideDone = !s.hideDone; else if (a.dataset.v === 'toggle') s.prefs[key] = !s.prefs[key]; else s.prefs[key] = a.dataset.v === 'true' ? true : a.dataset.v === 'false' ? false : a.dataset.v; }
-  else if (k === 'pack') { s.pack = a.dataset.v; const keep = v.y; render(); v.y = clampY(Math.min(keep, firstRowY(v.t0, v.t0 + spanMs()))); renderChart(); return; }
+  else if (k === 'pack') { s.pack = a.dataset.v; pendingFollow = true; }
   else if (k === 'gear') { s.settings = true; s.vm = false; }
   else if (k === 'setX') s.settings = false;
   render();
@@ -1105,7 +1228,7 @@ document.addEventListener('pointerdown', e => {
   const area = e.target.closest('.wf-plot');
   if (!area) return;
   e.preventDefault();
-  anim.zoom = anim.move = anim.fling = null;
+  anim.zoom = anim.move = anim.fling = anim.vy = null;
   const mode = e.target.closest('[data-vbar]') ? 'vbar' : 'pan';
   drag = { mode, x0: e.clientX, y0: e.clientY, t0: v.t0, vy0: v.y, moved: false, tid: e.target.closest('[data-tid]')?.dataset.tid, go: e.target.closest('[data-goto]')?.dataset.goto, hist: [[performance.now(), e.clientX, e.clientY]] };
 });
@@ -1125,12 +1248,14 @@ addEventListener('pointerup', e => {
   C.wf.classList.remove('dragging', 'vdrag');
   if (!d.moved) { if (d.go) goToTask(d.go); else if (d.tid) { s.sel = d.tid; render(); } return; }
   const h = d.hist, a = h[0], b = h[h.length - 1], dt = b[0] - a[0];
+  const horiz = d.mode === 'pan' && Math.abs(e.clientX - d.x0) > Math.abs(e.clientY - d.y0);
   if (d.mode !== 'vbar' && dt > 0 && performance.now() - b[0] < 90) {
-    anim.fling = { vx: d.mode === 'pan' ? (b[1] - a[1]) / dt : 0, vy: (b[2] - a[2]) / dt, last: performance.now() };
+    anim.fling = { vx: d.mode === 'pan' ? (b[1] - a[1]) / dt : 0, vy: (b[2] - a[2]) / dt, last: performance.now(), settle: horiz };
     kick();
-  }
+  } else if (horiz) settle();
 });
 // Wheel: zoom around the mouse (eased); a sideways scroll (trackpad) moves in time.
+let wheelSettle = 0;
 document.addEventListener('wheel', e => {
   const area = e.target.closest('.wf-plot');
   if (!area || !C) return;
@@ -1138,8 +1263,8 @@ document.addEventListener('wheel', e => {
   if (shiftOn) return;
   let dy = e.deltaY, dx = e.deltaX;
   if (e.deltaMode === 1) { dy *= 16; dx *= 16; } else if (e.deltaMode === 2) { dy *= 400; dx *= 400; }
-  anim.move = anim.fling = null;
-  if (Math.abs(dx) > Math.abs(dy)) { v.t0 = clampT(v.t0 + dx / ppm()); kick(); return; }
+  anim.move = anim.fling = anim.vy = null;
+  if (Math.abs(dx) > Math.abs(dy)) { v.t0 = clampT(v.t0 + dx / ppm()); kick(); clearTimeout(wheelSettle); wheelSettle = setTimeout(settle, 160); return; }
   const r = C.plot.getBoundingClientRect(), ax = clamp(e.clientX - r.left, 0, C.w);
   const z = anim.zoom || { target: v.pph, prev: performance.now() - 16 };
   z.target = clamp(z.target * Math.exp(-clamp(dy, -400, 400) * 0.0016), MIN_PPH, MAX_PPH);
@@ -1184,8 +1309,8 @@ function choose(o, val) {
   render();
 }
 let shiftOn = false;
-// The most specific area wins (a bar belongs to 막대 모양, the empty chart to 줄 배치).
-const PRIO = ['look', 'packAt'];
+// The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
+const PRIO = ['donly', 'hdr', 'flow'];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
@@ -1249,7 +1374,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.6.3 타임라인(워터폴) 시안 2차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.6.3 타임라인(워터폴) 시안 3차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
