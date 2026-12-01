@@ -187,6 +187,9 @@ test("cell items shrink to the room a short cell has", () => {
 test("daySort puts open tasks first, then by due", () => {
   const list = [task("late", "", 50), task("done", "", 10, { done: true }), task("early", "", 20)];
   expect(daySort(list).map((t) => t.id)).toEqual(["early", "late", "done"]);
+  // A period inside the day by its start (#113): 9–18시 before a due at 12시.
+  const noon = task("noon", "", at(2026, 9, 21, 12)), period = task("period", "", at(2026, 9, 21, 18), { startOffset: 9 * 3600000 });
+  expect(daySort([noon, period]).map((t) => t.id)).toEqual(["period", "noon"]);
 });
 
 test("arrow keys into another month: the grid moves and the focus follows the picked day", () => {

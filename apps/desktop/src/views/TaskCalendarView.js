@@ -11,13 +11,13 @@ import { prefsSelector } from "store/prefsSlice";
 import { weekdayOrder } from "utils/dateGroups";
 import { isOverdue } from "utils/menuFilters";
 import { periodText } from "utils/periodDisplay";
-import { isMultiDayPeriod } from "utils/taskPeriod";
+import { isMultiDayPeriod, sortTime } from "utils/taskPeriod";
 import { dueMs, formatClockShort, hasDueTime } from "utils/timeDisplay";
 import { CategoryMark, JumpTitle, ViewHeader, ViewNav, WEEKDAYS, addDays, barStyle, dayStart, markCategory, periodLanes, taskCategories, useElementSize } from "./viewParts";
 
-// A day's items: open first, then by due (mock calendarPane).
+// A day's items: open first, then by due (mock calendarPane), a period by its start (#113).
 export function daySort(tasks) {
-  return [...tasks].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || dueMs(a.dueDate) - dueMs(b.dueDate));
+  return [...tasks].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || sortTime(a) - sortTime(b));
 }
 
 // Item lines a day cell has room for, from its height (padding 6+6, the day number 22+4, a line

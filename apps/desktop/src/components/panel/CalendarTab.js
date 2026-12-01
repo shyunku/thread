@@ -6,7 +6,7 @@ import { categoryColor } from "utils/categoryColors";
 import { isOverdue } from "utils/menuFilters";
 import { longDate, shortDate } from "utils/dateFormat";
 import { clockRange } from "utils/periodDisplay";
-import { hasStartTime, periodCoversDay, taskStart } from "utils/taskPeriod";
+import { hasStartTime, periodCoversDay, sortTime, taskStart } from "utils/taskPeriod";
 import { dueMs, formatClockShort, hasDueTime } from "utils/timeDisplay";
 import { markCategory } from "views/viewParts";
 import { startOfDay, usePickedDay } from "./pickedDay";
@@ -14,19 +14,17 @@ import { startOfDay, usePickedDay } from "./pickedDay";
 const WEEKDAYS = "일월화수목금토";
 
 // Order of a day's list (#101 selected-day order, as the calendar view's sortByDue): earliest due
-// first; ties keep the screen's order.
+// first, a period by its start (#113); ties keep the screen's order.
 export function sortByDue(tasks) {
-  return [...tasks].sort((a, b) => (dueMs(a.dueDate) ?? Infinity) - (dueMs(b.dueDate) ?? Infinity));
+  return [...tasks].sort((a, b) => (sortTime(a) ?? Infinity) - (sortTime(b) ?? Infinity));
 }
 
 // The tasks due on `day` among the shown ones, and the periods covering it (#109; done ones too,
-// unless 완료한 할 일 숨기기): open ones first, each part by the time they have on the day (the
-// due, or a period's start when it ends later).
+// unless 완료한 할 일 숨기기): open ones first, each part by the due, a period by its start (#113).
 export function dayTasks(tasks, day, { hideDone = false } = {}) {
   const start = startOfDay(day);
   const list = Object.values(tasks ?? {}).filter((task) => dueMs(task.dueDate) !== null && periodCoversDay(task, start) && !(hideDone && task.done));
-  const key = (task) => { const due = dueMs(task.dueDate); return startOfDay(due) === start ? due : taskStart(task) ?? due; };
-  return [...list].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || key(a) - key(b));
+  return [...list].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || sortTime(a) - sortTime(b));
 }
 
 // Day marks of the mini calendar: a dot under days with open tasks (every day of a period), red

@@ -1,7 +1,7 @@
 // The list's sections (#102 mock listBody / groupsNow): date groups or one 해야 할 일 box, then
 // 완료됨, and the search sections. Pure functions; tasks are renderer Task objects.
 import { DATE_GROUPS, dateGroupOf } from "utils/dateGroups";
-import { periodStartedBy } from "utils/taskPeriod";
+import { periodStartedBy, sortTime } from "utils/taskPeriod";
 import { dueMs } from "utils/timeDisplay";
 
 const DONE = DATE_GROUPS.find((g) => g.id === "done");
@@ -23,12 +23,12 @@ export function storedOrder(taskMap) {
   return ordered;
 }
 
-// 기한 순: due ascending, no due last (first with noneTop). 생성일 순: newest first. Ties keep the
-// stored order (Array.prototype.sort is stable).
+// 기한 순: due ascending (a period by its start, #113), no due last (first with noneTop). 생성일
+// 순: newest first. Ties keep the stored order (Array.prototype.sort is stable).
 export function taskSorter(sort = "due", noneTop = false) {
   if (sort === "created") return (a, b) => time(b.createdAt) - time(a.createdAt);
   return (a, b) => {
-    const x = dueMs(a.dueDate), y = dueMs(b.dueDate);
+    const x = sortTime(a), y = sortTime(b);
     if (x === null && y === null) return 0;
     if (x === null) return noneTop ? -1 : 1;
     if (y === null) return noneTop ? 1 : -1;

@@ -81,6 +81,16 @@ test("a period that has started stays in 오늘 until it ends (#109)", () => {
     span("ended", -5, -1), task("due", on(WED, 2)),
   ];
   expect(ids(listSections(tasks, { now: WED, weekStart: 0 }))).toEqual([
-    ["over", ["ended"]], ["today", ["running", "starts today", "long"]], ["week", ["due"]], ["next", ["later"]],
+    ["over", ["ended"]], ["today", ["long", "running", "starts today"]], ["week", ["due"]], ["next", ["later"]],
   ]);
+});
+
+test("기한 순: a period sorts by its start, not its end; groups stay by the end (#113)", () => {
+  const a = task("A only end", on(WED, 5, 23, 59));
+  const b = task("B period", on(WED, 7, 23, 59), { startOffset: on(WED, 7, 23, 59) - on(WED, 3, 0, 0) });
+  expect(ids(listSections([a, b], { now: WED, group: "none" }))).toEqual([["todo", ["B period", "A only end"]]]);
+  expect(ids(listSections([a, b], { now: WED }))).toEqual([["next", ["B period", "A only end"]]]);
+  expect(searchSections([a, b], "o").title.map((t) => t.title)).toEqual(["B period", "A only end"]);
+  // Without a period, the due as before.
+  expect([task("late", on(WED, 2)), task("early", on(WED, 1))].sort(taskSorter("due")).map((t) => t.title)).toEqual(["early", "late"]);
 });

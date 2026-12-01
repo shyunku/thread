@@ -29,6 +29,11 @@ export function taskStart(task) {
   return due !== null && Number.isSafeInteger(offset) && offset > 0 && offset < due ? due - offset : null;
 }
 
+// The time a task is ordered by (#113): a period's start, else the due; null without a due.
+export function sortTime(task) {
+  return taskStart(task) ?? dueOf(task);
+}
+
 // { start, end } in ms, or null without a period.
 export function taskPeriod(task) {
   const start = taskStart(task);

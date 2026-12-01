@@ -783,6 +783,10 @@ test("dayTasks / sortByDue", () => {
   expect(dayTasks({ a, b, c, d }, NOW.getTime()).map((t) => t.id)).toEqual(["b", "a", "d"]);
   expect(dayTasks({ a, b, c, d }, NOW.getTime(), { hideDone: true }).map((t) => t.id)).toEqual(["b", "a"]);
   expect(sortByDue([makeTask("n", "n", null), a]).map((t) => t.id)).toEqual(["a", "n"]);
+  // A period sorts by its start, also on its last day (#113).
+  const p = makeTask("p", "p", at(0, 18), { startOffset: at(0, 18) - at(-2, 9) });
+  expect(dayTasks({ a, b, p }, NOW.getTime()).map((t) => t.id)).toEqual(["p", "b", "a"]);
+  expect(sortByDue([a, p]).map((t) => t.id)).toEqual(["p", "a"]);
 });
 
 test("calendar view: the panel shows only 선택한 날; a day item opens the detail beside the list", () => {
