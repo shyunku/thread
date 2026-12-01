@@ -2,6 +2,8 @@
 // parseDue(text, now, weekStart) returns
 //   null                   for an empty text,
 //   false                  when the text is not understood,
+//   INVALID                when it is written like a date or a time that does not exist
+//                          ("270229", "2/30", "25:00"; #113),
 //   { day, minutes }       otherwise: day is a Date at midnight, minutes the minute of the day or
 //                          null when the text has no time (the picker keeps its time setting).
 // Times without 오전/오후 are taken as written ("3시" is 03:00, "15시" is 15:00).
@@ -13,6 +15,7 @@ const HALF = "(오전|오후|아침|낮|저녁|밤|새벽)";
 const REL_DAYS = { 오늘: 0, 금일: 0, 내일: 1, 낼: 1, 모레: 2, 낼모레: 2, 내일모레: 2, 글피: 3 };
 const WORD_DAYS = { 하루: 1, 이틀: 2, 사흘: 3, 나흘: 4, 닷새: 5, 일주일: 7, 열흘: 10 };
 const WEEK_WORDS = { 이번주: 0, 금주: 0, 다음주: 1, 담주: 1, 다다음주: 2 };
+export const INVALID = "invalid";
 
 const midnight = (value) => { const d = new Date(value); d.setHours(0, 0, 0, 0); return d; };
 const addDays = (value, n) => { const d = midnight(value); d.setDate(d.getDate() + n); return d; };
@@ -24,10 +27,10 @@ const addMonths = (value, n, day) => {
   x.setDate(Math.min(day ?? d.getDate(), last));
   return x;
 };
-// The date, or null when it does not exist (2월 30일).
+// The date, or INVALID when it does not exist (2월 30일).
 const validDate = (y, month, d) => {
   const x = new Date(y, month, d);
-  return x.getFullYear() === y && x.getMonth() === month && x.getDate() === d ? x : null;
+  return x.getFullYear() === y && x.getMonth() === month && x.getDate() === d ? x : INVALID;
 };
 
 // Minute of the day for an hour and minute, with an optional 오전/오후-like word; null if invalid.
@@ -46,7 +49,8 @@ function toMinutes(half, hour, minute) {
   return h * 60 + m;
 }
 
-// The day in a text with the time already taken out: a Date, "none" for an empty text, or null.
+// The day in a text with the time already taken out: a Date, "none" for an empty text, INVALID
+// for a date that does not exist, or null.
 // For a period's end (#109), `base` is the start day: a weekday alone, a month/day without a year
 // and a day of the month ("23", "23일") are the first one on or after it. `roll: false` keeps a
 // month/day or day of the month already past in this year or month (a period's start).
@@ -91,10 +95,11 @@ function parseDay(text, today, weekStart, { base = null, roll = true } = {}) {
     const y = m[1] ? (m[1].length === 2 ? 2000 + +m[1] : +m[1]) : today.getFullYear();
     const from = !m[1] && base ? base : today;
     let d = validDate(m[1] ? y : from.getFullYear(), +m[2] - 1, +m[3]);
+    if (d === INVALID) return d;
     // Without a year, a day already past is next year's. A period's end goes to next year only
     // from an earlier month ("12/30~1/2"); "11/23~11/20" stays before its start.
-    const wrap = base ? d && d.getMonth() < base.getMonth() : roll && d < from;
-    if (d && !m[1] && wrap) d = validDate(from.getFullYear() + 1, +m[2] - 1, +m[3]);
+    const wrap = base ? d.getMonth() < base.getMonth() : roll && d < from;
+    if (!m[1] && wrap) d = validDate(from.getFullYear() + 1, +m[2] - 1, +m[3]);
     return d;
   }
   // 261130 (YYMMDD) and 20261130 (YYYYMMDD), #107.
@@ -107,7 +112,7 @@ function parseDay(text, today, weekStart, { base = null, roll = true } = {}) {
   if ((m = z.match(base ? /^(\d{1,2})일?$/ : /^(\d{1,2})일$/))) {
     const from = base || today;
     let d = validDate(from.getFullYear(), from.getMonth(), +m[1]);
-    if (!d || ((base || roll) && d < from)) {
+    if (d === INVALID || ((base || roll) && d < from)) {
       const next = addMonths(from, 1, 1);
       d = validDate(next.getFullYear(), next.getMonth(), +m[1]);
     }
@@ -118,11 +123,13 @@ function parseDay(text, today, weekStart, { base = null, roll = true } = {}) {
 
 export default function parseDue(raw, now = Date.now(), weekStart = 0) {
   const r = readWhen(raw, now, weekStart === 1 ? 1 : 0);
-  return r && { day: r.day, minutes: r.minutes };
+  return r === INVALID ? r : r && { day: r.day, minutes: r.minutes };
 }
 
 // parseDue with the parts a period needs: { day, minutes, timeOnly, half } (half: the time had
-// 오전/오후 or a similar word). opts as parseDay; with `base`, a time alone is on that day.
+// 오전/오후 or a similar word), or null, false or INVALID as there. opts as parseDay; with
+// `base`, a time alone is on that day. A time that does not exist ("25시") is INVALID only when
+// the rest reads as a day ("회의 25시" is not understood).
 function readWhen(raw, now, ws, opts = {}) {
   let t = String(raw ?? "").trim().replace(/\s+/g, " ").replace(/\s*(까지|에|쯤)$/, "").trim();
   if (!t) return null;
@@ -137,27 +144,29 @@ function readWhen(raw, now, ws, opts = {}) {
   }
 
   // Take the time out first, then read the rest as the day.
-  let minutes = null, half = false;
+  let minutes = null, half = false, badTime = false;
   const cut = (match) => { t = `${t.slice(0, match.index)} ${t.slice(match.index + match[0].length)}`.trim(); };
   if ((m = t.match(/정오/))) { minutes = 720; half = true; cut(m); }
   else if ((m = t.match(new RegExp(`${HALF}\\s*(\\d{1,2})(?:\\s*(?::\\s*(\\d{2})|시(?!간)\\s*(?:(\\d{1,2})\\s*분|(반))?))?`)))) {
     minutes = toMinutes(m[1], m[2], m[3] ?? m[4] ?? (m[5] ? 30 : 0));
-    if (minutes === null) return false;
+    badTime = minutes === null;
     half = true;
     cut(m);
   } else if ((m = t.match(/(\d{1,2})\s*(?::\s*(\d{2})|시(?!간)\s*(?:(\d{1,2})\s*분|(반))?)/))) {
     minutes = toMinutes(null, m[1], m[2] ?? m[3] ?? (m[4] ? 30 : 0));
-    if (minutes === null) return false;
+    badTime = minutes === null;
     cut(m);
   }
 
   let day = parseDay(t, today, ws, opts);
-  if (day === null && minutes === null && (m = t.match(/^(.*\S)\s+(\d{1,2})$/))) {
-    // "내일 3": a bare number after a day is the hour.
+  if ((day === null || day === INVALID) && minutes === null && !badTime && (m = t.match(/^(.*\S)\s+(\d{1,2})$/))) {
+    // "내일 3": a bare number after a day is the hour ("261130 15" is not 2611-30-15).
     const d = parseDay(m[1], today, ws, opts), hour = toMinutes(null, m[2], 0);
-    if (d && d !== "none" && hour !== null) { day = d; minutes = hour; }
+    if (d === INVALID) day = d;
+    else if (d && d !== "none" && hour !== null) { day = d; minutes = hour; }
   }
   if (!day) return false;
+  if (badTime || day === INVALID) return INVALID;
   const timeOnly = day === "none";
   if (timeOnly) {
     if (minutes === null) return false;
@@ -183,7 +192,8 @@ function periodSplits(t, now, ws) {
   if (tilde.length === 2) return [tilde];
   const from = t.match(/^(.+?)\s*부터\s*(.+)$/);
   if (from) return [[from[1], from[2]]];
-  if (readWhen(t, now, ws)) return [];
+  const whole = readWhen(t, now, ws);
+  if (whole && whole !== INVALID) return [];
   const out = [];
   for (let i = t.indexOf("-"); i > 0; i = t.indexOf("-", i + 1)) out.push([t.slice(0, i), t.slice(i + 1)]);
   return out;
@@ -192,6 +202,7 @@ function periodSplits(t, now, ws) {
 // "11/20 15:00~17:00", "오후 2시~5시", "내일부터 금요일까지", "오늘부터 3일 뒤까지". Returns
 //   null   for an empty text,
 //   false  when it is not a period (a single date is false too: read it with parseDue),
+//   INVALID when a side is written like a date or a time that does not exist (#113),
 //   { start, end, startMinutes, endMinutes } otherwise: start and end are ms (see `at`), the
 //          minutes are the minute of the day or null when that side has no time.
 // The end reads its weekday, month/day or day of the month from the start day; a time alone is
@@ -203,12 +214,13 @@ export function parsePeriod(raw, now = Date.now(), weekStart = 0) {
   const t = String(raw ?? "").trim().replace(/\s+/g, " ").replace(/\s*까지$/, "").trim();
   if (!t) return null;
   const ws = weekStart === 1 ? 1 : 0, today = midnight(now).getTime();
-  let found = false;
+  let found = false, invalid = false;
   for (const [left, right] of periodSplits(t, now, ws)) {
     if (!left.trim() || !right.trim()) continue;
     for (const roll of [false, true]) {
-      const a = readWhen(left, now, ws, { roll }), b = a && readWhen(right, now, ws, { base: a.day, roll });
-      if (!b) continue;
+      const a = readWhen(left, now, ws, { roll }), b = a && a !== INVALID && readWhen(right, now, ws, { base: a.day, roll });
+      if (a === INVALID || b === INVALID) invalid = true;
+      if (!b || b === INVALID) continue;
       let endMinutes = b.minutes;
       if (b.timeOnly && !b.half && a.minutes !== null && endMinutes < a.minutes && endMinutes < 720 && endMinutes + 720 > a.minutes)
         endMinutes += 720;
@@ -219,5 +231,5 @@ export function parsePeriod(raw, now = Date.now(), weekStart = 0) {
       found = found || r;
     }
   }
-  return found;
+  return found || (invalid ? INVALID : false);
 }

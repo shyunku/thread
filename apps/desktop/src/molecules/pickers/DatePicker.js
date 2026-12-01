@@ -6,7 +6,7 @@ import { dueMs, formatClock, formatMinuteOfDay, hasDueTime } from "utils/timeDis
 import { useDateFormat, useTimeFormat, useWeekStart } from "utils/timeFormat";
 import { CloseIcon, TickIcon } from "./icons";
 import MiniMonth from "./MiniMonth";
-import parseDue, { parsePeriod } from "./parseDue";
+import parseDue, { INVALID, parsePeriod } from "./parseDue";
 import Popover from "./Popover";
 
 const WEEKDAYS = "일월화수목금토";
@@ -41,11 +41,12 @@ export function composeDue(day, on, minutes) {
 // A two-digit number field that accepts typing (the mock's .num box).
 // Typing replaces the value digit by digit; a digit that cannot start a valid two-digit value
 // completes the field (onFilled moves on). Arrow keys step with wrap-around. Leaving the field
-// shows the current value again.
-function NumberField({ value, min, max, padded, label, onChange, onFilled, inputRef }) {
+// shows the current value again. zero: a typed 0 is taken below min (the 12h hour, #113: 0시 is
+// 오전 12시); the arrows still wrap from min to max.
+function NumberField({ value, min, max, padded, zero, label, onChange, onFilled, inputRef }) {
   const [text, setText] = useState(null);
   const shown = text ?? (padded ? pad(value) : String(value));
-  const commit = (n) => { if (n >= min && n <= max) onChange(n); };
+  const commit = (n) => { if ((n >= min || (zero && n === 0)) && n <= max) onChange(n); };
   const onInput = (event) => {
     let digits = event.target.value.replace(/\D/g, "");
     if (digits.length > 2) digits = digits.slice(-1); // typing past two digits starts over
@@ -106,8 +107,8 @@ const monthOf = (day) => ({ year: day.getFullYear(), month: day.getMonth() });
 // outside. On top are the 시작 and 끝 fields; the active one takes the quick days, the calendar,
 // the text field and the time block. A task without a start opens with the start empty (없음)
 // and 끝 active; focus "start" opens on the start, "addStart" on the empty start (the detail's
-// + 시작). Choosing a start day in the calendar moves on to 끝. 정하기 is off while the start is
-// not before the end.
+// + 시작). A start day chosen in the calendar keeps 시작 active, so its time can be set too
+// (#113). 정하기 is off while the start is not before the end.
 // onChange(due) without a period, onChange(due, start) when the task had one or has one now
 // (start null: the period was taken out). 정하기 with a side as it opened gives that side's
 // original value back (as ms), so an old "no time" due stored at 23:59:59.999 stays equal and a
@@ -137,9 +138,8 @@ export default function DatePicker({
   const [active, setActive] = useState(opened.active);
   const [view, setView] = useState(() => monthOf((opened.active === "start" && opened.start ? opened.start : opened.end).day));
   const [text, setText] = useState("");
-  const [parsed, setParsed] = useState(null); // null | false | { day, minutes } | { start, end }
+  const [parsed, setParsed] = useState(null); // null | false | INVALID | { day, minutes } | { start, end }
   const [showBad, setShowBad] = useState(false);
-  const byKey = useRef(false);
   const minuteRef = useRef(null);
   const timeLabel = useId();
 
@@ -165,14 +165,13 @@ export default function DatePicker({
     setShowBad(false);
   };
   // A day for the active field (an empty start is made); the other side moves along so the
-  // start stays on or before the end. A start picked in the calendar hands over to 끝.
-  const pick = (date, fromCalendar = false) => {
+  // start stays on or before the end.
+  const pick = (date) => {
     clearText();
     const d = midnight(date);
     if (active === "start") {
       setStart(start ? { ...start, day: d } : { day: d, on: false, minutes: 0 });
       if (d > end.day) setEnd({ ...end, day: d });
-      if (fromCalendar) setActive("end");
     } else {
       setEnd({ ...end, day: d });
       if (start && d < start.day) setStart({ ...start, day: d });
@@ -194,19 +193,20 @@ export default function DatePicker({
     show(end.day);
   };
 
-  // What a text reads as: null (empty), false (not understood), { start, end } fields for a
-  // period, or { day, minutes } for a date.
+  // What a text reads as: null (empty), false (not understood), INVALID (a date or time that
+  // does not exist, #113), { start, end } fields for a period, or { day, minutes } for a date.
   const read = (value) => {
     const at = now ?? Date.now();
     const p = parsePeriod(value, at, ws);
     if (p === null) return null;
-    if (p) {
+    if (p && p !== INVALID) {
       return {
         start: { day: midnight(p.start), on: p.startMinutes !== null, minutes: p.startMinutes ?? 0 },
         end: { day: midnight(p.end), on: p.endMinutes !== null, minutes: p.endMinutes ?? END_OF_DAY },
       };
     }
-    return parseDue(value, at, ws);
+    const d = parseDue(value, at, ws);
+    return d === false && p === INVALID ? p : d;
   };
   const onText = (event) => {
     const next = event.target.value;
@@ -218,7 +218,7 @@ export default function DatePicker({
   const fillFromText = () => {
     const r = read(text);
     if (r === null) return apply();
-    if (r === false) return setShowBad(true);
+    if (r === false || r === INVALID) return setShowBad(true);
     if (r.start) {
       setStart(r.start);
       setEnd(r.end);
@@ -278,10 +278,12 @@ export default function DatePicker({
   const quick = quickDays(today, ws).filter((q) => q.id === "today" || q.id === "tomorrow");
   const dayText = (d, mins, short) => `${dayLabel(d, today)}${mins !== null ? ` ${short ? shortOf(mins) : clockOf(mins)}` : ""}`;
   const fieldText = (f) => dayText(f.day, f.on ? f.minutes : null, true);
-  const line = parsed === false && showBad
-    ? <span>알아듣지 못했어요 · 예: 내일 3시, 11/20, 11/20~11/23</span>
-    : parsed?.start ? <><TickIcon size={12} /><span>{fieldText(parsed.start)} ~ {fieldText(parsed.end)} · Enter</span></>
-      : parsed ? <><TickIcon size={12} /><span>{dayText(parsed.day, parsed.minutes)} · Enter</span></>
+  const got = parsed && parsed !== INVALID ? parsed : null;
+  const failed = showBad && (parsed === false || parsed === INVALID);
+  const line = failed
+    ? <span>{parsed === INVALID ? "유효한 날짜가 아니에요" : "알아듣지 못했어요"} · 예: 내일 3시, 11/20, 11/20~11/23</span>
+    : got?.start ? <><TickIcon size={12} /><span>{fieldText(got.start)} ~ {fieldText(got.end)} · Enter</span></>
+      : got ? <><TickIcon size={12} /><span>{dayText(got.day, got.minutes)} · Enter</span></>
         : <span>날짜나 기간(~, 부터 · 까지)을 적고 Enter를 누르세요</span>;
   const presets = active === "start"
     ? START_PRESETS.map((v) => [v, formatMinuteOfDay(v, tf)])
@@ -358,21 +360,19 @@ export default function DatePicker({
           />
         </label>
       </div>
-      <p className={`dp-line${parsed ? " got" : parsed === false && showBad ? " bad" : ""}`} aria-live="polite">{line}</p>
-      <div onKeyDownCapture={(event) => { byKey.current = event.key.startsWith("Arrow"); }}>
-        <MiniMonth
-          className="dp-cal"
-          minWeeks={6}
-          year={view.year}
-          month={view.month}
-          picked={field?.day ?? null}
-          range={[(start ?? end).day, end.day]}
-          today={today}
-          weekStart={ws}
-          onPick={(date) => { const key = byKey.current; byKey.current = false; pick(date, !key); }}
-          onMonth={moveMonth}
-        />
-      </div>
+      <p className={`dp-line${got ? " got" : failed ? " bad" : ""}`} aria-live="polite">{line}</p>
+      <MiniMonth
+        className="dp-cal"
+        minWeeks={6}
+        year={view.year}
+        month={view.month}
+        picked={field?.day ?? null}
+        range={[(start ?? end).day, end.day]}
+        today={today}
+        weekStart={ws}
+        onPick={(date) => pick(date)}
+        onMonth={moveMonth}
+      />
       {field ? (
         <div className="dp-time">
           <div className="dp-row">
@@ -390,7 +390,7 @@ export default function DatePicker({
                 )}
                 {tf === "24"
                   ? <NumberField value={h} min={0} max={23} padded label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />
-                  : <NumberField value={h12} min={1} max={12} label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />}
+                  : <NumberField value={h12} min={1} max={12} zero label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />}
                 <span className="dp-colon">:</span>
                 <NumberField value={m} min={0} max={59} padded label="분" onChange={setMinute} inputRef={minuteRef} />
               </div>

@@ -1,4 +1,4 @@
-import parseDue, { parsePeriod } from "./parseDue";
+import parseDue, { INVALID, parsePeriod } from "./parseDue";
 
 // Tue 2026-11-10 13:20, the period mock's now (#109).
 const NOW = new Date(2026, 10, 10, 13, 20).getTime();
@@ -51,6 +51,14 @@ describe("parsePeriod", () => {
     expect(parsePeriod("11/20~11/23", NOW)).toMatchObject({ startMinutes: null, endMinutes: null });
     expect(parsePeriod("11/20 15:00~17:00", NOW)).toMatchObject({ startMinutes: 900, endMinutes: 1020 });
     expect(parsePeriod("11/20~11/22 18:00", NOW)).toMatchObject({ startMinutes: null, endMinutes: 1080 });
+  });
+
+  test("a side that is not a real date makes the period not valid (#113); a dash inside a date still splits", () => {
+    for (const text of ["2/30~3/2", "11/20~2/30", "11/20 25:00~11/21", "11/31-12/2", "2/30부터 3/2까지"])
+      expect(parsePeriod(text, NOW)).toBe(INVALID);
+    expect(parsePeriod("언젠가~2/30", NOW)).toBe(false);
+    expect(read("11/20-25")).toBe("2026-11-20 00:00:00 ~ 2026-11-25 23:59:59");
+    expect(parsePeriod("270229", NOW)).toBe(false); // a single date: parseDue says it
   });
 
   test("a start after (or at) the end is refused", () => {

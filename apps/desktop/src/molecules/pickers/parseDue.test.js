@@ -1,4 +1,4 @@
-import parseDue from "./parseDue";
+import parseDue, { INVALID } from "./parseDue";
 
 // Wed 2026-11-04 14:20, like the mock.
 const NOW = new Date(2026, 10, 4, 14, 20).getTime();
@@ -18,8 +18,18 @@ describe("empty and not understood", () => {
     expect(parseDue(null, NOW)).toBeNull();
   });
 
-  test.each(["언젠가", "내일 회의", "13/40", "26.2.30", "2월 30일", "11월", "25:00", "오늘 3시 70분", "abc", "일"])("%s is not understood", (text) => {
+  test.each(["언젠가", "내일 회의", "11월", "abc", "일", "회의 25시", "2/30 회의"])("%s is not understood", (text) => {
     expect(parseDue(text, NOW)).toBe(false);
+  });
+
+  // A date or time written the right way that does not exist (#113): told apart from text that
+  // is not understood.
+  test.each(["270229", "20270229", "13/40", "13/1", "26.2.30", "2/30", "2월 30일", "25:00", "내일 25시", "오늘 3시 70분", "2/30 3"])("%s is not a valid date", (text) => {
+    expect(parseDue(text, NOW)).toBe(INVALID);
+  });
+
+  test("a leap day is a date", () => {
+    expect(read("280229")).toBe("2028-2-29");
   });
 });
 
@@ -80,8 +90,12 @@ describe("dates", () => {
     expect(read("261231 23:59")).toBe("2026-12-31 23:59");
   });
 
-  test.each(["261340", "260230", "2611301", "26113", "261130 25:00"])("%s is not a date", (text) => {
+  test.each(["2611301", "26113"])("%s is not a date", (text) => {
     expect(parseDue(text, NOW)).toBe(false);
+  });
+
+  test.each(["261340", "260230", "261130 25:00"])("%s is not a valid date", (text) => {
+    expect(parseDue(text, NOW)).toBe(INVALID);
   });
 
   test("a month and day already past, without a year, is next year's", () => {
@@ -110,7 +124,7 @@ describe("dates", () => {
     expect(read("월말")).toBe("2026-11-30");
     expect(read("다음 달 말")).toBe("2026-12-31");
     expect(read("다음 달 31일")).toBe("2026-12-31");
-    expect(parseDue("다음 달 32일", NOW)).toBe(false);
+    expect(parseDue("다음 달 32일", NOW)).toBe(INVALID);
   });
 });
 
@@ -174,7 +188,7 @@ describe("times", () => {
     expect(read("내일 낮 11시")).toBe("2026-11-5 11:00");
     expect(read("내일 오후 15시")).toBe("2026-11-5 15:00");
     expect(read("내일 오후 3")).toBe("2026-11-5 15:00");
-    expect(parseDue("내일 오전 15시", NOW)).toBe(false);
+    expect(parseDue("내일 오전 15시", NOW)).toBe(INVALID);
   });
 
   test("clock forms", () => {

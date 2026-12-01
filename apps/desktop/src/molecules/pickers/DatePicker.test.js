@@ -129,6 +129,20 @@ describe("text field", () => {
     expect(line()).toHaveTextContent("10월 22일 (목) 오전 4:00 · Enter");
   });
 
+  test("written like a date but no such date: Enter says it is not valid (#113)", () => {
+    const { onChange } = open();
+    for (const text of ["270229", "2/30", "13/1", "25:00", "2/30~3/2"]) {
+      type(text);
+      expect(line()).toHaveTextContent(HINT);
+      enter();
+      expect(line()).toHaveClass("bad");
+      expect(line()).toHaveTextContent("유효한 날짜가 아니에요 · 예: 내일 3시, 11/20, 11/20~11/23");
+      expect(field()).toHaveValue(text);
+    }
+    expect(onChange).not.toHaveBeenCalled();
+    expect(summary()).toBe("10월 21일 (수) · 하루 끝까지");
+  });
+
   test("Enter while composing does nothing", () => {
     const { onChange } = open();
     type("11/20 오후 2시");
@@ -268,6 +282,46 @@ describe("time", () => {
     expect(parts(onChange.mock.calls[0][0])).toEqual([10, 21, 0, 5, 0]);
   });
 
+  test("12h: a typed 0 hour is 12 of that half, so 오전 0 is 0:00 (#113)", () => {
+    const { onChange } = open();
+    fireEvent.click(timeSwitch());
+    fireEvent.click(screen.getByRole("button", { name: "오전" }));
+    const hour = screen.getByRole("textbox", { name: "시" }), minute = screen.getByRole("textbox", { name: "분" });
+    fireEvent.change(hour, { target: { value: "0" } });
+    expect(summary()).toBe("10월 21일 (수) 오전 12:59");
+    fireEvent.change(hour, { target: { value: "00" } });
+    fireEvent.blur(hour);
+    expect(hour).toHaveValue("12");
+    fireEvent.change(minute, { target: { value: "00" } });
+    expect(summary()).toBe("10월 21일 (수) 오전 12:00");
+    ok();
+    expect(parts(onChange.mock.calls[0][0])).toEqual([10, 21, 0, 0, 0]);
+    // 0 then another digit is that hour; in 오후 a 0 is 12 (noon).
+    fireEvent.change(hour, { target: { value: "0" } });
+    fireEvent.change(hour, { target: { value: "05" } });
+    expect(summary()).toBe("10월 21일 (수) 오전 5:00");
+    fireEvent.click(screen.getByRole("button", { name: "오후" }));
+    fireEvent.change(hour, { target: { value: "0" } });
+    expect(summary()).toBe("10월 21일 (수) 오후 12:00");
+  });
+
+  test("the start's time typed as 0:00 stays 0:00 (.001), in 12h and 24h (#113)", () => {
+    const startField = () => document.querySelector(".dp-fields .dp-fd");
+    for (const timeFormat of ["12", "24"]) {
+      const { onChange } = open({ value: at(10, 25, 18), focus: "addStart", timeFormat });
+      fireEvent.click(screen.getByRole("button", { name: "오늘" }));
+      fireEvent.click(timeSwitch()); // on at 오전 9시
+      const hour = screen.getByRole("textbox", { name: "시" });
+      fireEvent.change(hour, { target: { value: "0" } });
+      fireEvent.blur(hour);
+      expect(hour).toHaveValue(timeFormat === "24" ? "00" : "12");
+      expect(startField()).toHaveTextContent(timeFormat === "24" ? "00:00" : "오전 12:00");
+      ok();
+      expect(onChange).toHaveBeenCalledWith(at(10, 25, 18), new Date(2026, 9, 21, 0, 0, 0, 1).getTime());
+      cleanup();
+    }
+  });
+
   test("24h: no 오전/오후, hours 0–23, two-digit fields", () => {
     const { onChange } = open({ timeFormat: "24" });
     fireEvent.click(timeSwitch());
@@ -392,13 +446,22 @@ describe("periods (#109)", () => {
     expect(title()).toBe("기한 정하기");
   });
 
-  test("a start day hands over to 끝; the calendar shows the band; 정하기 gives both", () => {
+  test("a start day keeps 시작 active for its time (#113); the calendar shows the band; 정하기 gives both", () => {
     const { onChange } = open({ value: at(10, 25, 18) });
     fireEvent.click(startField());
     expect(startField()).toHaveClass("on");
     expect(startField()).toHaveTextContent("달력에서 골라요");
     expect(screen.getByText("시작 날을 고르면 시작 시간도 정할 수 있어요.")).toBeInTheDocument();
     fireEvent.click(day("2026-10-22"));
+    expect(startField()).toHaveClass("on");
+    expect(endField()).not.toHaveClass("on");
+    expect(screen.getByText("시작 시간")).toBeInTheDocument();
+    expect(day("2026-10-22")).toHaveClass("picked");
+    // Another start day still moves only the start.
+    fireEvent.click(day("2026-10-23"));
+    expect(startField()).toHaveClass("on");
+    fireEvent.click(day("2026-10-22"));
+    fireEvent.click(endField());
     expect(endField()).toHaveClass("on");
     expect(title()).toBe("기간 정하기");
     expect(day("2026-10-22")).toHaveClass("rs");
