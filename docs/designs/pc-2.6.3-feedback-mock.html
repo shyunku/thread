@@ -717,6 +717,9 @@
   .time-display__label.td-dis { color: var(--faint); }
   .settings-toggle.dis { opacity: .4; cursor: default; }
   .time-display__label .time-display__note.is-new { color: var(--muted); }
+  /* Round 2: the 기간 row's two-cell look. */
+  .time-display__switch .td-seg button { height: 24px; padding: 0 10px !important; font-size: 12px; }
+  .set-short .time-display__hint { margin-bottom: 2px; }
 </style>
 </head>
 <body>
@@ -804,18 +807,17 @@ function numDate(ms, withYear, f = s.fmt) {
 }
 const mdS = ms => numDate(ms, otherYear(ms));
 const rangeYear = (a, b) => otherYear(a) || otherYear(b);
-// The date setting a period uses: open item 2 '기간은 숫자로' keeps periods on 점 under 년 월 일.
-const periodFmt = () => s.fmt.sep === 'ymd' && s.ymdRange === 'old' ? { ...s.fmt, sep: '.' } : s.fmt;
-// A period's dates. Under 년 월 일, open item 2: both ends in full, or the shared year / month left
-// out of the second ('short').
-function rangeS(a, b) {
-  const y = rangeYear(a, b), f = periodFmt();
-  if (f.sep === 'ymd' && s.ymdRange === 'short') {
-    const x = new Date(a), z = new Date(b);
-    if (x.getFullYear() === z.getFullYear()) return `${numDate(a, y, f)} ~ ${x.getMonth() === z.getMonth() ? '' : z.getMonth() + 1 + '월 '}${z.getDate()}일`;
-  }
-  return `${numDate(a, y, f)} ~ ${numDate(b, y, f)}`;
+const periodFmt = () => s.fmt;
+// 기간 줄여 쓰기 (설정 > 일반 > 시간 표시, only under 년 월 일, on by default): the second date of a
+// period leaves out the year and month it shares with the first ("12월 7일 ~ 9일", "28년 3월 1일 ~ 3일").
+// Without the row (open item '기능 없음') it is always on.
+const shortOn = () => s.shortLook === 'none' || s.fmt.short;
+function rangeEnd(a, b, y) {
+  const x = new Date(a), z = new Date(b);
+  if (s.fmt.sep === 'ymd' && shortOn() && x.getFullYear() === z.getFullYear()) return `${x.getMonth() === z.getMonth() ? '' : z.getMonth() + 1 + '월 '}${z.getDate()}일`;
+  return numDate(b, y);
 }
+const rangeS = (a, b) => { const y = rangeYear(a, b); return `${numDate(a, y)} ~ ${rangeEnd(a, b, y)}`; };
 // The long Korean form the app keeps elsewhere today (utils/dateFormat longDate).
 const mdL = ms => { const d = new Date(ms); return `${otherYear(ms) ? d.getFullYear() + '년 ' : ''}${d.getMonth() + 1}월 ${d.getDate()}일`; };
 const ymd = ms => { const d = new Date(ms); return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
@@ -866,16 +868,18 @@ const TASKS0 = [
 ];
 
 // ---------- State ----------
-// Confirmed: the 년 월 일 choice; the presets go (the user); 0:00 can be set (12h 오전 12:00, 24h
-// 00:00); picking a start day stays on 시작. Open: the items in the notes (each starts on 추천).
+// Confirmed (round 2): every date display follows the date setting; 년 월 일 periods shorten by
+// default with a setting to write them out; the 12h / 24h toggle is two cells and is remembered for
+// the picker only; no quick buttons under the time (the switch off is 하루 시작 / 하루 끝); 0:00 can be
+// set; picking a start day stays on 시작. Open: the look of the 기간 row (shortLook).
 const s = {
-  scope: 'all', ymdRange: 'full', tfMode: 'picker', tfLook: 'seg', dayEdge: 'one',
-  fmt: { sep: '.', digits: 2, pad: true }, // the user's setting: 점
-  tf: '12', pkTf: null, // 설정 > 일반 > 시각 형식; the picker's own (open item 3, '날짜 고르기 전용')
+  scope: 'all', tfMode: 'picker', tfLook: 'seg', dayEdge: 'none', shortLook: 'switch',
+  fmt: { sep: 'ymd', digits: 2, pad: true, short: true }, // 년 월 일 here to show the new row (the user's setting is 점)
+  tf: '12', pkTf: null, // 설정 > 일반 > 시각 형식; the picker's own
   calDay: TODAY, calView: { y: 2026, m: 11 },
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true, hideDone: false, dueFormat: 'group', remainFormat: 'normal' },
   tasks: TASKS0.map(x => ({ start: null, made: day0(2026, 11, 20), ...x })), sel: null, vmOpen: false, picker: null, undo: null,
-  settings: false, setScroll: false, cap: '', showNew: false, scrollTo: 'next',
+  settings: true, setScroll: true, cap: '', showNew: false, scrollTo: 'next',
   qa: { start: null, end: at(2026, 12, 24, 19, 0), text: '케이크 찾기' },
 };
 const task = id => s.tasks.find(x => x.id === id);
@@ -952,7 +956,7 @@ function qaChip() {
   if (start == null) txt = `${dayTxt(end, 'chip')}${hasT(end) ? ' ' + clockS(end) : ''}`;
   else {
     const y = rangeYear(start, end), f = periodFmt(), day = v => numDate(v, y, f);
-    txt = `${hasST(start) ? `${day(start)} ${clockS(start)}` : day(start)} ~ ${hasT(end) ? `${dayDiff(end, start) ? day(end) + ' ' : ''}${clockS(end)}` : day(end)}`;
+    txt = `${hasST(start) ? `${day(start)} ${clockS(start)}` : day(start)} ~ ${hasT(end) ? `${dayDiff(end, start) ? rangeEnd(start, end, y) + ' ' : ''}${clockS(end)}` : rangeEnd(start, end, y)}`;
   }
   const cls = start == null ? `a1 ${follows('chip') ? 'is-new' : ''}` : '';
   return `<span class="qa-chip on ${cls}" data-act="qadate">${I.cal}<span>${txt}</span><span class="qa-x" data-act="qax">${I.close(12)}</span></span>`;
@@ -1095,8 +1099,9 @@ function pickerHtml() {
     return `<div class="dp-fd ${on}" data-pa="fd:${k}"><small>${k === 'start' ? '시작' : '끝'}</small><b>${fDate(x.day)}</b><span>${timed(x) ? minClock(x.minutes, tf) : EDGE[k]}</span>${k === 'start' ? `<button class="fx" data-pa="fx" data-tip="시작 빼기">${I.close(12)}</button>` : ''}</div>`;
   };
   const fDay = x => `${fDate(x.day)}${timed(x) ? ' ' + minClock(x.minutes, tf, true) : ''}`;
+  const endDay = x => `${rangeEnd(p.start.day, x.day, withYear)} (${WD[new Date(x.day).getDay()]})${timed(x) ? ' ' + minClock(x.minutes, tf, true) : ''}`;
   const sum = period
-    ? `<span class="nw">${fDay(p.start)}</span> ~ <span class="nw">${p.start.day === p.end.day ? (timed(p.end) ? minClock(p.end.minutes, tf, true) : '하루 끝') : fDay(p.end)}</span>`
+    ? `<span class="nw">${fDay(p.start)}</span> ~ <span class="nw">${p.start.day === p.end.day ? (timed(p.end) ? minClock(p.end.minutes, tf, true) : '하루 끝') : endDay(p.end)}</span>`
     : `${dayLabel(p.end.day, 'pick')}${timed(p.end) ? ' ' + minClock(p.end.minutes, tf) : ' · 하루 끝까지'}`;
   const qd = [[TODAY, '오늘'], [addDays(TODAY, 1), '내일']].map(([d, l]) => `<button class="dp-chip ${f && f.day === d ? 'on' : ''}" data-pa="day:${d}" data-tip="${dayLabel(d, 'pick')}">${l}</button>`).join('');
   const bad = pickerBad(p);
@@ -1249,6 +1254,16 @@ function previewRows() {
       <span class="time-preview__star ${r.imp ? 'on' : ''}">${I.star(!!r.imp, 19)}</span></div>`;
   }).join('');
 }
+// The 기간 row (open item: its look). Examples: same month, across months, another year.
+function shortRow() {
+  if (s.shortLook === 'none') return '';
+  const on = s.fmt.short, ex = [rangeS(day0(2026, 12, 7), at(2026, 12, 9)), rangeS(day0(2026, 11, 30), at(2026, 12, 3)), rangeS(day0(2028, 3, 1), at(2028, 3, 3))].join(' · ');
+  const ctrl = s.shortLook === 'seg'
+    ? `<div class="settings-segmented td-seg"><button class="${on ? 'on' : ''}" data-act="short" data-v="1">줄여 쓰기</button><button class="${on ? '' : 'on'}" data-act="short" data-v="0">다 쓰기</button></div>`
+    : `${toggleBtn(on, 'fmt', 'short')}<span>줄여 쓰기</span>`;
+  return `<div class="set-short is-new"><div class="time-display__label time-display__label--switch">기간<span class="time-display__note">끝 날짜에서 시작과 같은 해 · 달을 빼요</span><span class="time-display__switch">${ctrl}</span></div>
+    <div class="time-display__hint">${ex}</div></div>`;
+}
 function timeDisplay() {
   const P = s.prefs, f = s.fmt, isYmd = f.sep === 'ymd';
   return `<div class="time-display">
@@ -1260,7 +1275,7 @@ function timeDisplay() {
     <div class="time-display__label time-display__label--switch">남은 시간<span class="time-display__switch">${toggleBtn(P.showRemain, 'pref', 'showRemain')}<span>보이기</span></span></div>
     ${choiceGroup(REMAIN_CHOICES, P.remainFormat, 'pref', 'remainFormat', v => [3 * 36e5 + 30 * 6e4, DAY + 4 * 36e5 + 12 * 6e4 + 8e3].map(ms => remainOf(ms, v)).join(' · '))}
     <div class="time-display__label">날짜 구분 기호</div>
-    ${choiceGroup(SEPS, f.sep, 'fmt', 'sep', v => dateExamples({ sep: v }), v => v === 'ymd' ? 'is-new a2' : '')}
+    ${choiceGroup(SEPS, f.sep, 'fmt', 'sep', v => dateExamples({ sep: v }), v => v === 'ymd' ? 'is-new' : '')}${isYmd ? shortRow() : ''}
     <div class="time-display__label">연도 자릿수<span class="time-display__note">올해가 아닌 날짜에만 붙어요</span></div>
     ${choiceGroup([[2, '두 자리'], [4, '네 자리']], f.digits, 'fmt', 'digits', v => dateExamples({ digits: v }))}
     <div class="time-display__label time-display__label--switch ${isYmd ? 'td-dis' : ''}">한 자리 수 앞에 0${isYmd ? '<span class="time-display__note is-new">년 월 일에는 쓰지 않아요</span>' : ''}<span class="time-display__switch">${toggleBtn(f.pad, isYmd ? '' : 'fmt', 'pad', isYmd ? 'dis' : '')}<span>채우기</span></span></div>
@@ -1302,34 +1317,17 @@ const showPicker = () => {
   if (!s.picker) { s.sel = 'p0'; openPicker('p0', 'start'); }
   else s.picker.tf = pickerTf();
 };
+const showShort = () => { closePops(); s.sel = null; s.fmt.sep = 'ymd'; s.settings = true; s.setScroll = true; };
 const OPTS = [
-  { at: '.a1', key: 'scope', title: '"날짜 표시에도 적용"의 범위', sim: 'sep', show: showList,
-    items: [['old', '숫자 날짜만', '지금처럼 기간 · 캘린더 "~12.03" · 날짜 고르기 칸만 설정을 따름. 목록의 먼 기한 "2027년 3월 1일", 빠른 추가 칩, 캘린더 탭 머리, 날짜 고르기 요약, 상세 날짜는 그대로', 'old'],
-      ['all', '모든 날짜 표시', '목록 기한 · 기간, 빠른 추가 칩, 날짜 고르기 칸 · 요약 · 툴팁, 캘린더 탭 머리, 상세 날짜(연도 늘 붙음) · 만든 날까지. 점이면 "27.03.01", 년 월 일이면 "27년 3월 1일". 사이드바 시계와 달력의 달 제목은 그대로', 'rec'],
-      ['list', '목록 줄만', '목록의 기한 · 기간만 설정을 따르고 칩 · 캘린더 머리 · 요약 · 상세는 "12월 24일"처럼 긴 모양 그대로', '']] },
-  { at: '.a2', key: 'ymdRange', title: '"년 월 일"일 때 기간 모양', show: showYmd,
-    items: [['old', '기간은 숫자로', '년 월 일을 골라도 기간만 지금처럼 "12.07 ~ 12.09"', 'old'],
-      ['full', '양쪽 다 쓰기', '"12월 7일 ~ 12월 9일". 다른 해면 "28년 3월 1일 ~ 28년 3월 3일" (요청 예시와 같음)', 'rec'],
-      ['short', '겹치는 것 줄이기', '같은 달이면 "12월 7일 ~ 9일", 같은 해면 "28년 3월 1일 ~ 3일". 해가 바뀌면 다 씀', '']] },
-  { at: '.dp-row', key: 'tfMode', title: '12h / 24h 토글로 바꾼 값', sim: 'reopen', show: showPicker,
-    items: [['none', '기능 없음', '토글 없이 설정 > 일반 > 시각 형식만 따름', 'old'],
-      ['once', '이 창에서만', '닫고 다시 열면 설정대로 돌아감', ''],
-      ['picker', '날짜 고르기 전용으로 기억', '다음에 열어도 고른 형식. 목록 · 상세 · 캘린더는 설정대로. 설정의 시각 형식 줄에 따로 정한 형식이 보임', 'rec'],
-      ['app', '앱 시각 형식을 바꿈', '설정 > 일반 > 시각 형식이 같이 바뀌어 목록 · 상세 시각도 바뀜', '']] },
-  { at: '.tf-tg', key: 'tfLook', title: '12h / 24h 토글 모양', show: showPicker,
-    items: [['none', '기능 없음', '토글 없음', 'old'],
-      ['seg', '두 칸 "12h | 24h"', '지금 형식이 파랗게 칠해짐. 오전 · 오후 버튼과 같은 모양', 'rec'],
-      ['txt', '글자 하나 "12h"', '지금 형식만 보이고 누르면 바뀜. 더 작지만 무엇으로 바뀌는지 안 보임', '']] },
-  { at: '.dp-tbody', key: 'dayEdge', title: '시간 아래 빠른 버튼', show: showPicker,
-    items: [['old', '프리셋 줄', '지금처럼 시작 "오전 9:00 · 오후 12:00 · 오후 2:00 · 오후 6:00", 끝 "… · 하루 끝"', 'old'],
-      ['one', '"하루 시작" · "하루 끝" 하나씩', '시작에는 "하루 시작", 끝에는 "하루 끝" 버튼만. 누르면 시각 없이 그날 처음 · 끝(칸에 "하루 시작"으로 보임)', 'rec'],
-      ['none', '버튼 없음', '시간 스위치를 끄면 하루 시작 · 하루 끝이므로 버튼을 두지 않음', '']] },
+  { at: '.set-short', key: 'shortLook', title: '설정 > 시간 표시의 "기간" 줄 (년 월 일일 때만)', sim: 'views', show: showShort,
+    items: [['none', '기능 없음', '설정 줄 없이 늘 줄여 씀 ("12월 7일 ~ 9일")', 'old'],
+      ['switch', '스위치 "줄여 쓰기"', '"기간" 줄 오른쪽에 스위치, 남은 시간 · 0 채우기 줄과 같은 모양. 기본 켬 "12월 7일 ~ 9일", 끄면 "12월 7일 ~ 12월 9일"', 'rec'],
+      ['seg', '두 칸 "줄여 쓰기 | 다 쓰기"', '스위치 자리에 두 칸 버튼. 꺼진 쪽 모양도 이름으로 보이지만 줄이 조금 높아짐', '']] },
 ];
 const comments = {};
 function simHtml(o) {
-  if (o.sim === 'sep') return `<div class="n-sim">구분 기호 바꿔 보기:${SEPS.map(([v, l]) => `<button class="${s.fmt.sep === v ? 'on' : ''}" data-sim="sep:${v}">${l}</button>`).join('')}<button data-sim="settings">설정 열기</button></div>`;
-  if (o.sim === 'reopen') return '<div class="n-sim">해 보기:<button data-sim="reopen">날짜 고르기 닫고 다시 열기</button></div>';
-  return '';
+  if (o.sim !== 'views') return '';
+  return `<div class="n-sim">해 보기:<button data-sim="settings">설정 열기</button><button data-sim="list">목록 보기</button><button data-sim="period">기간 날짜 고르기</button><button data-sim="sep">${s.fmt.sep === 'ymd' ? '점으로 바꾸기' : '년 월 일로 바꾸기'}</button></div>`;
 }
 function notes() {
   return `<aside class="notes">
@@ -1392,7 +1390,8 @@ document.addEventListener('click', e => {
   else if (k === 'del') deleteTask(s.sel);
   else if (k === 'undo') undoDelete();
   else if (k === 'gear') { closePops(); s.settings = true; s.setScroll = true; }
-  else if (k === 'fmt') { const key = a.dataset.k, v = a.dataset.v; s.fmt[key] = key === 'digits' ? +v : key === 'pad' ? !s.fmt.pad : v; }
+  else if (k === 'fmt') { const key = a.dataset.k, v = a.dataset.v; s.fmt[key] = key === 'digits' ? +v : key === 'pad' || key === 'short' ? !s.fmt[key] : v; }
+  else if (k === 'short') s.fmt.short = a.dataset.v === '1';
   else if (k === 'pref') { const key = a.dataset.k; s.prefs[key] = key === 'showRemain' ? !s.prefs.showRemain : a.dataset.v; }
   else if (k === 'tf') s.tf = a.dataset.v;
   else if (k === 'calday') s.calDay = +a.dataset.day;
@@ -1496,7 +1495,9 @@ document.addEventListener('click', e => {
   const sim = e.target.closest('[data-sim]');
   if (sim) {
     const v = sim.dataset.sim;
-    if (v.startsWith('sep:')) s.fmt.sep = v.slice(4);
+    if (v === 'sep') s.fmt.sep = s.fmt.sep === 'ymd' ? '.' : 'ymd';
+    else if (v === 'list') { closePops(); s.sel = null; s.scrollTo = 'next'; }
+    else if (v === 'period') { closePops(); s.sel = 'n1'; openPicker('n1', 'start'); }
     else if (v === 'settings') { closePops(); s.settings = true; s.setScroll = true; }
     else if (v === 'reopen') reopen();
     render(); return;
@@ -1510,7 +1511,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.6.3 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([v]) => v === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.6.3 시안 선택 (2차)\n' + OPTS.map((o, i) => { const it = o.items.find(([v]) => v === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
@@ -1522,7 +1523,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('change', e => { if (e.target.matches('[data-nnew]')) { s.showNew = e.target.checked; render(); } });
 render();
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { s.scrollTo = s.picker || s.settings ? null : 'next'; render(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { s.scrollTo = s.picker || s.settings ? null : 'next'; if (s.settings) s.setScroll = true; render(); });
 </script>
 </body>
 </html>
