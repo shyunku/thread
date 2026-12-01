@@ -456,9 +456,9 @@
   .win-wgrip:hover { background: #1a1e25; color: #a0aaba; }
   .wf-bar.bare { padding: 0; }
 
-  /* 막대 둥글기: --rb for bars, --rt for a due's short bar (right end); a clipped side stays square. */
-  .wf .wf-bar, .wf .wf-tail { border-radius: var(--rb, 6px); }
-  .wf .wf-tail { border-radius: 0 var(--rt, 3px) var(--rt, 3px) 0; }
+  /* 막대 둥글기 (confirmed): 4px for bars, 2px for a due's short bar (right end only); a clipped side stays square. */
+  .wf .wf-bar, .wf .wf-tail { border-radius: 4px; }
+  .wf .wf-tail { border-radius: 0 2px 2px 0; }
   .wf .wf-bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .wf .wf-bar.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 </style>
@@ -629,7 +629,7 @@ Object.assign(I, {
 // a soft day bar with "하루", the range in the middle of the head with ‹ 오늘 › fixed on the left
 // (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
 const s = {
-  winW: 1440, radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
+  winW: 1440, pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -790,7 +790,7 @@ function waterfall() {
   return `<div class="tc">
     <div class="tc-head hdr-center" data-hdr><div class="tc-row1">${row1}</div>
       <p class="tc-finding" data-wfind></p></div>
-    <div class="wf lk-a" data-wf style="--rb:${RADII[s.radius][0]}px;--rt:${RADII[s.radius][1]}px">
+    <div class="wf lk-a" data-wf>
       <div class="wf-plot">
         <div class="wf-grid" data-grid></div>
         <div class="wf-axis is-new" data-axis></div>
@@ -1168,21 +1168,12 @@ const mainWin = () => `<div class="win" style="width:${s.winW}px;height:${s.winH
 
 // ---------- Notes ----------
 const closePops = () => { s.vm = false; s.settings = false; s.menu = null; };
-// Corner radius of a bar (period, date-only day) / of a due's short bar (its right end only).
-const RADII = { old: [6, 3], r2: [2, 1], r4: [4, 2], r8: [8, 4], r11: [11, 4] };
-const OPTS = [
-  { key: 'radius', title: '막대 둥글기', at: '.wf-body', show: () => closePops(),
-    items: [['old', '기존 (6px · 기한 막대 3px)', '지금 모습. 1px 끝 선이 모서리에서 휘어 짧은 막대는 괄호 "( )"처럼 보임', 'old'],
-      ['r2', '2px · 1px', '거의 각진 막대. 가장 또렷하지만 딱딱하고 표 칸처럼 보임'],
-      ['r4', '4px · 2px', '끝 1px 선이 곧게 서서 시작 · 끝이 잘 읽히고, 짧은 막대(1~2시간)도 막대 모양을 지킴. 모서리는 앱의 다른 작은 요소(4~6px)와 어울림', 'rec'],
-      ['r8', '8px · 4px', '부드럽지만 짧은 막대는 알약처럼 되고 끝 선이 더 휨'],
-      ['r11', '11px · 4px (기간 양 끝 반원)', '완전한 알약 끝. 짧은 막대는 동그라미가 되고 1px 끝 선이 반원으로 휘어 시작 · 끝이 흐려짐']] },
-];
+const OPTS = []; // everything is decided
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
     <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
@@ -1325,7 +1316,7 @@ function choose(o, val) {
 }
 let shiftOn = false;
 // The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
-const PRIO = ['radius'];
+const PRIO = [];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
@@ -1390,7 +1381,7 @@ document.addEventListener('click', e => {
 });
 function resultText() {
   if (!OPTS.length) return 'PC 2.6.3 타임라인(워터폴) 시안 (확정)\n정할 것은 모두 정했어요.';
-  return 'PC 2.6.3 타임라인(워터폴) 시안 막대 둥글기 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.6.3 타임라인(워터폴) 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
