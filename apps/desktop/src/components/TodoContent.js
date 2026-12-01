@@ -101,13 +101,16 @@ const TodoContent = ({ children }) => {
   const today = useClock((now) => startOfDay(now));
   const [userPick, setUserPick] = useState(null);
   const pickedDay = userPick ?? today;
+  // Every pick counts, the same day again too: the timeline goes to the picked day (#113).
+  const [picks, setPicks] = useState(0);
   const setPickedDay = useCallback((day) => {
     const ms = startOfDay(day);
     setUserPick(ms === startOfDay(Date.now()) ? null : ms);
+    setPicks((n) => n + 1);
   }, []);
-  // The days the timeline shows from the picked day (#110), for the panel's month.
-  const [shownDays, setShownDays] = useState(0);
-  const pickedDayValue = useMemo(() => ({ pickedDay, setPickedDay, shownDays, setShownDays }), [pickedDay, setPickedDay, shownDays]);
+  // The days the timeline shows (#110, #113), for the panel's month.
+  const [shownRange, setShownRange] = useState(null);
+  const pickedDayValue = useMemo(() => ({ pickedDay, setPickedDay, picks, shownRange, setShownRange }), [pickedDay, setPickedDay, picks, shownRange]);
 
   /* ------------------------------ Filters ------------------------------ */
   const secretSession = useSecretSession();
@@ -639,8 +642,9 @@ const TodoContent = ({ children }) => {
   // Completion from elsewhere (the panel) animates the task's list row when it is on screen.
   const completeTask = useCallback((task, done = true) => {
     const rowEl = document.querySelector(`.todo-content [data-task-id="${CSS.escape(task.id)}"]`);
-    // A timeline row that stays once done does not fall (#107).
-    complete(task, rowEl, done, !!rowEl?.classList.contains("tv-task") && !prefs.hideDone);
+    // A timeline bar does not fall (#107, #113): it stays dimmed, or goes when done tasks are hidden.
+    const bar = !!rowEl?.closest(".task-timeline-view");
+    complete(task, bar ? null : rowEl, done, bar && !prefs.hideDone);
   }, [complete, prefs.hideDone]);
   const onSelect = useCallback((task) => openTask(task.id), [openTask]);
   const onToggleStar = useCallback((task) => actions.setImportant(task.id, !task.important), [actions]);

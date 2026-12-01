@@ -38,7 +38,8 @@ function fillerTasks(count) {
 // its tasks stay out of the counts and lists until it is unlocked.
 // empty=1 keeps only the done tasks (the list's empty state).
 // notime=1 adds a task due today without a chosen time (23:59, "하루 끝").
-function previewView(long = false, count = 0, empty = false, noTime = false, period = false, dates = false) {
+function previewView(long = false, count = 0, empty = false, noTime = false, period = false, dates = false, timeline = false) {
+  if (timeline) return previewRows(timelinePreviewView());
   if (dates) return previewRows(datesPreviewView());
   if (period) return previewRows(periodPreviewView());
   const categories = [
@@ -185,6 +186,89 @@ function datesPreviewView() {
   return { categories, tasks, subtasks: [] };
 }
 
+// timeline=1 (#113): the tasks of docs/designs/pc-2.6.3-timeline-mock.html around today (the mock's
+// today is Tue 12/1 16:30): its hand-made days, six long periods and about three months of dues,
+// blocks, date-only dues and short periods from the mock's generator and seed (the same tasks when
+// today is a Tuesday, 12/1 exactly).
+function timelinePreviewView() {
+  const categories = [
+    { cid: "work", title: "업무", color: "#4fc3d9" },
+    { cid: "home", title: "개인", color: "#44c98b" },
+    { cid: "study", title: "공부", color: "#f2c14e" },
+    { cid: "gym", title: "운동", color: "#ff9f5a" },
+  ].map((c, i) => ({ secret: false, locked: false, ...c, created_at: at(-30, 9) + (i + 1) * 60000 }));
+  const tasks = [
+    { tid: "p1", title: "연말 결산 준비", start: dayStartAt(-8), due: dayEndAt(10), cats: ["work"], memo: "부서별 자료는 12/8까지 받기." },
+    { tid: "z1", title: "분기 보고서 제출", due: at(-3, 18), cats: ["work"], done: true },
+    { tid: "p2", title: "이사 준비", start: dayStartAt(-2), due: dayEndAt(5), cats: ["home"], important: true },
+    { tid: "o1", title: "치과 예약 전화", due: dayEndAt(-1), cats: ["home"] },
+    { tid: "o2", title: "도서관 책 반납", due: at(-1, 18), cats: ["study"] },
+    { tid: "a0", title: "아침 스트레칭", due: at(0, 7, 30), cats: ["gym"], done: true },
+    { tid: "a1", title: "주간 회의", start: at(0, 10), due: at(0, 11), cats: ["work"], done: true },
+    { tid: "a2", title: "디자인 리뷰", start: at(0, 14), due: at(0, 17), cats: ["work"] },
+    { tid: "a3", title: "장보기 · 우유, 달걀", due: at(0, 20), cats: ["home"] },
+    { tid: "b2", title: "영어 단어 30개", due: at(0, 22), cats: ["study"], repeat: "day" },
+    { tid: "a4", title: "세금 납부", due: dayEndAt(0), cats: ["home"], important: true },
+    { tid: "b1", title: "고객사 미팅", start: at(1, 10), due: at(1, 12), cats: ["work"], important: true },
+    { tid: "b3", title: "헬스 PT", start: at(1, 19), due: at(1, 20), cats: ["gym"] },
+    { tid: "c1", title: "학회 참석", start: at(2, 9), due: at(3, 18), cats: ["study"] },
+    { tid: "c2", title: "보고서 초안 공유", due: at(2, 15), cats: ["work"] },
+    { tid: "f1", title: "분리수거", due: dayEndAt(2), cats: ["home"], repeat: "week" },
+    { tid: "d1", title: "건강검진", start: at(3, 8, 30), due: at(3, 10, 30), cats: ["home"] },
+    { tid: "d2", title: "부모님 댁 저녁", due: at(4, 18), cats: ["home"] },
+    { tid: "e1", title: "제주 여행", start: dayStartAt(5), due: dayEndAt(7), cats: ["home"] },
+    { tid: "e2", title: "월간 결산", due: at(6, 17), cats: ["work"] },
+    { tid: "f2", title: "팀 워크숍", start: dayStartAt(8), due: dayEndAt(9), cats: ["work"] },
+    { tid: "g1", title: "자격증 필기 시험", due: at(12, 9), cats: ["study"], important: true },
+    { tid: "g2", title: "겨울 휴가", start: dayStartAt(23), due: dayEndAt(30), cats: ["home"] },
+    { tid: "n1", title: "읽을 책 목록 정리", due: null, cats: ["study"] },
+    { tid: "n2", title: "책상 정리", due: null, cats: ["home"] },
+    { tid: "n3", title: "노트북 백업", due: null, cats: ["work"] },
+  ];
+  let seed = 7, n = 0;
+  const rnd = () => {
+    seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  const names = {
+    work: ["주간 보고", "고객사 메일 회신", "코드 리뷰", "스프린트 회고", "예산안 검토", "1:1 미팅", "릴리스 점검", "디자인 시안 피드백", "분기 계획 정리", "채용 면접", "계약서 검토", "세미나 발표 준비"],
+    home: ["장보기", "세탁소 맡기기", "은행 업무", "병원 예약", "택배 반품", "가족 모임", "대청소", "관리비 납부", "친구 생일 선물", "차량 점검"],
+    study: ["영어 회화 수업", "알고리즘 문제 풀이", "독서 모임", "온라인 강의 듣기", "논문 요약", "단어 복습"],
+    gym: ["헬스 PT", "러닝 5km", "요가 수업", "수영", "등산"],
+  };
+  [["논문 읽기 스터디", "study", -15, 17], ["헬스 3개월 챌린지", "gym", 0, 89], ["신규 서비스 기획", "work", 13, 52],
+    ["연말 정산 서류 준비", "home", 35, 60], ["자격증 실기 준비", "study", 42, 81], ["프로젝트 B 개발", "work", 48, 87]]
+    .forEach(([title, cid, from, to]) => tasks.push({ tid: `L${n++}`, title, start: dayStartAt(from), due: dayEndAt(to), cats: [cid] }));
+  const add = (cid, task) => {
+    Object.assign(task, { tid: `g${n++}`, cats: [cid], title: pick(names[cid]) });
+    if (rnd() < 0.08) task.important = true;
+    if (task.due < Date.now() && rnd() > 0.08) task.done = true;
+    tasks.push(task);
+  };
+  // Days around today are the hand-made ones.
+  for (let k = -15; k <= 87; k++) {
+    if (k >= -3 && k <= 9) continue;
+    const day = dayStartAt(k), weekend = [0, 6].includes(new Date(day).getDay()), cat = () => pick(Object.keys(names));
+    if (rnd() < (weekend ? 0.15 : 0.42)) {
+      const h = 8 + Math.floor(rnd() * 13);
+      add(cat(), { due: new Date(day).setHours(h, rnd() < 0.3 ? 30 : 0, 0, 0) });
+    }
+    if (rnd() < (weekend ? 0.12 : 0.25)) {
+      const h = 9 + Math.floor(rnd() * 9), len = 1 + Math.floor(rnd() * 3);
+      add(cat(), { start: new Date(day).setHours(h, 0, 0, 0), due: new Date(day).setHours(h + len, 0, 0, 0) });
+    }
+    if (rnd() < (weekend ? 0.05 : 0.1)) add(cat(), { due: dayEndAt(k) });
+    if (rnd() < 0.03) {
+      const len = 2 + Math.floor(rnd() * 3);
+      add(cat(), { start: day, due: dayEndAt(k + len - 1) });
+    }
+  }
+  return { categories, tasks, subtasks: [] };
+}
+
 // update=<status> (available, downloading, installing, failed, ready) shows a synthetic
 // pending update in the title bar and the update dialog (#100 screenshots).
 export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) {
@@ -232,7 +316,7 @@ function PreviewRoot() {
   const [states, syncStatus, undoKind, initialQuery] = useMemo(() => {
     const params = new URLSearchParams(window.location.hash.split("?")[1] || "");
     return [
-      fromSyncV2View(previewView(params.get("long") === "1", Number(params.get("count")) || 0, params.get("empty") === "1", params.get("notime") === "1", params.get("period") === "1", params.get("dates") === "1")),
+      fromSyncV2View(previewView(params.get("long") === "1", Number(params.get("count")) || 0, params.get("empty") === "1", params.get("notime") === "1", params.get("period") === "1", params.get("dates") === "1", params.get("timeline") === "1")),
       previewSyncStatus(params.get("sync")),
       ["done", "del"].includes(params.get("undo")) ? params.get("undo") : null,
       params.get("q") || "",

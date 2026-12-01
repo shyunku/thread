@@ -73,9 +73,8 @@ export const ListViewIcon = (p) => (
   <Svg {...p}><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="1" /><circle cx="4.5" cy="12" r="1" /><circle cx="4.5" cy="18" r="1" /></Svg>
 );
 export const CalendarViewIcon = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg>;
-export const TimelineViewIcon = (p) => (
-  <Svg {...p}><rect x="3" y="4" width="5" height="16" rx="1.5" /><rect x="10" y="4" width="5" height="16" rx="1.5" /><rect x="17" y="4" width="4" height="16" rx="1.5" /></Svg>
-);
+// The waterfall: bars stepping down to the right (#113 mock vFall).
+export const TimelineViewIcon = (p) => <Svg strokeWidth={2.6} {...p}><path d="M3.5 6h7M8 12h8.5M13.5 18h7" /></Svg>;
 export const EyeIcon = (p) => <Svg {...p}><path d="M2.1 12a10 10 0 0 1 19.8 0 10 10 0 0 1-19.8 0z" /><circle cx="12" cy="12" r="3" /></Svg>;
 export const EyeOffIcon = (p) => (
   <Svg {...p}>

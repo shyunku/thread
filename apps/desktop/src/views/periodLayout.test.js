@@ -1,11 +1,10 @@
 import Task from "objects/Task";
 import { weekLayout } from "./TaskCalendarView";
-import { blockTimeText, hourGroups } from "./TaskTimelineView";
 import { barStyle, periodLanes } from "./viewParts";
 
 jest.mock("react-redux", () => ({ useSelector: () => ({}) }));
 
-// #109: the calendar's bars and the timeline's blocks and band.
+// #109: the calendar's bars and the period lanes of a run of days.
 const at = (m, d, h = 0, min = 0, s = 0) => new Date(2026, m - 1, d, h, min, s).getTime();
 const end = (m, d) => at(m, d, 23, 59, 59);
 const task = (id, start, due, extra = {}) =>
@@ -80,22 +79,8 @@ describe("calendar weekLayout", () => {
   });
 });
 
-describe("timeline", () => {
-  test("a period inside the day is a block of its own at its start's hour", () => {
-    const tasks = [
-      task("shop", null, at(11, 10, 14, 30)),
-      task("meet", at(11, 10, 14), at(11, 10, 17)),
-      task("call", null, at(11, 10, 14, 45)),
-      task("night", null, end(11, 10)),
-    ];
-    expect(hourGroups(tasks).map((g) => [g.hour, g.block, g.tasks.map((t) => t.id)])).toEqual([
-      [14, true, ["meet"]], [14, false, ["shop", "call"]], [24, false, ["night"]],
-    ]);
-    expect(blockTimeText(tasks[1])).toBe("오후 2:00 ~ 5:00 · 3시간");
-    expect(blockTimeText(task("late", at(11, 10, 21, 30), end(11, 10)))).toBe("오후 9:30 ~ 하루 끝 · 2시간 29분");
-  });
-
-  test("the band spans the shown columns", () => {
+describe("periodLanes over a few days", () => {
+  test("a run of days cuts the periods to it", () => {
     const { segs } = periodLanes([task("move", at(10, 26), end(11, 20)), task("trip", at(11, 11), end(11, 14))], at(11, 10), 2);
     expect(segs.map((g) => [g.task.id, g.a, g.b, g.lane])).toEqual([["move", 0, 1, 0], ["trip", 1, 1, 1]]);
   });

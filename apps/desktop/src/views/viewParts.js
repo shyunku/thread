@@ -125,14 +125,14 @@ export function useWindowHeight() {
 }
 
 // ‹ 오늘 › after the title (mock headNav). The arrows get the click event, so a view can take a
-// bigger step on Shift (a year, a week); prevTip/nextTip say so in the tooltip.
-export function ViewNav({ prevLabel, nextLabel, prevTip = prevLabel, nextTip = nextLabel, onPrev, onToday, onNext }) {
+// bigger step on Shift (a year, a week); prevTip/nextTip say so in the tooltip, todayTip is 오늘's.
+export function ViewNav({ prevLabel, nextLabel, prevTip = prevLabel, nextTip = nextLabel, todayTip, onPrev, onToday, onNext }) {
   // Shift+press would also extend the text selection.
   const noSelect = (event) => { if (event.shiftKey) event.preventDefault(); };
   return (
     <span className="tc-nav" role="group" aria-label="이동">
       <button type="button" className="tc-ghost tc-sq" aria-label={prevLabel} data-tip={prevTip} onMouseDown={noSelect} onClick={onPrev}><PrevIcon /></button>
-      <button type="button" className="tc-ghost" onClick={onToday}>오늘</button>
+      <button type="button" className="tc-ghost" data-tip={todayTip} onClick={onToday}>오늘</button>
       <button type="button" className="tc-ghost tc-sq" aria-label={nextLabel} data-tip={nextTip} onMouseDown={noSelect} onClick={onNext}><NextIcon /></button>
     </span>
   );
@@ -166,14 +166,15 @@ export function JumpTitle({ title, tip, renderPopup }) {
 // The shared header (components/list/ListHeader) with the view's title, summary and ‹ 오늘 ›.
 // `header` carries what TodoContent gives the list's header (view, onView, prefs, onPref,
 // extra); without it only the title row and the summary are drawn. `heading` replaces the
-// plain title (JumpTitle).
-export function ViewHeader({ header, title, summary, nav, heading }) {
-  if (header) return <ListHeader {...header} title={title} summary={summary} nav={nav} heading={heading} />;
+// plain title (JumpTitle); navFirst and centerTitle as in ListHeader.
+export function ViewHeader({ header, title, summary, nav, heading, navFirst = false, centerTitle = false }) {
+  if (header) return <ListHeader {...header} title={title} summary={summary} nav={nav} heading={heading} navFirst={navFirst} centerTitle={centerTitle} />;
   return (
-    <div className="tc-head">
+    <div className={"tc-head" + (centerTitle ? " hdr-center" : "")}>
       <div className="tc-row1">
+        {navFirst && nav}
         {heading ?? <h1 className="tc-title">{title}</h1>}
-        {nav}
+        {!navFirst && nav}
         <span className="tc-push" />
       </div>
       <p className="tc-finding">{summary}</p>

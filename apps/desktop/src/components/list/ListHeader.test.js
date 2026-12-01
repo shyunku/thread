@@ -74,6 +74,31 @@ test("arrow keys move over the options only, skipping the heads and rules", () =
   expect(document.activeElement).toBe(screen.getByRole("menuitemcheckbox", { name: "남은 시간 보이기" }));
 });
 
+test("the timeline's view menu has 타임라인 줄 배치 on top (계단 반복 / 빈 자리에 채우기); other views do not", () => {
+  const { onPref, unmount } = setup({ view: "timeline", prefs: { ...prefs, timelineFlow: "stair" } });
+  fireEvent.click(screen.getByRole("button", { name: "보기 옵션" }));
+  const menu = screen.getByRole("menu", { name: "보기 옵션" });
+  const group = screen.getByRole("group", { name: "타임라인 줄 배치" });
+  expect(menu.querySelector(".vm-g")).toBe(group);
+  expect(group).toHaveClass("vm-tl");
+  expect(group.querySelector(".tp-hd")).toHaveTextContent("타임라인 줄 배치타임라인만");
+  expect(screen.getByRole("menuitemradio", { name: "계단 반복" })).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(screen.getByRole("menuitemradio", { name: "빈 자리에 채우기" }));
+  expect(onPref).toHaveBeenLastCalledWith({ timelineFlow: "fill" });
+  expect(menu.querySelectorAll(".tp-mi")).toHaveLength(12);
+  unmount();
+  setup({ view: "calendar" });
+  fireEvent.click(screen.getByRole("button", { name: "보기 옵션" }));
+  expect(screen.queryByRole("group", { name: "타임라인 줄 배치" })).toBeNull();
+});
+
+test("navFirst puts the nav before the title; centerTitle marks the head", () => {
+  const { container } = setup({ view: "timeline", nav: <span className="tc-nav">nav</span>, navFirst: true, centerTitle: true });
+  const row = container.querySelector(".tc-row1");
+  expect([...row.children].map((el) => el.className)).toEqual(["tc-nav", "tc-title", "tc-push", "tc-seg", "tc-ghost tc-sq"]);
+  expect(container.querySelector(".tc-head")).toHaveClass("hdr-center");
+});
+
 test("heading replaces the plain title (the calendar's and timeline's title button)", () => {
   setup({ heading: <h1 className="tc-title"><button type="button">2026년 10월</button></h1> });
   expect(screen.getByRole("heading", { name: "2026년 10월" })).toBeInTheDocument();

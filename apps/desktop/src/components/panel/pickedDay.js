@@ -7,13 +7,16 @@ export const startOfDay = (value) => new Date(value).setHours(0, 0, 0, 0);
 // calendar tab (and its 선택한 날 list). TodoContent provides it; it starts on today.
 // - pickedDay: ms at local midnight.
 // - setPickedDay(day): a Date or ms of any time that day.
-// - shownDays / setShownDays(n): how many days from the picked day the timeline shows (0 when
-//   it is not on screen); the panel's month marks them (#110).
+// - picks: counts every setPickedDay, also of the day already picked (the timeline moves to the
+//   picked day on each, #113).
+// - shownRange / setShownRange([first, last]): the first and last day the timeline shows (null
+//   when it is not on screen); the panel's month marks them (#110, #113).
 export const PickedDayContext = createContext({
   pickedDay: startOfDay(Date.now()),
   setPickedDay: () => {},
-  shownDays: 0,
-  setShownDays: () => {},
+  picks: 0,
+  shownRange: null,
+  setShownRange: () => {},
 });
 
 export function usePickedDay() {

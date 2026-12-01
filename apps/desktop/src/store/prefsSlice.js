@@ -8,6 +8,8 @@ export const START_VIEWS = ["list", "calendar", "timeline"];
 export const LIST_GROUPS = ["date", "none"]; // 날짜별 / 묶지 않기 (기한 순)
 export const LIST_SORTS = ["due", "created"]; // inside a group: 기한 순 / 생성일 순 (newest first)
 export const LIST_DENSITIES = ["normal", "compact"]; // 보통 (두 줄) / 촘촘 (한 줄)
+// The timeline's rows (#113, its view options): 계단 반복 / 빈 자리에 채우기.
+export const TIMELINE_FLOWS = ["stair", "fill"];
 // Right panel width the splitter drag leaves (#102), in px; null = the layout's default.
 export const PANEL_WIDTH_MIN = 320;
 export const PANEL_WIDTH_MAX = 480;
@@ -35,6 +37,7 @@ const initialState = Object.freeze({
   sort: "due",
   density: "normal",
   hideDone: false, // 완료한 할 일 숨기기
+  timelineFlow: "stair", // 타임라인 줄 배치 (#113)
   groupClosed: Object.freeze({ done: true }), // folded groups by id (utils/dateGroups DATE_GROUP_IDS)
   panelWidth: null, // dragged right panel width (PANEL_WIDTH_MIN–MAX); null follows the layout
 });
@@ -62,6 +65,7 @@ function applyPatch(state, patch) {
   if (LIST_SORTS.includes(patch.sort)) state.sort = patch.sort;
   if (LIST_DENSITIES.includes(patch.density)) state.density = patch.density;
   if (typeof patch.hideDone === "boolean") state.hideDone = patch.hideDone;
+  if (TIMELINE_FLOWS.includes(patch.timelineFlow)) state.timelineFlow = patch.timelineFlow;
   // null (double-click on the splitter) goes back to the layout's default.
   if (patch.panelWidth === null) state.panelWidth = null;
   else if (Number.isFinite(patch.panelWidth) && patch.panelWidth >= PANEL_WIDTH_MIN && patch.panelWidth <= PANEL_WIDTH_MAX)

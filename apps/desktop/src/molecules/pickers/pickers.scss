@@ -527,6 +527,8 @@ $ring: #5a6475;
 .tp-pop.tc-viewmenu {
   .vm-g + .vm-g { margin-top: 4px; padding-top: 2px; border-top: 1px solid var(--line); }
   .tp-hd { padding: 8px 10px 4px; font-size: 12px; font-weight: 700; color: var(--text); }
+  // The timeline's group (#113) says it is only for the timeline.
+  .vm-tl .tp-hd small { margin-left: 6px; font-weight: 400; color: var(--muted); }
   .tp-mi { padding-left: 12px; }
   .tp-mi.on { background: #253858aa; color: #fff; }
   .tp-mi.on:focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent); }

@@ -21,6 +21,8 @@ const SECTIONS = [
   { head: "정렬 (묶음 안에서)", key: "sort", items: [["due", "기한 순"], ["created", "생성일 순"]] },
   { head: "줄", key: "density", items: [["normal", "보통 (두 줄)"], ["compact", "촘촘 (한 줄)"]], toggle: ["showRemain", "남은 시간 보이기"] },
 ];
+// The timeline's own group (#113 mock viewMenu), on top and only in the timeline.
+const TIMELINE_SECTION = { head: "타임라인 줄 배치", note: "타임라인만", key: "timelineFlow", items: [["stair", "계단 반복"], ["fill", "빈 자리에 채우기"]] };
 
 // A radio mark before a single choice, a check box before the two check items (#111 mock vm-marks).
 function MenuItem({ on, label, role, onClick }) {
@@ -35,8 +37,9 @@ function MenuItem({ on, label, role, onClick }) {
   );
 }
 
-export function ViewMenu({ anchor, ignore, prefs, onPref, onClose }) {
+export function ViewMenu({ anchor, ignore, prefs, onPref, onClose, view }) {
   const ref = useRef(null);
+  const sections = view === "timeline" ? [TIMELINE_SECTION, ...SECTIONS] : SECTIONS;
   return (
     <Popover
       anchor={anchor}
@@ -50,9 +53,9 @@ export function ViewMenu({ anchor, ignore, prefs, onPref, onClose }) {
       onKeyDown={(event) => moveFocus(event, ref.current, ".tp-mi")}
     >
       <div ref={ref}>
-        {SECTIONS.map((section) => (
-          <div key={section.key} className="vm-g" role="group" aria-label={section.head}>
-            <div className="tp-hd" aria-hidden="true">{section.head}</div>
+        {sections.map((section) => (
+          <div key={section.key} className={"vm-g" + (section.note ? " vm-tl" : "")} role="group" aria-label={section.head}>
+            <div className="tp-hd" aria-hidden="true">{section.head}{section.note && <small>{section.note}</small>}</div>
             {section.items.map(([value, label]) => (
               <MenuItem key={String(value)} role="menuitemradio" on={prefs[section.key] === value} label={label} onClick={() => onPref({ [section.key]: value })} />
             ))}
@@ -70,9 +73,10 @@ export function ViewMenu({ anchor, ignore, prefs, onPref, onClose }) {
 
 // The list pane's header (#102 mock listPane head): ☰ (drawer layout), title, view switch, view
 // options and the summary (the secret lock is in the top bar, SecretLock).
-// `nav` sits right after the title (the calendar's and timeline's ‹ 오늘 ›); `heading` replaces
-// the plain title (their title buttons that open the jump popup).
-export default function ListHeader({ title, summary, view, onView, prefs, onPref, extra, nav, heading }) {
+// `nav` sits right after the title (the calendar's ‹ 오늘 ›), or before it with navFirst (the
+// timeline's, #113); `heading` replaces the plain title (their title buttons that open the jump
+// popup). centerTitle puts the title in the middle of the row (the timeline's range).
+export default function ListHeader({ title, summary, view, onView, prefs, onPref, extra, nav, heading, navFirst = false, centerTitle = false }) {
   const [menu, setMenu] = useState(false);
   const optionsRef = useRef(null);
   const rowRef = useRef(null);
@@ -85,11 +89,12 @@ export default function ListHeader({ title, summary, view, onView, prefs, onPref
     },
   }));
   return (
-    <div className="tc-head">
+    <div className={"tc-head" + (centerTitle ? " hdr-center" : "")}>
       <div className="tc-row1" ref={rowRef}>
         <SideMenuButton className="tc-ghost tc-sq" />
+        {navFirst && nav}
         {heading ?? <h1 className="tc-title">{title}</h1>}
-        {nav}
+        {!navFirst && nav}
         <span className="tc-push" />
         <div className="tc-seg" role="group" aria-label="보기">
           {VIEWS.map(({ id, label, Icon }) => (
@@ -113,7 +118,7 @@ export default function ListHeader({ title, summary, view, onView, prefs, onPref
         {extra}
       </div>
       <p className="tc-finding">{summary}</p>
-      {menu && <ViewMenu anchor={menuAnchor} ignore={[optionsRef]} prefs={prefs} onPref={onPref} onClose={() => setMenu(false)} />}
+      {menu && <ViewMenu anchor={menuAnchor} ignore={[optionsRef]} prefs={prefs} onPref={onPref} onClose={() => setMenu(false)} view={view} />}
     </div>
   );
 }

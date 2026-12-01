@@ -62,7 +62,7 @@ describe("the list", () => {
   afterEach(() => { jest.useRealTimers(); });
 
   const draw = (tasks, day, prefs = {}) => render(
-    <PickedDayContext.Provider value={{ pickedDay: startOfDay(day), setPickedDay: () => {}, shownDays: 0, setShownDays: () => {} }}>
+    <PickedDayContext.Provider value={{ pickedDay: startOfDay(day), setPickedDay: () => {}, shownRange: null, setShownRange: () => {} }}>
       <DayList tasks={tasks} catsOf={() => [{ id: "c", title: "업무", color: "#4fc3d9" }]} prefs={prefs} />
     </PickedDayContext.Provider>
   );

@@ -1,67 +1,308 @@
-import "components/list/TaskRow.scss";
 import "./TaskTimelineView.scss";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useSelector } from "react-redux";
 import { usePickedDay } from "components/panel/pickedDay";
 import { useTaskSelection } from "components/list/taskSelection";
-import useTaskCompletion, { restoreRow } from "components/list/useTaskCompletion";
-import ScrollFade from "components/ScrollFade";
+import useTaskCompletion from "components/list/useTaskCompletion";
+import { hideTooltip } from "components/Tooltip";
 import useClock from "hooks/UseClock";
-import { moveFocus } from "molecules/pickers/focusNav";
-import { CheckIcon, StarIcon } from "molecules/pickers/icons";
+import { RepeatIcon } from "molecules/pickers/icons";
 import MiniMonth from "molecules/pickers/MiniMonth";
 import Popover from "molecules/pickers/Popover";
 import Toast from "molecules/Toast";
 import { prefsSelector } from "store/prefsSlice";
 import { categoryColor } from "utils/categoryColors";
-import { isOverdue } from "utils/menuFilters";
 import { shortDate } from "utils/dateFormat";
-import { clockRange, periodClockText, periodText } from "utils/periodDisplay";
-import { isMultiDayPeriod, startMinute, taskStart } from "utils/taskPeriod";
-import { dueMs, formatClock, formatClockShort, formatSpan, hasDueTime } from "utils/timeDisplay";
-import { CategoryMark, JumpTitle, ViewHeader, ViewNav, WEEKDAYS, addDays, barStyle, dayStart, markCategory, periodLanes, taskCategories, tasksByDay, useElementSize, useWindowHeight } from "./viewParts";
+import { isOverdue } from "utils/menuFilters";
+import { periodRepeatName, periodText } from "utils/periodDisplay";
+import { normalRepeat } from "utils/repeatRule";
+import { taskStart } from "utils/taskPeriod";
+import { dayDifference, dueMs, formatClockShort, hasDueTime } from "utils/timeDisplay";
+import { JumpTitle, ViewHeader, ViewNav, WEEKDAYS, addDays, dayStart, markCategory, taskCategories, useElementSize } from "./viewParts";
 
-// Day columns that fit the pane (#102 mock timelinePane): at least 240px each, 12px apart,
-// inside the 32px gutters; 1 to 5.
-export const MAX_COLUMNS = 5;
-export function timelineColumns(paneWidth) {
-  return Math.max(1, Math.min(MAX_COLUMNS, Math.floor((paneWidth - 64 + 12) / 252)));
+// The timeline (#113, docs/designs/pc-2.6.3-timeline-mock.html "waterfall"): time runs across the
+// pane, every task with a due is a bar on a 32px lane, dragged to move and wheeled to zoom.
+
+const HOUR = 3600000;
+const DAY = 24 * HOUR;
+// The axis is 47px tall with its rule, a lane 32px; a name outside its bar keeps GAP from it.
+export const AXIS_HEIGHT = 47;
+export const ROW = 32;
+export const GAP = 8;
+// Zoom limits in px per hour: about 6 weeks … under 2 hours across a 765px plot.
+export const MIN_PPH = 0.75;
+export const MAX_PPH = 400;
+// A task without a category.
+const PLAIN_COLOR = "#7f8a9c";
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+const round1 = (n) => Math.round(n * 10) / 10;
+
+// Text widths for the layout (mock tw): canvas widths, cached; a rough estimate without a canvas.
+// A new measurer (with an empty cache) is made when fonts finish loading.
+const LABEL_FONT = '500 11.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+const AXIS_DAY_FONT = '600 13.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+const AXIS_MONTH_FONT = '600 14px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+export function textMeasure() {
+  const cache = new Map();
+  let ctx;
+  return (text, font = LABEL_FONT) => {
+    const key = `${font}|${text}`;
+    let width = cache.get(key);
+    if (width === undefined) {
+      if (ctx === undefined) ctx = document.createElement("canvas").getContext("2d") ?? null;
+      if (ctx) {
+        ctx.font = font;
+        width = ctx.measureText(text).width;
+      } else width = text.length * parseFloat(font.split(" ")[1]) * 0.6;
+      cache.set(key, width);
+    }
+    return width;
+  };
 }
 
-// Rows of day cells (#110 mock): two when the app window is at least 900px tall, else one.
-export const TWO_ROWS_HEIGHT = 900;
-export const timelineRows = (windowHeight) => (windowHeight >= TWO_ROWS_HEIGHT ? 2 : 1);
+// How a task is drawn (mock geom): a period from its start to its end; a due without a time (the
+// date only) as a soft bar over its day; a due with a time as a short bar ending at it ("tail", an
+// hour long, at least 18px). null without a due.
+export function barOf(task) {
+  const due = dueMs(task?.dueDate);
+  if (due === null) return null;
+  const start = taskStart(task);
+  if (start !== null) return { kind: "bar", a: start, b: due, dateOnly: false };
+  if (!hasDueTime(due)) return { kind: "bar", a: dayStart(due), b: addDays(due, 1), dateOnly: true };
+  return { kind: "tail", a: due - HOUR, b: due, dateOnly: false };
+}
 
-// The ‹ › step is one row of days: "하루" for one column, else "3일".
-export const stepName = (days) => (days === 1 ? "하루" : `${days}일`);
+// The width of a task's name line (mock labelW): the name, the repeat mark and, for a date-only
+// due, "하루".
+const labelWidth = (task, bar, measure) => measure(task.title ?? "") + (normalRepeat(task.repeatPeriod) ? 15 : 0) + (bar.dateOnly ? 26 : 0);
 
-// A due without a chosen time (23:59) goes under 하루 끝, after the hours.
-export const END_OF_DAY_HOUR = 24;
-const hourOf = (due) => (hasDueTime(due) ? new Date(due).getHours() : END_OF_DAY_HOUR);
+// A chart item: { id, task, g (barOf), labelW, color, repeat }.
+export function chartItem(task, measure, color = PLAIN_COLOR) {
+  const g = barOf(task);
+  return { id: task.id, task, g, labelW: labelWidth(task, g, measure), color, repeat: !!normalRepeat(task.repeatPeriod) };
+}
 
-// A column's tasks by due, in hour groups: [{ hour, tasks, block }]; only hours that have tasks.
-// A period inside the day (#109) is a block of its own at its start's hour (block: true).
-export function hourGroups(tasks) {
-  const groups = [];
-  const key = (task) => taskStart(task) ?? dueMs(task.dueDate);
-  for (const task of [...tasks].sort((a, b) => key(a) - key(b))) {
-    const start = taskStart(task), block = start !== null;
-    const hour = block ? new Date(start).getHours() : hourOf(dueMs(task.dueDate));
-    const last = groups[groups.length - 1];
-    if (last && !block && !last.block && last.hour === hour) last.tasks.push(task);
-    else groups.push({ hour, tasks: [task], block });
+// The first range (#113): yesterday to 5 days on, a week across the plot.
+export function defaultView(width, today) {
+  const span = 7 * DAY;
+  return { t0: addDays(today, -1), span, pph: width / (span / HOUR) };
+}
+
+const byStart = (p, q) => p.g.a - q.g.a || p.g.b - q.g.b;
+// Items on a lane keep an hour apart.
+const fits = (spans, [a, b]) => spans.every(([x, y]) => b + HOUR <= x || a >= y + HOUR);
+
+// The time an item takes on its lane at the first zoom, its name included, so the lanes stay the
+// same while zooming (mock roomOf). p0: px per ms at the first zoom.
+function roomOf(item, p0) {
+  const { a, b, kind } = item.g;
+  if (kind === "bar" && (b - a) * p0 >= item.labelW + 24) return [a, b];
+  return [a, b + (item.labelW + 30) / p0];
+}
+
+// 빈 자리에 채우기: each item on the first lane where it fits. `room(item)` gives its [from, to].
+export function fillLanes(items, room) {
+  const lanes = [];
+  for (const item of items) {
+    const span = room(item);
+    let k = lanes.findIndex((lane) => fits(lane.spans, span));
+    if (k < 0) {
+      k = lanes.length;
+      lanes.push({ spans: [], items: [] });
+    }
+    lanes[k].spans.push(span);
+    lanes[k].items.push(item);
   }
-  return groups;
+  return lanes.map((lane) => lane.items);
 }
 
-// A block's time: "오후 2:00 ~ 5:00 · 3시간" (the length from the start's minute, #111).
-export function blockTimeText(task, timeFormat = "12") {
-  const start = startMinute(taskStart(task)), end = dueMs(task.dueDate);
-  const range = hasDueTime(end) ? clockRange(start, end, timeFormat, true) : `${formatClock(new Date(start), timeFormat)} ~ 하루 끝`;
-  return `${range} · ${formatSpan(end - start)}`;
+// 계단 반복: `count` lanes (as many as the chart shows); each item goes one lane below the one
+// before it and back to the top after the last; a lane still taken (a long period) is skipped,
+// and a lane is added when none is free.
+export function stairLanes(items, count, room) {
+  const lanes = Array.from({ length: count }, () => ({ spans: [], items: [] }));
+  let prev = -1;
+  for (const item of items) {
+    const span = room(item);
+    let k = prev + 1 >= count ? 0 : prev + 1, tries = 0;
+    while (tries < lanes.length && !fits(lanes[k].spans, span)) {
+      k = (k + 1) % lanes.length;
+      tries++;
+    }
+    if (tries >= lanes.length) {
+      lanes.push({ spans: [], items: [] });
+      k = lanes.length - 1;
+    }
+    lanes[k].spans.push(span);
+    lanes[k].items.push(item);
+    prev = k;
+  }
+  while (lanes.length && !lanes[lanes.length - 1].items.length) lanes.pop();
+  return lanes.map((lane) => lane.items);
 }
 
-const hourLabel = (hour, timeFormat) => (hour === END_OF_DAY_HOUR ? "하루 끝" : formatClockShort(new Date(2000, 0, 1, hour), timeFormat));
+// The lanes 계단 반복 uses: as many as fit under the axis, at least 6.
+export const stairCount = (height) => Math.max(6, Math.floor((height - 8) / ROW));
+
+// The chart's rows: items (chartItem) by start on lanes, 계단 반복 ("stair") or 빈 자리에 채우기
+// ("fill"), for a plot `width` wide and `height` tall under the axis. [{ key, y, items }]
+export function timelineLayout(items, { flow = "stair", width, height }) {
+  const p0 = defaultView(width, 0).pph / HOUR;
+  const room = (item) => roomOf(item, p0);
+  const sorted = [...items].sort(byStart);
+  const lanes = flow === "fill" ? fillLanes(sorted, room) : stairLanes(sorted, stairCount(height), room);
+  return lanes.map((list, k) => ({ key: `${flow}${k}`, y: k * ROW, items: list }));
+}
+
+// Where an item goes in a frame (mock itemHtml): `x` maps a time to the plot, `width` is the
+// plot's and `next` the x where the next item on the lane starts (a name outside stops 8px before
+// it). The bar: left, width, clipL / clipR (cut by the plot's edge, square there), inner (the name
+// inside), glyph (◂ before an inner name cut on the left); label: the name outside, 8px after the
+// bar or, without room there, 8px before it (before), or null. null when it is off the plot.
+export function itemFrame(item, x, width, next = Infinity) {
+  const { g, labelW } = item;
+  const roomR = Math.min(width - 6, next - 8);
+  const label = (left, maxWidth = roomR - left, before = false) => (maxWidth < 26 ? null : { left, maxWidth, before });
+  if (g.kind === "bar") {
+    const L = x(g.a), R = x(g.b);
+    if (R < 0 || L > width + 2) return null;
+    const left = Math.max(L, -1), right = Math.min(Math.max(R, L + 8), width + 1);
+    const clipL = L < -1, clipR = R > width + 1;
+    const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 16 + (clipL ? 12 : 0);
+    let inner = false, out = null;
+    if (need <= shown || right >= width - 30) inner = shown > 22;
+    else if (shown >= 4) {
+      const lw = labelW + 4;
+      out = right + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(right + GAP);
+    }
+    return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label: out };
+  }
+  const due = x(g.b), lw = labelW + 4;
+  if (due < 0 || due > width + 10) return null;
+  const left = Math.min(x(g.a), due - 18);
+  const out = due + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(due + GAP);
+  return { left, width: due - left, clipL: false, clipR: false, inner: false, glyph: false, label: out };
+}
+
+// A bar's look (mock paint): a soft fill in the category colour, 1px lines along the top and the
+// bottom (a little stronger near a real end) and a 1px line at each real end (not where the plot
+// cuts it). A date-only due is softer; a due's short bar has its line at the due only, its top and
+// bottom lines fading out to the left.
+function edgeLine(c, w, l, r, strong = "b3", mid = "59") {
+  const k = Math.min(36, w * 0.3), S = c + strong, M = c + mid;
+  return `linear-gradient(90deg, ${l ? S : M} 0px, ${M} ${k.toFixed(1)}px, ${M} ${(w - k).toFixed(1)}px, ${r ? S : M} ${w.toFixed(1)}px)`;
+}
+const lined = (g, fill) => `${g} left top/100% 1px no-repeat, ${g} left bottom/100% 1px no-repeat, ${fill}`;
+const ends = (c, l, r) => [l && `inset 1px 0 0 ${c}`, r && `inset -1px 0 0 ${c}`].filter(Boolean).join(", ") || "none";
+export function barPaint(color, kind, dateOnly, width, left = true, right = true) {
+  const c = color;
+  if (dateOnly) return { background: lined(edgeLine(c, width, left, right, "99", "40"), `${c}14`), boxShadow: ends(`${c}b3`, left, right) };
+  if (kind === "tail") return { background: lined(`linear-gradient(90deg, ${c}00 0px, ${c}b3 100%)`, `${c}40`), boxShadow: `inset -1px 0 0 ${c}` };
+  return { background: lined(edgeLine(c, width, left, right), `${c}38`), boxShadow: ends(c, left, right) };
+}
+
+// Hour ticks at least 54px apart.
+const hourStep = (pph) => [0.25, 0.5, 1, 2, 3, 6, 12].find((h) => h * pph >= 54);
+
+// The axis of a frame (mock axisHtml). From 48px a day: each day's date (its month on the 1st, on
+// the first day shown and from 220px a day; the weekday's full name from 150px; 오늘 as a pill
+// from 90px, else the date filled) and the hours between; below that the months and the day
+// numbers (only Sundays and today under 15px a day). Plus 지금 at now.
+export function axisMarks({ t0, pph, width, today, now, timeFormat, measure }) {
+  const ppm = pph / HOUR, x = (t) => (t - t0) * ppm, t1 = t0 + width / ppm, pxDay = DAY * ppm;
+  const year = new Date(today).getFullYear(), d0 = dayStart(t0);
+  const marks = { days: [], hours: [], months: [], nums: [], now: null };
+  if (pxDay >= 48) {
+    for (let d = d0; d < t1; d = addDays(d, 1)) {
+      const L = x(d), R = x(addDays(d, 1)), date = new Date(d), isToday = d === today;
+      const narrow = pxDay < 90, withMonth = date.getDate() === 1 || (d === d0 && !narrow) || pxDay >= 220;
+      const weekday = narrow && date.getDate() === 1 ? "" : pxDay >= 150 ? `${WEEKDAYS[date.getDay()]}요일` : WEEKDAYS[date.getDay()];
+      const pill = isToday && pxDay >= 90;
+      const w = measure(`${withMonth ? `${date.getMonth() + 1}월 ` : ""}${date.getDate()} ${weekday}`, AXIS_DAY_FONT) + (pill ? 40 : 0) + 6;
+      let left = Math.max(L, 0) + 8;
+      if (left + w > R - 4) left = R - 4 - w;
+      const month = withMonth ? `${date.getFullYear() !== year && (date.getDate() === 1 || d === d0) ? `${date.getFullYear()}년 ` : ""}${date.getMonth() + 1}월` : "";
+      marks.days.push({ key: d, left, today: isToday, pill, tight: isToday && !pill, weekdayIndex: date.getDay(), month, date: date.getDate(), weekday });
+    }
+    const step = hourStep(pph);
+    if (step) {
+      for (let t = d0; t < t1; t += step * HOUR) {
+        const h = new Date(t);
+        if (t < t0 - step * HOUR || (h.getHours() === 0 && h.getMinutes() === 0)) continue;
+        marks.hours.push({ key: t, left: x(t), text: formatClockShort(h, timeFormat) });
+      }
+    }
+  } else {
+    for (let m = new Date(d0).setDate(1); m < t1;) {
+      const date = new Date(m), next = new Date(date.getFullYear(), date.getMonth() + 1, 1).getTime();
+      const text = `${date.getFullYear() !== year ? `${date.getFullYear()}년 ` : ""}${date.getMonth() + 1}월`;
+      const w = measure(text, AXIS_MONTH_FONT) + 6;
+      let left = Math.max(x(m), 0) + 8;
+      if (left + w > x(next) - 4) left = x(next) - 4 - w;
+      marks.months.push({ key: m, left, text });
+      m = next;
+    }
+    for (let d = d0; d < t1; d = addDays(d, 1)) {
+      const date = new Date(d), wd = date.getDay();
+      if (pxDay < 15 && wd !== 0 && d !== today) continue;
+      marks.nums.push({ key: d, left: x(d) + pxDay / 2, today: d === today, weekdayIndex: wd, date: date.getDate() });
+    }
+  }
+  const nx = x(now);
+  if (nx > -40 && nx < width + 40) marks.now = { left: nx, text: `지금 ${formatClockShort(new Date(now), timeFormat)}` };
+  return marks;
+}
+
+// The grid of a frame (mock gridHtml): today's column tinted; the day lines and, from 48px a day,
+// the hour lines of the axis; below that the 1st of a month stronger and Sundays plain, the other
+// days softer.
+export function gridLines({ t0, pph, width, today }) {
+  const ppm = pph / HOUR, x = (t) => (t - t0) * ppm, t1 = t0 + width / ppm, pxDay = DAY * ppm, d0 = dayStart(t0);
+  const lines = [];
+  const tl = x(today), tr = x(addDays(today, 1));
+  if (tr > 0 && tl < width) lines.push({ key: "today", cls: "gt", left: tl, width: tr - tl });
+  if (pxDay >= 48) {
+    const step = hourStep(pph);
+    if (step) {
+      for (let t = d0; t < t1; t += step * HOUR) {
+        const h = new Date(t);
+        if (h.getHours() || h.getMinutes()) lines.push({ key: `h${t}`, cls: "gh", left: x(t) });
+      }
+    }
+    for (let d = d0; d < t1; d = addDays(d, 1)) lines.push({ key: `d${d}`, cls: "gd", left: x(d) });
+  } else {
+    for (let d = d0; d < t1; d = addDays(d, 1)) {
+      const date = new Date(d);
+      lines.push({ key: `d${d}`, cls: date.getDate() === 1 ? "gm" : date.getDay() === 0 ? "gd" : "gd soft", left: x(d) });
+    }
+  }
+  return lines;
+}
+
+// The span a frame shows: "18시간", "7일", "6주".
+export const spanName = (ms) => (ms < 36 * HOUR ? `${Math.round(ms / HOUR)}시간` : ms < 21 * DAY ? `${Math.round(ms / DAY)}일` : `${Math.round(ms / DAY / 7)}주`);
+
+// The head of a frame from t0 to t1 (mock headerUpdate): the first and last day it shows, its
+// span, the open tasks due in it and the overdue ones.
+export function viewHead(tasks, t0, t1, now) {
+  let open = 0, over = 0;
+  for (const task of tasks) {
+    const due = dueMs(task?.dueDate);
+    if (due === null || task.done) continue;
+    if (isOverdue(task, now)) over++;
+    if (due >= t0 && due < t1) open++;
+  }
+  return { first: dayStart(t0 + 1), last: dayStart(t1 - 1), span: spanName(t1 - t0), open, over };
+}
+
+// The range stays in the middle of the head row while it keeps 12px from ‹ 오늘 › and from the
+// buttons on the right (mock fitHead); otherwise it goes right after ‹ 오늘 ›. row, nav and
+// controls are rects, title the range button's width.
+export function headerCentered({ row, nav, controls, title }) {
+  const mid = row.left + row.width / 2;
+  return mid - title / 2 >= nav.right + 12 && mid + title / 2 <= controls.left - 12;
+}
 
 // "10월 21일 – 25일", "10월 30일 – 11월 3일"; the year when it is not this year.
 function rangeTitle(first, last, today) {
@@ -73,9 +314,25 @@ function rangeTitle(first, last, today) {
   return `${head} – ${tail}`;
 }
 
+// A due in the tooltip (mock whenTxt): the clock today, 어제 / 내일 / the weekday within the week,
+// else the date as the setting writes it; 하루 끝 without a time.
+function dueText(due, timeFormat, now, dateFormat) {
+  const days = dayDifference(due, now), clock = hasDueTime(due) ? formatClockShort(new Date(due), timeFormat) : "하루 끝";
+  const day = days === 0 ? "" : days === 1 ? "내일" : days === -1 ? "어제"
+    : days > 1 && days < 7 ? WEEKDAYS[new Date(due).getDay()] : shortDate(due, now, dateFormat);
+  return day ? `${day} ${clock}` : clock;
+}
+
+// A bar's tooltip (mock tipOf): "디자인 리뷰 · 오후 2시 ~ 5시", "분리수거 · 목 하루 끝 · 매주 목요일 · 중요".
+export function taskTip(task, timeFormat = "12", now = Date.now(), dateFormat) {
+  const due = dueMs(task.dueDate), repeat = normalRepeat(task.repeatPeriod);
+  const when = taskStart(task) !== null ? periodText(task, timeFormat, now, dateFormat) : dueText(due, timeFormat, now, dateFormat);
+  return `${task.title} · ${when}${repeat ? ` · ${periodRepeatName(repeat, task, due)}` : ""}${task.important ? " · 중요" : ""}`;
+}
+
 // The title's jump popup (mock jumpPop, timeline): the month calendar of the pickers with the
-// first column's day picked; ‹ › change the month. A day (or 오늘로) becomes the first column
-// and closes the popup. Arrow keys only move the pick inside the popup; Enter takes it.
+// picked day picked; ‹ › change the month. A day (or 오늘로) becomes the picked day, the timeline
+// goes there, and the popup closes. Arrow keys only move the pick inside the popup; Enter takes it.
 export function DayJump({ anchor, first, today, weekStart, onPick, onClose }) {
   const [cursor, setCursor] = useState(first);
   const [shown, setShown] = useState(() => ({ year: new Date(first).getFullYear(), month: new Date(first).getMonth() }));
@@ -112,139 +369,455 @@ export function DayJump({ anchor, first, today, weekStart, onPick, onClose }) {
   );
 }
 
-// A row like the list's (check, title, meta, read-only star; mock .tl-task). Click opens the
-// detail, right-click the task menu, Space completes.
-// A period inside the day (block) has its category's line on the left and its start ~ end.
-function TimelineRow({ task, cats, selected, timeFormat, now, doneStays, block = false, onOpen, onMenu, onToggleDone, onKeyDown }) {
-  const ref = useRef(null);
-  const [pop, setPop] = useState(false);
-  const done = !!task.done;
-  const due = dueMs(task.dueDate);
-  const first = markCategory(cats);
-  const timeText = block ? blockTimeText(task, timeFormat)
-    : due !== null && hasDueTime(due) && new Date(due).getMinutes() ? formatClock(new Date(due), timeFormat) : "";
-  const overdue = isOverdue(task, now);
+// The moving parts of the chart (mock view, anim, tick and the pointer handlers): the view (t0 the
+// time at the left edge, pph px per hour, y the lanes' scroll) changes every animation frame and
+// redraw() renders the chart for it. Wheel zooms around the mouse with easing (a sideways wheel
+// moves in time); a drag moves in time and over the lanes and flings on a quick release; ‹ ›,
+// 오늘 and a picked day glide there. The chart keeps s up to date on each render.
+const ease = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
+const ARROWS = ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"];
+function chartEngine(redraw) {
+  const s = { v: null, w: 0, bodyH: 0, rows: [], order: [], H: 0, today: 0, lo: -Infinity, hi: Infinity, anim: {}, raf: 0, dirty: false, drag: null, blockClick: false, focus: null, head: "" };
+  const ppm = () => s.v.pph / HOUR;
+  const span = () => s.w / ppm();
+  const clampT = (t) => clamp(t, s.lo, s.hi);
+  const clampY = (y) => clamp(y, 0, Math.max(0, s.H + 14 - s.bodyH));
+
+  function tick() {
+    s.raf = 0;
+    if (!s.v) {
+      s.anim = {};
+      return;
+    }
+    const now = performance.now();
+    const { zoom, move, fling } = s.anim;
+    const moving = !!(zoom || move || fling);
+    let more = false;
+    if (zoom) {
+      const dt = Math.min(48, now - zoom.prev);
+      zoom.prev = now;
+      const lp = Math.log(s.v.pph), lt = Math.log(zoom.target);
+      const nl = Math.abs(lt - lp) < 0.002 ? lt : lp + (lt - lp) * (1 - Math.exp(-dt / 85));
+      s.v.pph = Math.exp(nl);
+      s.v.t0 = clampT(zoom.at - zoom.ax / ppm());
+      if (nl === lt) s.anim.zoom = null;
+      else more = true;
+    }
+    if (move) {
+      const p = Math.min(1, (now - move.start) / move.dur), e = ease(p);
+      s.v.pph = Math.exp(move.lp0 + (move.lp1 - move.lp0) * e);
+      s.v.t0 = clampT(move.c0 + (move.c1 - move.c0) * e - s.w / 2 / ppm());
+      if (move.y1 != null) s.v.y = move.y0 + (move.y1 - move.y0) * e;
+      if (p >= 1) s.anim.move = null;
+      else more = true;
+    }
+    if (fling) {
+      const dt = Math.min(48, now - fling.last);
+      fling.last = now;
+      s.v.t0 = clampT(s.v.t0 - (fling.vx * dt) / ppm());
+      s.v.y = clampY(s.v.y - fling.vy * dt);
+      const k = Math.exp(-dt / 260);
+      fling.vx *= k;
+      fling.vy *= k;
+      if (Math.abs(fling.vx) < 0.015 && Math.abs(fling.vy) < 0.015) s.anim.fling = null;
+      else more = true;
+    }
+    s.v.y = clampY(s.v.y);
+    if (s.dirty || moving) {
+      s.dirty = false;
+      redraw();
+    }
+    if (more && !s.raf) s.raf = requestAnimationFrame(tick);
+  }
+  const kick = () => {
+    s.dirty = true;
+    if (!s.raf) s.raf = requestAnimationFrame(tick);
+  };
+
+  function animateTo({ center, pph = s.v.pph, y = null }, dur = 420) {
+    s.anim = { move: { start: performance.now(), dur, c0: s.v.t0 + span() / 2, c1: center, lp0: Math.log(s.v.pph), lp1: Math.log(clamp(pph, MIN_PPH, MAX_PPH)), y0: s.v.y, y1: y == null ? null : clampY(y) } };
+    kick();
+  }
+  // ‹ ›: a day (a week with Shift) before or after.
+  const step = (dir, week) => s.v && animateTo({ center: s.v.t0 + span() / 2 + dir * (week ? 7 : 1) * DAY }, 380);
+  // 오늘: now back where the first range has it, at the current zoom.
+  function goToday() {
+    if (!s.v) return;
+    const now = Date.now(), d = defaultView(s.w, s.today), sp = span();
+    animateTo({ center: now - ((now - d.t0) / d.span) * sp + sp / 2 });
+  }
+  // A picked day goes where the first range has today.
+  function goToDay(day) {
+    if (!s.v) return;
+    const d = defaultView(s.w, s.today), sp = span();
+    animateTo({ center: day - ((s.today - d.t0) / d.span) * sp + sp / 2 });
+  }
+  // A task into view (mock goToTask): a short one in the middle, a long one from a third in; its
+  // lane into the middle when it is out of view.
+  function goToTask(id) {
+    const row = s.rows.find((r) => r.items.some((i) => i.id === id)), item = row?.items.find((i) => i.id === id);
+    if (!item || !s.v) return;
+    const sp = span(), len = item.g.b - item.g.a;
+    const center = len < sp * 0.7 ? (item.g.a + item.g.b) / 2 + (item.g.kind === "bar" ? 0 : sp * 0.12) : item.g.a + sp * 0.35;
+    const y = row.y < s.v.y || row.y + ROW > s.v.y + s.bodyH ? row.y - s.bodyH / 2 : null;
+    animateTo({ center, y });
+  }
+  // The task next to one for the arrow keys: ←/→ the one before or after by start, ↑/↓ the one on
+  // the lane above or below nearest in time. undefined for other keys, null when there is none.
+  function neighbour(id, key) {
+    if (!ARROWS.includes(key)) return undefined;
+    const r = s.rows.findIndex((row) => row.items.some((i) => i.id === id));
+    if (r < 0) return null;
+    const item = s.rows[r].items.find((i) => i.id === id);
+    if (key === "ArrowLeft" || key === "ArrowRight") return s.order[s.order.indexOf(item) + (key === "ArrowRight" ? 1 : -1)]?.id ?? null;
+    let best = null;
+    for (const other of s.rows[r + (key === "ArrowDown" ? 1 : -1)]?.items ?? []) {
+      if (!best || Math.abs(other.g.a - item.g.a) < Math.abs(best.g.a - item.g.a)) best = other;
+    }
+    return best?.id ?? null;
+  }
+
+  function wheel(event, plotLeft) {
+    if (!s.v) return;
+    event.preventDefault();
+    let dy = event.deltaY, dx = event.deltaX;
+    if (event.deltaMode === 1) { dy *= 16; dx *= 16; } else if (event.deltaMode === 2) { dy *= 400; dx *= 400; }
+    s.anim.move = s.anim.fling = null;
+    if (Math.abs(dx) > Math.abs(dy)) {
+      s.v.t0 = clampT(s.v.t0 + dx / ppm());
+      kick();
+      return;
+    }
+    const ax = clamp(event.clientX - plotLeft, 0, s.w);
+    const zoom = s.anim.zoom || { target: s.v.pph, prev: performance.now() - 16 };
+    zoom.target = clamp(zoom.target * Math.exp(-clamp(dy, -400, 400) * 0.0016), MIN_PPH, MAX_PPH);
+    zoom.ax = ax;
+    zoom.at = s.v.t0 + ax / ppm();
+    s.anim.zoom = zoom;
+    kick();
+  }
+
+  // A press on the plot: a move of 4px drags (the scroll thumb moves the lanes only), a quick
+  // release flings; a press without a move stays a click.
+  function press(event) {
+    if (event.button !== 0 || !s.v) return;
+    s.anim = {};
+    s.blockClick = false;
+    s.drag = { mode: event.target.closest?.(".wf-vbar") ? "vbar" : "pan", x0: event.clientX, y0: event.clientY, t0: s.v.t0, vy: s.v.y, moved: false, hist: [[performance.now(), event.clientX, event.clientY]] };
+    window.addEventListener("pointermove", drag);
+    window.addEventListener("pointerup", release);
+    window.addEventListener("pointercancel", release);
+  }
+  function drag(event) {
+    const d = s.drag;
+    if (!d || !s.v) return;
+    const dx = event.clientX - d.x0, dy = event.clientY - d.y0;
+    if (!d.moved && Math.hypot(dx, dy) < 4) return;
+    if (!d.moved) {
+      d.moved = true;
+      hideTooltip();
+    }
+    if (d.mode === "vbar") {
+      const total = s.H + 14, H = s.bodyH, th = Math.max(28, (H * H) / total);
+      s.v.y = clampY(d.vy + (dy * (total - H)) / (H - 8 - th));
+    } else {
+      s.v.t0 = clampT(d.t0 - dx / ppm());
+      s.v.y = clampY(d.vy - dy);
+    }
+    d.hist.push([performance.now(), event.clientX, event.clientY]);
+    if (d.hist.length > 6) d.hist.shift();
+    kick();
+  }
+  const unlisten = () => {
+    window.removeEventListener("pointermove", drag);
+    window.removeEventListener("pointerup", release);
+    window.removeEventListener("pointercancel", release);
+  };
+  function release() {
+    unlisten();
+    const d = s.drag;
+    s.drag = null;
+    if (!d?.moved) return;
+    // The click that ends a drag neither opens a task nor clears the selection.
+    s.blockClick = true;
+    const h = d.hist, a = h[0], b = h[h.length - 1], dt = b[0] - a[0];
+    if (d.mode !== "vbar" && dt > 0 && performance.now() - b[0] < 90) {
+      s.anim.fling = { vx: (b[1] - a[1]) / dt, vy: (b[2] - a[2]) / dt, last: performance.now() };
+    }
+    kick();
+  }
+  function dispose() {
+    unlisten();
+    if (s.raf) cancelAnimationFrame(s.raf);
+    s.raf = 0;
+    s.drag = null;
+    s.anim = {};
+  }
+
+  return { s, kick, clampY, step, goToday, goToDay, goToTask, neighbour, wheel, press, dispose };
+}
+
+// The name line of a bar (mock labelIn): the name (yellow when 중요), the repeat mark and "하루"
+// for a date-only due.
+const nameLine = (item) => (
+  <>
+    <span className={"wf-t" + (item.task.important ? " imp" : "")}>{item.task.title}</span>
+    {item.repeat && <i className="wf-ic"><RepeatIcon size={11} strokeWidth={2} /></i>}
+    {item.g.dateOnly && <span className="wf-day">하루</span>}
+  </>
+);
+
+// The chart (mock .wf): the grid, the axis, the lanes, today's edges and the 지금 line. Only this
+// part renders on every frame. A press without a move on a bar or its name opens the task, a right
+// click its menu; a bar takes focus (Enter opens, Space completes, the arrows go to the next task).
+// apiRef gets { step, goToday, goToDay } for the head; onHead(viewHead) runs when the head changes.
+const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today, startDay = today, now, selectedId, timeFormat, dateFormat, onOpen, onMenu, onToggle, onHead }) {
+  const wfRef = useRef(null);
+  const plotRef = useRef(null);
+  const { width, height } = useElementSize(plotRef);
+  const bodyHeight = Math.max(0, height - AXIS_HEIGHT);
+  const [, setFrame] = useState(0);
+  const [chart] = useState(() => chartEngine(() => flushSync(() => setFrame((n) => n + 1))));
+  const s = chart.s;
+  // Measured again whenever fonts finish loading (Noto Sans KR comes in slices, as text needs them).
+  const [measure, setMeasure] = useState(() => textMeasure());
+  useEffect(() => {
+    const fonts = document.fonts;
+    let live = true;
+    const renew = () => { if (live) setMeasure(() => textMeasure()); };
+    fonts?.ready?.then(renew);
+    fonts?.addEventListener?.("loadingdone", renew);
+    return () => {
+      live = false;
+      fonts?.removeEventListener?.("loadingdone", renew);
+    };
+  }, []);
+
+  const items = useMemo(() => tasks.map((task) => chartItem(task, measure, colorOf(task))), [tasks, measure, colorOf]);
+  const tips = useMemo(() => new Map(tasks.map((task) => [task.id, taskTip(task, timeFormat, now, dateFormat)])), [tasks, timeFormat, now, dateFormat]);
+  const rows = useMemo(() => (width > 0 ? timelineLayout(items, { flow, width, height: bodyHeight }) : []), [items, flow, width, bodyHeight]);
+  const order = useMemo(() => rows.flatMap((row) => row.items).sort(byStart), [rows]);
+  // How far the view moves: four months back and a year on, or a week past the tasks.
+  const bounds = useMemo(() => {
+    let lo = addDays(today, -120), hi = addDays(today, 365);
+    for (const item of items) {
+      lo = Math.min(lo, item.g.a - 7 * DAY);
+      hi = Math.max(hi, item.g.b + 7 * DAY);
+    }
+    return [lo, hi];
+  }, [items, today]);
+
+  // The view starts on the first range (from the day before the picked day, as goToDay puts it); a
+  // new plot width keeps the span shown.
+  if (width > 0 && s.w !== width) {
+    if (!s.v) {
+      const d = defaultView(width, startDay);
+      s.v = { t0: d.t0, pph: d.pph, y: 0 };
+    } else if (s.w) s.v.pph *= width / s.w;
+    s.w = width;
+  }
+  Object.assign(s, { rows, order, H: rows.length * ROW, bodyH: bodyHeight, today, lo: bounds[0], hi: bounds[1] });
+  if (s.v) s.v.y = chart.clampY(s.v.y);
 
   useEffect(() => {
-    if (!pop) return undefined;
-    const timer = setTimeout(() => setPop(false), 1200);
-    return () => clearTimeout(timer);
-  }, [pop]);
-  // Done tasks shown in the timeline stay in place (struck through) without the fall (#107);
-  // a row hidden some other way shows again once done.
+    apiRef.current = chart;
+    return () => {
+      apiRef.current = null;
+      chart.dispose();
+    };
+  }, [apiRef, chart]);
   useEffect(() => {
-    if (done && ref.current) restoreRow(ref.current);
-  }, [done]);
+    const plot = plotRef.current;
+    const onWheel = (event) => chart.wheel(event, plot.getBoundingClientRect().left);
+    plot.addEventListener("wheel", onWheel, { passive: false });
+    return () => plot.removeEventListener("wheel", onWheel);
+  }, [chart]);
+  // After each frame: the head when it changed, and the task the arrow keys went to once it is
+  // drawn.
+  useLayoutEffect(() => {
+    if (!s.v || !s.w) return;
+    const head = viewHead(tasks, s.v.t0, s.v.t0 + s.w / (s.v.pph / HOUR), now);
+    const key = `${head.first}|${head.last}|${head.span}|${head.open}|${head.over}`;
+    if (key !== s.head) {
+      s.head = key;
+      onHead(head);
+    }
+    if (s.focus) {
+      const el = [...wfRef.current.querySelectorAll(".wf-item")].find((node) => node.dataset.taskId === s.focus);
+      if (el) {
+        s.focus = null;
+        el.focus({ preventScroll: true });
+      }
+    }
+  });
 
-  const complete = () => {
-    if (done) return onToggleDone?.(task, ref.current, false);
-    if (pop) return undefined;
-    setPop(true);
-    onToggleDone?.(task, ref.current, true, doneStays);
-    return undefined;
+  const barOfTask = (id) => [...(wfRef.current?.querySelectorAll(".wf-item") ?? [])].find((node) => node.dataset.taskId === id);
+  const onClick = (event) => {
+    if (s.blockClick) {
+      s.blockClick = false;
+      event.stopPropagation();
+      return;
+    }
+    const id = event.target.closest?.("[data-task-id]")?.dataset.taskId;
+    if (id) onOpen?.(id);
+  };
+  const onContextMenu = (event) => {
+    event.preventDefault();
+    const id = event.target.closest?.("[data-task-id]")?.dataset.taskId;
+    if (id && onMenu) onMenu(event, id, barOfTask(id) ?? null);
+  };
+  const onKeyDown = (event) => {
+    const el = event.target;
+    if (!el.classList?.contains("wf-item")) return;
+    const id = el.dataset.taskId;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      if (event.repeat) return;
+      if (event.key === "Enter") onOpen?.(id);
+      else onToggle?.(id);
+      return;
+    }
+    const target = chart.neighbour(id, event.key);
+    if (target === undefined) return;
+    event.preventDefault();
+    if (!target) return;
+    const node = barOfTask(target), plot = plotRef.current.getBoundingClientRect(), r = node?.getBoundingClientRect();
+    if (node) node.focus({ preventScroll: true });
+    else s.focus = target;
+    if (!r || r.left < plot.left || r.right > plot.right || r.top < plot.top + AXIS_HEIGHT || r.bottom > plot.bottom) chart.goToTask(target);
+  };
+
+  const v = s.v, ready = !!v && width > 0;
+  const W = width, H = bodyHeight;
+  const ppm = ready ? v.pph / HOUR : 0;
+  const x = (t) => (t - v.t0) * ppm;
+  const dragging = !!s.drag?.moved;
+  const frame = ready ? { t0: v.t0, pph: v.pph, width: W, today } : null;
+  const marks = ready ? axisMarks({ ...frame, now, timeFormat, measure }) : null;
+  const total = s.H + 14, thumb = ready && total > H ? Math.max(28, (H * H) / total) : 0;
+  const nx = ready ? x(now) : 0, tl = ready ? x(today) : 0, tr = ready ? x(addDays(today, 1)) : 0;
+  const dayClass = (wd) => (wd === 0 ? " sun" : wd === 6 ? " sat" : "");
+
+  const drawItem = (item, f) => {
+    const { task, g } = item, tip = tips.get(item.id);
+    const tone = (task.done ? " dim wf-done" : "") + (item.id === selectedId ? " sel" : "");
+    return (
+      <Fragment key={item.id}>
+        <div
+          className={(g.kind === "tail" ? "wf-tail" : "wf-bar" + (f.inner ? "" : " bare") + (g.dateOnly ? " donly" : "") + (f.clipL ? " cl" : "") + (f.clipR ? " cr" : "")) + " wf-item" + tone}
+          style={{ left: round1(f.left), width: round1(f.width), ...barPaint(item.color, g.kind, g.dateOnly, f.width, !f.clipL, !f.clipR) }}
+          data-task-id={item.id}
+          data-tip={dragging ? undefined : tip}
+          role="button"
+          tabIndex={0}
+          aria-label={tip}
+        >
+          {f.glyph && <span className="gl">◂</span>}
+          {f.inner && nameLine(item)}
+        </div>
+        {f.label && (
+          <div
+            className={"wf-lbl" + (f.label.before ? " end" : "") + tone + (g.kind === "tail" && isOverdue(task, now) ? " over" : "")}
+            style={{ left: round1(f.label.left), maxWidth: round1(f.label.maxWidth) }}
+            data-task-id={item.id}
+            data-tip={dragging ? undefined : tip}
+            aria-hidden="true"
+          >
+            {nameLine(item)}
+          </div>
+        )}
+      </Fragment>
+    );
   };
 
   return (
     <div
-      ref={ref}
-      className={"task-row tv-task" + (block ? " blk" : "") + (done ? " done" : "") + (selected ? " sel" : "") + (first || timeText ? "" : " no-meta")}
-      style={block ? { "--c": first ? categoryColor(first) : "#6294ff" } : undefined}
-      data-task-id={task.id}
-      tabIndex={0}
-      role="option"
-      aria-selected={selected}
-      aria-label={task.title}
-      onClick={() => onOpen?.(task.id)}
-      onContextMenu={(event) => {
-        if (!onMenu) return;
-        event.preventDefault();
-        onMenu(event, task.id);
-      }}
-      onKeyDown={(event) => {
-        if (event.target === ref.current && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          if (event.repeat) return;
-          if (event.key === "Enter") onOpen?.(task.id);
-          else complete();
-          return;
-        }
-        onKeyDown?.(event, ref.current);
-      }}
+      ref={wfRef}
+      className={"wf" + (dragging ? " dragging" : "") + (dragging && s.drag.mode === "vbar" ? " vdrag" : "")}
+      onClick={onClick}
+      onContextMenu={onContextMenu}
+      onKeyDown={onKeyDown}
     >
-      <button
-        type="button"
-        className={"ck" + (done || pop ? " done" : "") + (pop && !done ? " pop" : "")}
-        role="checkbox"
-        aria-checked={done || pop}
-        aria-label={done ? "완료 취소" : "할 일 완료"}
-        tabIndex={-1}
-        onClick={(event) => { event.stopPropagation(); complete(); }}
-      >
-        <CheckIcon />
-      </button>
-      <div className="tx">
-        <div className="t">{task.title}</div>
-        {(first || timeText) && (
-          <div className="meta">
-            {first && (
-              <span className="cat">
-                <CategoryMark category={first} />
-                <b>{first.title}</b>
-              </span>
-            )}
-            {timeText && <span className={block ? "span" : overdue ? "over" : ""}>{timeText}</span>}
+      <div className="wf-plot" ref={plotRef} onPointerDown={(event) => chart.press(event)}>
+        <div className="wf-grid">
+          {ready && gridLines(frame).map((line) => (
+            <i key={line.key} className={line.cls} style={line.width == null ? { left: round1(line.left) } : { left: round1(line.left), width: round1(line.width) }} />
+          ))}
+        </div>
+        <div className="wf-axis">
+          {marks?.days.map((d) => (
+            <div key={`d${d.key}`} className={"ax-d" + (d.today ? " today" : "") + (d.tight ? " tight" : "") + dayClass(d.weekdayIndex)} style={{ left: round1(d.left) }}>
+              {d.month && <span className="m">{d.month}</span>}
+              <b>{d.date}</b>
+              <span className="wd">{d.weekday}</span>
+              {d.pill && <em>오늘</em>}
+            </div>
+          ))}
+          {marks?.hours.map((h) => <span key={`h${h.key}`} className="ax-h" style={{ left: round1(h.left) }}>{h.text}</span>)}
+          {marks?.months.map((m) => <div key={`m${m.key}`} className="ax-d" style={{ left: round1(m.left) }}><b>{m.text}</b></div>)}
+          {marks?.nums.map((n) => (
+            <span key={`n${n.key}`} className={"ax-n" + (n.today ? " today" : "") + dayClass(n.weekdayIndex)} style={{ left: round1(n.left) }}>{n.date}</span>
+          ))}
+          {marks?.now && <span className="ax-now" style={{ left: round1(marks.now.left) }}>{marks.now.text}</span>}
+        </div>
+        <div className="wf-body">
+          <div className="wf-rows" style={ready ? { transform: `translateY(${round1(-v.y)}px)` } : undefined}>
+            {ready && rows.map((row) => {
+              if (row.y + ROW < v.y - 2 || row.y > v.y + H + 2) return null;
+              return (
+                <div key={row.key} className={"wf-row" + (row.items.some((item) => item.id === selectedId) ? " sel" : "")} style={{ top: row.y, height: ROW }}>
+                  {row.items.map((item, k) => {
+                    const next = row.items[k + 1];
+                    const f = itemFrame(item, x, W, next ? x(next.g.a) : Infinity);
+                    return f && drawItem(item, f);
+                  })}
+                </div>
+              );
+            })}
           </div>
-        )}
+          <i className="wf-fade l" />
+          <i className="wf-fade r" />
+          <div className="wf-vbar" style={{ display: thumb ? "block" : "none" }}>
+            <i style={thumb ? { top: (v.y / (total - H)) * (H - 8 - thumb), height: thumb } : undefined} />
+          </div>
+        </div>
+        <div className="wf-todayedge" style={ready && tr > 0 && tl < W ? { left: round1(tl), width: round1(Math.max(0, tr - tl)) } : { display: "none" }} />
+        <div className="wf-nowline" style={ready && nx >= 0 && nx <= W ? { left: round1(nx) } : { display: "none" }} />
       </div>
-      {task.important && <span className="st on" role="img" aria-label="중요"><StarIcon filled size={17} /></span>}
     </div>
   );
-}
+});
 
-// The timeline (#102 mock timelinePane): day cells from the picked day, as many columns as fit
-// the pane and, in a window 900px or taller, two rows of them (#110). Each cell has a header
-// (date, weekday, 오늘, open count) and the hours that have tasks, scrolling inside it; today's
-// has the 지금 line. A period inside a day is a block at its start (hourGroups); one over several
-// days is a bar in its row's band under the headers, across its cells, and one going on from the
-// row above starts with ◂ (#109). ‹ › move one row of days (a week with Shift), the title jumps
-// to a day, 오늘 goes back to today (the picked day moves with them, so the quick add and the
-// panel follow). Arrow keys move between the tasks of a cell, ←/→ to the next cell (across the
-// rows) and ↑/↓ past a cell's ends into the row above or below.
+// The timeline view (#113 mock waterfall): the head with ‹ 오늘 › first and the range it shows
+// in the middle (the title opens the day popup), the chart, and the quick add for the picked day.
+// It starts on yesterday to 5 days on; the panel's month tints the days it shows, and a day picked
+// there (or in the title's popup) moves it there. Tasks without a due are left out, done ones are
+// dimmed (or hidden with 완료한 할 일 숨기기). 타임라인 줄 배치 (view options) lays the lanes out.
 // Props from TodoContent: filteredTaskMap, categories, catsOf?, header?, renderQuickAdd(day)?,
-// onTaskContextMenu(event, taskId)?, onOpenTask(taskId)?, onToggleDone(task, row, done, stays)?,
-// searchNote? (in search: "검색 결과 N개", put before the summary).
+// onTaskContextMenu(event, taskId, returnEl)?, onOpenTask(taskId)?, onToggleDone(task, row, done,
+// stays)?, searchNote? (in search: "검색 결과 N개", put before the summary).
 const TaskTimelineView = ({ filteredTaskMap, categories, catsOf, header, renderQuickAdd, onTaskContextMenu, onOpenTask, onToggleDone, searchNote }) => {
   const prefs = useSelector(prefsSelector);
   const timeFormat = prefs.timeFormat === "24" ? "24" : "12";
-  const { pickedDay, setPickedDay } = usePickedDay();
+  const { pickedDay, setPickedDay, picks = 0, setShownRange } = usePickedDay();
   const { selectedTaskId, openTask, actions } = useTaskSelection();
   const today = useClock((t) => dayStart(t));
   const now = useClock((t) => Math.floor(t / 60000) * 60000);
-  const first = pickedDay ?? today;
+  const day = pickedDay ?? today;
+  const chart = useRef(null);
+  const rootRef = useRef(null);
 
-  const paneRef = useRef(null);
-  const { width } = useElementSize(paneRef);
-  const count = timelineColumns(width);
-  const rows = timelineRows(useWindowHeight());
-  const shown = count * rows;
-  const columns = useMemo(() => Array.from({ length: shown }, (_, i) => addDays(first, i)), [first, shown]);
-  // The right panel's month marks the shown days.
-  const { setShownDays } = usePickedDay();
-  useEffect(() => { setShownDays?.(shown); }, [setShownDays, shown]);
-  useEffect(() => () => setShownDays?.(0), [setShownDays]);
-
-  const dated = useMemo(
+  const tasks = useMemo(
     () => Object.values(filteredTaskMap ?? {}).filter((t) => dueMs(t?.dueDate) !== null && !(prefs.hideDone && t.done)),
     [filteredTaskMap, prefs.hideDone]
   );
-  const days = useMemo(() => tasksByDay(dated.filter((t) => !isMultiDayPeriod(t))), [dated]);
-  // Each row's band, from its own first day.
-  const bands = useMemo(
-    () => Array.from({ length: rows }, (_, r) => ({ first: addDays(first, r * count), ...periodLanes(dated, addDays(first, r * count), count) })),
-    [dated, first, count, rows]
-  );
+  const colorOf = useCallback((task) => {
+    const mark = markCategory(taskCategories(task, categories, catsOf));
+    return mark ? categoryColor(mark) : PLAIN_COLOR;
+  }, [categories, catsOf]);
 
-  // Completion like the list's (pop, fall); TodoContent's when given.
+  // Completion (Space on a bar) as the list's; TodoContent's when given. Done tasks stay dimmed
+  // where they are, so nothing falls.
   const ownComplete = useTaskCompletion((task, done, onFailed) =>
     actions?.setDone?.(task.id, done, ({ success } = {}) => {
       if (success !== false) return;
@@ -253,75 +826,88 @@ const TaskTimelineView = ({ filteredTaskMap, categories, catsOf, header, renderQ
     }));
   const complete = onToggleDone ?? ownComplete;
   const open = onOpenTask ?? openTask;
+  const taskMap = useRef(filteredTaskMap);
+  taskMap.current = filteredTaskMap;
+  const onToggle = useCallback((id) => {
+    const task = taskMap.current?.[id];
+    if (task) complete(task, null, !task.done, !prefs.hideDone);
+  }, [complete, prefs.hideDone]);
 
-  let openCount = 0, overCount = 0;
-  const last = columns[columns.length - 1];
-  for (const task of Object.values(filteredTaskMap ?? {})) {
-    const due = dueMs(task?.dueDate);
-    if (due === null || task.done) continue;
-    if (due >= first && due < addDays(last, 1)) openCount++;
-    if (isOverdue(task, now)) overCount++;
-  }
+  // The head follows the chart: its days, span and counts (the first range until it is measured).
+  const [head, setHead] = useState(null);
+  const shown = head ?? viewHead(tasks, addDays(day, -1), addDays(day, 6), now);
+  const title = rangeTitle(shown.first, shown.last, today);
   const summary = (
     <>
-      {searchNote && `${searchNote} · `}{shown}일 · {openCount ? `남은 할 일 ${openCount}개` : "남은 할 일이 없어요"}
-      {overCount > 0 && <> · <b>기한 지난 할 일 {overCount}개</b>는 목록에서 볼 수 있어요</>}
+      {searchNote && `${searchNote} · `}{shown.span} · {shown.open ? `남은 할 일 ${shown.open}개` : "남은 할 일이 없어요"}
+      {shown.over > 0 && <> · <b>기한 지난 할 일 {shown.over}개</b></>}
     </>
   );
 
-  // Today's column starts at the 지금 line.
-  const colsRef = useRef(null);
+  // The panel's month tints the days shown (not urgent while the chart moves).
+  const first = head?.first, last = head?.last;
   useEffect(() => {
-    const line = colsRef.current?.querySelector(".tv-col.today .tv-now");
-    const body = line?.closest(".tv-body");
-    if (body) body.scrollTop = Math.max(0, line.offsetTop - body.offsetTop - 48);
-  }, [first, shown]);
-
-  // ↑/↓ inside a cell (round), past its ends into the cell above or below when there is a row
-  // there; ←/→ to the cell before or after (in day order, so across the rows), at the same place.
-  const onRowKey = (event, row) => {
-    if (event.target !== row) return;
-    const cells = [...(colsRef.current?.querySelectorAll(".tv-col") ?? [])];
-    const cell = row.closest(".tv-col"), i = cells.indexOf(cell);
-    const tasksIn = (el) => [...el.querySelectorAll(".tv-task")];
-    const mine = tasksIn(cell), at = mine.indexOf(row);
-    const go = (target, pick) => {
-      const list = target ? tasksIn(target) : [];
-      if (!list.length) return false;
-      event.preventDefault();
-      list[pick(list)].focus();
-      return true;
-    };
-    if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
-      const dir = event.key === "ArrowRight" ? 1 : -1;
-      event.preventDefault();
-      for (let j = i + dir; j >= 0 && j < cells.length; j += dir) if (go(cells[j], (list) => Math.min(at, list.length - 1))) return;
-      return;
+    if (first === undefined) return;
+    startTransition(() => setShownRange?.([first, last]));
+  }, [first, last, setShownRange]);
+  useEffect(() => () => setShownRange?.(null), [setShownRange]);
+  // A day picked in the panel or the title's popup: the chart goes there. 오늘 also picks today
+  // (as before #113) but the chart goes to now (goToday) instead.
+  const seenPicks = useRef(picks);
+  const todayPick = useRef(false);
+  useEffect(() => {
+    if (picks === seenPicks.current) return;
+    seenPicks.current = picks;
+    if (todayPick.current) todayPick.current = false;
+    else chart.current?.goToDay(day);
+  }, [picks, day]);
+  const goToday = () => {
+    if (day !== today) {
+      todayPick.current = true;
+      setPickedDay(today);
     }
-    const down = event.key === "ArrowDown", up = event.key === "ArrowUp";
-    if ((down && at === mine.length - 1) || (up && at === 0)) {
-      if (go(cells[i + (down ? count : -count)], (list) => (down ? 0 : list.length - 1))) return;
-    }
-    moveFocus(event, row.closest(".tv-body"), ".tv-task");
+    chart.current?.goToday();
   };
 
+  // The range in the middle of the head row, or after ‹ 오늘 › when it would come near the buttons.
+  const { width: paneWidth } = useElementSize(rootRef);
+  const [centered, setCentered] = useState(true);
+  const hasExtra = !!header?.extra;
+  useLayoutEffect(() => {
+    const el = rootRef.current?.querySelector(".tc-head");
+    const row = el?.querySelector(".tc-row1"), nav = el?.querySelector(".tc-nav"), jump = el?.querySelector(".tc-jump");
+    if (!row || !nav || !jump) return;
+    const text = jump.querySelector(".tc-jump-t"), seg = el.querySelector(".tc-seg"), rowRect = row.getBoundingClientRect();
+    setCentered(headerCentered({
+      row: rowRect,
+      nav: nav.getBoundingClientRect(),
+      controls: seg ? seg.getBoundingClientRect() : { left: rowRect.right },
+      // The button's own width, also while it is squeezed.
+      title: jump.offsetWidth + (text ? text.scrollWidth - text.clientWidth : 0),
+    }));
+  }, [title, paneWidth, hasExtra]);
+
+  const quickAdd = useMemo(() => renderQuickAdd?.(day), [renderQuickAdd, day]);
+
   return (
-    <div className="task-timeline-view" ref={paneRef}>
+    <div className="task-timeline-view" ref={rootRef}>
       <ViewHeader
         header={header}
-        title={rangeTitle(first, last, today)}
+        title={title}
         summary={summary}
+        navFirst
+        centerTitle={centered}
         heading={(
           <JumpTitle
-            title={rangeTitle(first, last, today)}
+            title={title}
             tip="날짜로 가기"
             renderPopup={({ anchor, close }) => (
               <DayJump
                 anchor={anchor}
-                first={first}
+                first={day}
                 today={today}
                 weekStart={prefs.weekStart === 1 ? 1 : 0}
-                onPick={(day) => { setPickedDay(day); close(); }}
+                onPick={(picked) => { setPickedDay(picked); close(); }}
                 onClose={close}
               />
             )}
@@ -329,113 +915,34 @@ const TaskTimelineView = ({ filteredTaskMap, categories, catsOf, header, renderQ
         )}
         nav={(
           <ViewNav
-            prevLabel={`${stepName(count)} 전`}
-            nextLabel={`${stepName(count)} 뒤`}
-            prevTip={`${stepName(count)} 전 · Shift 한 주 전`}
-            nextTip={`${stepName(count)} 뒤 · Shift 한 주 뒤`}
-            onPrev={(event) => setPickedDay(addDays(first, event?.shiftKey ? -7 : -count))}
-            onNext={(event) => setPickedDay(addDays(first, event?.shiftKey ? 7 : count))}
-            onToday={() => setPickedDay(today)}
+            prevLabel="하루 전"
+            nextLabel="하루 뒤"
+            prevTip="하루 전 · Shift 한 주 전"
+            nextTip="하루 뒤 · Shift 한 주 뒤"
+            todayTip="지금으로"
+            onPrev={(event) => chart.current?.step(-1, !!event?.shiftKey)}
+            onNext={(event) => chart.current?.step(1, !!event?.shiftKey)}
+            onToday={goToday}
           />
         )}
       />
-      <div className={"tv-cols" + (rows > 1 ? " two" : "")} ref={colsRef}>
-        <div className="tv-grid" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))` }}>
-          {columns.map((day, index) => {
-            const date = new Date(day);
-            const tasks = days[day] ?? [];
-            const groups = hourGroups(tasks);
-            const isToday = day === today;
-            const nowHour = new Date(now).getHours();
-            const nowLine = <div key="now" className="tv-now"><span>지금 {formatClockShort(new Date(now), timeFormat)}</span></div>;
-            const body = [];
-            let nowDrawn = !isToday;
-            for (const group of groups) {
-              if (!nowDrawn && group.hour > nowHour) { body.push(nowLine); nowDrawn = true; }
-              const label = group.block ? periodClockText(group.tasks[0], timeFormat, now, prefs) : hourLabel(group.hour, timeFormat);
-              body.push(
-                <div key={`${group.block ? "b" : "h"}${group.hour}-${group.tasks[0].id}`} className="tv-group">
-                  <div className={"tv-hour" + (group.block ? " blkh" : "")}>{label}</div>
-                  <div className="tv-box" role="listbox" aria-label={label}>
-                    {group.tasks.map((task) => (
-                      <TimelineRow
-                        key={task.id}
-                        task={task}
-                        cats={taskCategories(task, categories, catsOf)}
-                        selected={task.id === selectedTaskId}
-                        timeFormat={timeFormat}
-                        now={now}
-                        doneStays={!prefs.hideDone}
-                        block={group.block}
-                        onOpen={open}
-                        onMenu={onTaskContextMenu}
-                        onToggleDone={complete}
-                        onKeyDown={onRowKey}
-                      />
-                    ))}
-                  </div>
-                </div>
-              );
-            }
-            if (!nowDrawn) body.push(nowLine);
-            if (!tasks.length) body.push(<div key="empty" className="tv-empty">할 일 없음</div>);
-            const r = Math.floor(index / count), col = index % count, band = bands[r];
-            const rowLast = addDays(band.first, count - 1);
-            const segs = band.segs.filter((g) => g.a <= col && col <= g.b);
-            return (
-              <section
-                key={day}
-                className={"tv-col" + (isToday ? " today" : "")}
-                style={{ gridRow: r + 1, gridColumn: col + 1 }}
-                aria-label={`${date.getMonth() + 1}월 ${date.getDate()}일 ${WEEKDAYS[date.getDay()]}요일`}
-              >
-                <div className="tv-head">
-                  <b>{date.getDate()}</b>
-                  <span>{WEEKDAYS[date.getDay()]}요일</span>
-                  {isToday && <em>오늘</em>}
-                  <span className="cnt" aria-label={`남은 할 일 ${tasks.filter((t) => !t.done).length}개`}>{tasks.filter((t) => !t.done).length}</span>
-                </div>
-                {band.lanes > 0 && (
-                  <div className="tv-band" style={{ height: band.lanes * 24 }}>
-                    {segs.map((g) => {
-                      const contL = col > g.a || dayStart(g.start) < band.first, contR = col < g.b || dayStart(g.end) > rowLast;
-                      const mark = markCategory(taskCategories(g.task, categories, catsOf));
-                      const range = `~${shortDate(g.end, now, prefs)}${hasDueTime(g.end) ? ` ${formatClockShort(new Date(g.end), timeFormat)}` : ""}`;
-                      return (
-                        <div
-                          key={g.task.id}
-                          className={"tv-seg" + (contL ? " cl" : "") + (contR ? " cr" : "") + (col < g.b ? " br" : "") + (g.task.done ? " done" : "")}
-                          style={{ top: g.lane * 24, ...barStyle(mark, g.task.done) }}
-                          data-task-id={g.task.id}
-                          data-tip={`${g.task.title} · ${periodText(g.task, timeFormat, now, prefs)}`}
-                          role="button"
-                          tabIndex={col === g.a ? 0 : -1}
-                          aria-label={col === g.a ? `${g.task.title} ${periodText(g.task, timeFormat, now, prefs)}` : undefined}
-                          aria-hidden={col === g.a ? undefined : "true"}
-                          onClick={() => open(g.task.id)}
-                          onContextMenu={(event) => { if (!onTaskContextMenu) return; event.preventDefault(); onTaskContextMenu(event, g.task.id); }}
-                          onKeyDown={(event) => { if (event.key === "Enter" && event.target === event.currentTarget) { event.preventDefault(); open(g.task.id); } }}
-                        >
-                          {col === g.a && (
-                            <>
-                              {contL && <span className="gl">◂</span>}
-                              <b>{g.task.title}</b>
-                              <span className="rng">{range}</span>
-                            </>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                <div className="tv-body">{body}</div>
-                <ScrollFade />
-              </section>
-            );
-          })}
-        </div>
-      </div>
-      {renderQuickAdd?.(first)}
+      <Waterfall
+        apiRef={chart}
+        tasks={tasks}
+        flow={prefs.timelineFlow === "fill" ? "fill" : "stair"}
+        colorOf={colorOf}
+        today={today}
+        startDay={day}
+        now={now}
+        selectedId={selectedTaskId}
+        timeFormat={timeFormat}
+        dateFormat={prefs}
+        onOpen={open}
+        onMenu={onTaskContextMenu}
+        onToggle={onToggle}
+        onHead={setHead}
+      />
+      {quickAdd}
     </div>
   );
 };

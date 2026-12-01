@@ -42,6 +42,15 @@ test("list view options have defaults and accept only their own values", () => {
   expect(kept).toMatchObject({ group: "none", noneTop: true, sort: "created", density: "compact", hideDone: true });
 });
 
+test("타임라인 줄 배치 (#113): 계단 반복 by default, 빈 자리에 채우기, nothing else", () => {
+  expect(fresh().timelineFlow).toBe("stair");
+  const fill = prefsReducer(fresh(), setPrefs({ timelineFlow: "fill" }));
+  expect(fill.timelineFlow).toBe("fill");
+  expect(prefsReducer(fill, setPrefs({ timelineFlow: "pack" })).timelineFlow).toBe("fill");
+  expect(migratePrefs({ timelineFlow: "fill" }).timelineFlow).toBe("fill");
+  expect(migratePrefs({ group: "none" }).timelineFlow).toBe("stair");
+});
+
 test("group fold states merge by id and ignore bad ids and values", () => {
   let state = prefsReducer(fresh(), setPrefs({ groupClosed: { today: true, later: false } }));
   expect(state.groupClosed).toEqual({ done: true, today: true, later: false });

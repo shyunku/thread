@@ -5,33 +5,50 @@ import { Provider } from "react-redux";
 import { PickedDayContext, startOfDay } from "components/panel/pickedDay";
 import { TaskSelectionContext } from "components/list/taskSelection";
 import prefsReducer, { setPrefs } from "store/prefsSlice";
-import MiniMonth from "molecules/pickers/MiniMonth";
-import TaskTimelineView, { END_OF_DAY_HOUR, hourGroups, stepName, timelineColumns, timelineRows } from "./TaskTimelineView";
+import TaskTimelineView, {
+  AXIS_HEIGHT, ROW, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, headerCentered, itemFrame, spanName, stairCount,
+  stairLanes, taskTip, timelineLayout, viewHead,
+} from "./TaskTimelineView";
 
 const NOW = new Date(2026, 9, 21, 14, 30); // Wednesday
-const at = (days, h, m = 0) => { const d = new Date(NOW); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d; };
+const HOUR = 3600000, DAY = 24 * HOUR;
+const at = (days, h, m = 0) => { const d = new Date(NOW); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
+const endOf = (days) => at(days, 23, 59) + 59000;
 const task = (id, title, dueDate, extra = {}) => ({ id, title, dueDate, done: false, categories: {}, subtasks: {}, ...extra });
+const period = (id, title, start, due, extra = {}) => task(id, title, due, { startOffset: due - start, ...extra });
+// 7px a character: the canvas stub below.
+const measure = (text) => text.length * 7;
 
-// The pane width the view measures (ResizeObserver + getBoundingClientRect).
+// The plot (840 × 600: a week at 5px an hour, 17 lanes) and the pane the view measures.
+const PLOT = { width: 840, height: 600 };
 let paneWidth = 1100;
 const realRect = Element.prototype.getBoundingClientRect;
+const realContext = HTMLCanvasElement.prototype.getContext;
 beforeAll(() => {
   Element.prototype.getBoundingClientRect = function rect() {
+    if (this.classList?.contains("wf-plot")) return { ...PLOT, left: 0, top: 0, right: PLOT.width, bottom: PLOT.height };
     if (this.classList?.contains("task-timeline-view")) return { width: paneWidth, height: 800, left: 0, top: 0, right: paneWidth, bottom: 800 };
     return realRect.call(this);
   };
+  HTMLCanvasElement.prototype.getContext = () => ({ font: "", measureText: (text) => ({ width: measure(text) }) });
+  // jsdom has no PointerEvent; the mouse fields are what the chart reads.
+  if (!window.PointerEvent) window.PointerEvent = class PointerEvent extends MouseEvent {};
 });
-afterAll(() => { Element.prototype.getBoundingClientRect = realRect; });
+afterAll(() => {
+  Element.prototype.getBoundingClientRect = realRect;
+  HTMLCanvasElement.prototype.getContext = realContext;
+});
 
-let picked;
 const setDone = jest.fn();
-const setShownDays = jest.fn();
-function Harness({ initialDay = NOW, selectedTaskId = null, ...props }) {
-  const [day, setDay] = useState(() => startOfDay(initialDay));
-  picked = day;
+const setShownRange = jest.fn();
+let picked, pick;
+function Harness({ selectedTaskId = null, initialDay = NOW, ...props }) {
+  const [state, setState] = useState(() => ({ day: startOfDay(initialDay), picks: 0 }));
+  picked = state.day;
+  pick = (d) => setState((s) => ({ day: startOfDay(d), picks: s.picks + 1 }));
   return (
     <TaskSelectionContext.Provider value={{ selectedTaskId, setSelectedTaskId: () => {}, openTask: jest.fn(), actions: { setDone } }}>
-      <PickedDayContext.Provider value={{ pickedDay: day, setPickedDay: (d) => setDay(startOfDay(d)), setShownDays }}>
+      <PickedDayContext.Provider value={{ pickedDay: state.day, setPickedDay: pick, picks: state.picks, setShownRange }}>
         <TaskTimelineView filteredTaskMap={{}} categories={{}} {...props} />
       </PickedDayContext.Provider>
     </TaskSelectionContext.Provider>
@@ -42,349 +59,360 @@ function setup(props = {}, prefs) {
   if (prefs) store.dispatch(setPrefs(prefs));
   return render(<Provider store={store}><Harness {...props} /></Provider>);
 }
-const columns = (container) => [...container.querySelectorAll(".tv-col")];
-const column = (container, i) => columns(container)[i];
-const bodyText = (col) => [...col.querySelectorAll(".tv-hour, .tv-now, .tv-task .t, .tv-empty")].map((el) => el.textContent);
+const heading = () => document.querySelector(".tc-title").textContent;
+const finding = () => document.querySelector(".tc-finding").textContent;
+const bar = (id) => document.querySelector(`.wf-item[data-task-id="${id}"]`);
+const label = (id) => document.querySelector(`.wf-lbl[data-task-id="${id}"]`);
+const frames = (ms = 1000) => act(() => { jest.advanceTimersByTime(ms); });
 
-beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(NOW); paneWidth = 1100; setDone.mockClear(); });
+beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(NOW); paneWidth = 1100; setDone.mockClear(); setShownRange.mockClear(); });
 afterEach(() => { jest.useRealTimers(); });
 
-test("columns fit the pane width: 240px or wider, 12px apart, 1 to 5", () => {
-  expect(timelineColumns(0)).toBe(1);
-  expect(timelineColumns(64 + 240)).toBe(1);
-  expect(timelineColumns(64 + 240 * 2 + 12)).toBe(2);
-  expect(timelineColumns(64 + 240 * 2 + 11)).toBe(1);
-  expect(timelineColumns(1047)).toBe(3);
-  expect(timelineColumns(3000)).toBe(5);
-  paneWidth = 1047;
-  const { container } = setup();
-  expect(columns(container)).toHaveLength(3);
-  expect(screen.getByRole("heading", { name: "10월 21일 – 23일" })).toBeInTheDocument();
-});
-
-test("each column: date, weekday, 오늘, open count; hours that have tasks, the 지금 line on today", () => {
-  const tasks = {
-    a: task("a", "아침 회의", at(0, 9)),
-    b: task("b", "점심", at(0, 12, 30), { done: true }),
-    c: task("c", "보고서", at(0, 16)),
-    d: task("d", "검토", at(0, 16, 45)),
-    e: task("e", "하루 안에", at(0, 23, 59)),
-    f: task("f", "내일 일", at(1, 10)),
-  };
-  const { container } = setup({ filteredTaskMap: tasks });
-  const today = column(container, 0);
-  expect(today).toHaveClass("today");
-  const head = today.querySelector(".tv-head");
-  expect(head.querySelector("b")).toHaveTextContent("21");
-  expect(head).toHaveTextContent("수요일");
-  expect(head.querySelector("em")).toHaveTextContent("오늘");
-  expect(head.querySelector(".cnt")).toHaveTextContent("4");
-  expect(bodyText(today)).toEqual(["오전 9시", "아침 회의", "오후 12시", "점심", "지금 오후 2:30", "오후 4시", "보고서", "검토", "하루 끝", "하루 안에"]);
-  // Minutes show in the meta; overdue in red; done struck through.
-  const row = (title) => [...today.querySelectorAll(".tv-task")].find((el) => el.textContent.includes(title));
-  expect(row("검토").querySelector(".meta")).toHaveTextContent("오후 4:45");
-  expect(row("점심")).toHaveClass("done");
-  expect(row("아침 회의").querySelector(".meta")).toBeNull();
-  const tomorrow = column(container, 1);
-  expect(tomorrow).not.toHaveClass("today");
-  expect(tomorrow.querySelector("em")).toBeNull();
-  expect(bodyText(tomorrow)).toEqual(["오전 10시", "내일 일"]);
-  expect(bodyText(column(container, 2))).toEqual(["할 일 없음"]);
-  expect(container.querySelector(".tc-finding")).toHaveTextContent("4일 · 남은 할 일 5개 · 기한 지난 할 일 1개는 목록에서 볼 수 있어요");
-});
-
-test("24h labels and the 12h default", () => {
-  const tasks = { a: task("a", "회의", at(0, 9, 5)), b: task("b", "저녁", at(0, 21)) };
-  const { container, unmount } = setup({ filteredTaskMap: tasks });
-  expect(bodyText(column(container, 0))).toEqual(["오전 9시", "회의", "지금 오후 2:30", "오후 9시", "저녁"]);
-  unmount();
-  const second = setup({ filteredTaskMap: tasks }, { timeFormat: "24" });
-  expect(bodyText(column(second.container, 0))).toEqual(["09:00", "회의", "지금 14:30", "21:00", "저녁"]);
-  expect(second.container.querySelector(".tv-task .meta")).toHaveTextContent("09:05");
-});
-
-test("a row: click opens the task, right-click the menu, the check completes it", () => {
-  const onOpenTask = jest.fn(), onTaskContextMenu = jest.fn(), onToggleDone = jest.fn();
-  const tasks = { a: task("a", "보고서", at(0, 16), { important: true }), b: task("b", "끝", at(0, 17), { done: true }) };
-  const { container } = setup({ filteredTaskMap: tasks, onOpenTask, onTaskContextMenu, onToggleDone, selectedTaskId: "a" });
-  const row = container.querySelector('[data-task-id="a"]');
-  expect(row).toHaveClass("sel");
-  expect(within(row).getByRole("img", { name: "중요" })).toBeInTheDocument();
-  fireEvent.click(row);
-  expect(onOpenTask).toHaveBeenCalledWith("a");
-  fireEvent.contextMenu(row, { clientX: 10, clientY: 20 });
-  expect(onTaskContextMenu.mock.calls[0][1]).toBe("a");
-  fireEvent.click(within(row).getByRole("checkbox", { name: "할 일 완료" }));
-  // Done tasks stay in the timeline, so the row does not fall (#107).
-  expect(onToggleDone).toHaveBeenCalledWith(tasks.a, row, true, true);
-  expect(onOpenTask).toHaveBeenCalledTimes(1);
-  fireEvent.click(within(container.querySelector('[data-task-id="b"]')).getByRole("checkbox", { name: "완료 취소" }));
-  expect(onToggleDone).toHaveBeenLastCalledWith(tasks.b, expect.anything(), false);
-});
-
-test("without onToggleDone the view completes through the selection actions", () => {
-  const tasks = { a: task("a", "보고서", at(0, 16)) };
-  const { container } = setup({ filteredTaskMap: tasks });
-  fireEvent.keyDown(container.querySelector('[data-task-id="a"]'), { key: " " });
-  act(() => { jest.advanceTimersByTime(1000); });
-  expect(setDone).toHaveBeenCalledWith("a", true, expect.any(Function));
-});
-
-test("completing in the timeline: no fall while done tasks stay, the fall when they are hidden (#107)", () => {
-  const tasks = { a: task("a", "보고서", at(0, 16)) };
-  const shown = setup({ filteredTaskMap: tasks });
-  let row = shown.container.querySelector('[data-task-id="a"]');
-  fireEvent.click(within(row).getByRole("checkbox", { name: "할 일 완료" }));
-  act(() => { jest.advanceTimersByTime(200); });
-  expect(document.querySelector(".fall")).toBeNull();
-  expect(row.style.visibility).toBe("");
-  act(() => { jest.advanceTimersByTime(100); });
-  expect(setDone).toHaveBeenCalledWith("a", true, expect.any(Function));
-  shown.unmount();
-  setDone.mockClear();
-  const hidden = setup({ filteredTaskMap: tasks }, { hideDone: true });
-  row = hidden.container.querySelector('[data-task-id="a"]');
-  fireEvent.click(within(row).getByRole("checkbox", { name: "할 일 완료" }));
-  act(() => { jest.advanceTimersByTime(200); });
-  expect(document.querySelector(".fall")).not.toBeNull();
-  expect(setDone).not.toHaveBeenCalled();
-  act(() => { jest.advanceTimersByTime(500); });
-  expect(setDone).toHaveBeenCalledWith("a", true, expect.any(Function));
-});
-
-test("‹ › move a day, 오늘 goes back; the quick add gets the first column's day", () => {
-  const renderQuickAdd = jest.fn((day) => <div data-testid="qa">{day}</div>);
-  paneWidth = 64 + 240;
-  const { container } = setup({ renderQuickAdd });
-  expect(columns(container)).toHaveLength(1);
-  expect(screen.getByRole("heading", { name: "10월 21일" })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }));
-  fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }));
-  expect(picked).toBe(startOfDay(at(2, 0)));
-  expect(screen.getByTestId("qa")).toHaveTextContent(String(startOfDay(at(2, 0))));
-  expect(column(container, 0)).not.toHaveClass("today");
-  expect(column(container, 0).querySelector(".tv-now")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "하루 전" }));
-  expect(picked).toBe(startOfDay(at(1, 0)));
-  fireEvent.click(screen.getByRole("button", { name: "오늘" }));
-  expect(picked).toBe(startOfDay(NOW));
-});
-
-test("the range title across months and years", () => {
-  paneWidth = 1400;
-  const { unmount } = setup({ initialDay: new Date(2026, 9, 30) });
-  expect(screen.getByRole("heading", { name: "10월 30일 – 11월 3일" })).toBeInTheDocument();
-  unmount();
-  setup({ initialDay: new Date(2026, 11, 30) });
-  expect(screen.getByRole("heading", { name: "12월 30일 – 2027년 1월 3일" })).toBeInTheDocument();
-});
-
-test("hourGroups: by due, only hours with tasks, no time last", () => {
-  const list = [task("e", "", at(0, 23, 59)), task("b", "", at(0, 9, 30)), task("a", "", at(0, 9)), task("c", "", at(0, 13))];
-  expect(hourGroups(list).map((g) => [g.hour, g.tasks.map((t) => t.id)])).toEqual([[9, ["a", "b"]], [13, ["c"]], [END_OF_DAY_HOUR, ["e"]]]);
-});
-
-test("the column count follows the pane when it is resized (the panel dragged wider or narrower)", () => {
-  paneWidth = 1400;
-  const { container } = setup();
-  expect(columns(container)).toHaveLength(5);
-  paneWidth = 800;
-  act(() => { window.dispatchEvent(new Event("resize")); });
-  expect(columns(container)).toHaveLength(2);
-  paneWidth = 1047;
-  act(() => { window.dispatchEvent(new Event("resize")); });
-  expect(columns(container)).toHaveLength(3);
-});
-
-test("in search the summary says it shows the results", () => {
-  setup({ searchNote: "검색 결과 2개", filteredTaskMap: { a: task("a", "보고서", at(0, 18)) } });
-  expect(document.querySelector(".tc-finding")).toHaveTextContent(/^검색 결과 2개 · 4일 · 남은 할 일 1개/);
-});
-
-test("‹ › tooltips name the Shift step; Shift+press moves a week", () => {
-  paneWidth = 64 + 240;
-  setup();
-  const prev = screen.getByRole("button", { name: "하루 전" }), next = screen.getByRole("button", { name: "하루 뒤" });
-  expect(prev).toHaveAttribute("data-tip", "하루 전 · Shift 한 주 전");
-  expect(next).toHaveAttribute("data-tip", "하루 뒤 · Shift 한 주 뒤");
-  fireEvent.click(next, { shiftKey: true });
-  expect(picked).toBe(startOfDay(at(7, 0)));
-  expect(screen.getByRole("heading", { name: "10월 28일" })).toBeInTheDocument();
-  fireEvent.click(prev, { shiftKey: true });
-  fireEvent.click(prev, { shiftKey: true });
-  expect(picked).toBe(startOfDay(at(-7, 0)));
-  fireEvent.click(prev);
-  expect(picked).toBe(startOfDay(at(-8, 0)));
-});
-
-test("the title opens the day popup: the month calendar with today ringed and the first day picked", () => {
-  paneWidth = 1047;
-  setup({ initialDay: at(2, 0) }, { weekStart: 1 });
-  const title = screen.getByRole("button", { name: "10월 23일 – 25일" });
-  expect(title).toHaveAttribute("data-tip", "날짜로 가기");
-  fireEvent.click(title);
-  const pop = screen.getByRole("dialog", { name: "날짜로 가기" });
-  expect(title).toHaveClass("on");
-  expect(within(pop).getByText("2026년 10월")).toBeInTheDocument();
-  const weekdays = [...pop.querySelectorAll(".tp-mm-w")].map((el) => el.textContent);
-  expect(weekdays).toEqual(["월", "화", "수", "목", "금", "토", "일"]);
-  const day = (label) => within(pop).getByRole("button", { name: label });
-  expect(day("10월 21일 수요일")).toHaveClass("today");
-  expect(day("10월 21일 수요일")).not.toHaveClass("picked");
-  expect(day("10월 23일 금요일")).toHaveClass("picked");
-  expect(document.activeElement).toBe(day("10월 23일 금요일"));
-  expect(within(pop).getByRole("button", { name: "다음 달" })).toHaveAttribute("data-tip", "다음 달");
-  fireEvent.click(within(pop).getByRole("button", { name: "다음 달" }));
-  expect(within(pop).getByText("2026년 11월")).toBeInTheDocument();
-  // A day becomes the first column; the popup closes and focus goes back to the title.
-  fireEvent.click(day("11월 4일 수요일"));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(picked).toBe(startOfDay(new Date(2026, 10, 4)));
-  expect(screen.getByRole("heading", { name: "11월 4일 – 6일" })).toBeInTheDocument();
-  expect(document.activeElement).toBe(screen.getByRole("button", { name: "11월 4일 – 6일" }));
-});
-
-test("the day popup: arrows move the pick without closing, Enter takes it; 오늘로; Esc closes", () => {
-  paneWidth = 64 + 240;
-  setup({ initialDay: at(5, 0) });
-  fireEvent.click(screen.getByRole("button", { name: "10월 26일" }));
-  let pop = screen.getByRole("dialog", { name: "날짜로 가기" });
-  fireEvent.keyDown(document.activeElement, { key: "ArrowDown" });
-  expect(screen.getByRole("dialog")).toBeInTheDocument();
-  expect(picked).toBe(startOfDay(at(5, 0)));
-  // A week later is in November: the popup's month follows the pick.
-  expect(within(pop).getByText("2026년 11월")).toBeInTheDocument();
-  const nov2 = within(pop).getByRole("button", { name: "11월 2일 월요일" });
-  expect(nov2).toHaveClass("picked");
-  expect(document.activeElement).toBe(nov2);
-  fireEvent.keyDown(nov2, { key: "Enter" });
-  fireEvent.click(nov2);
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(picked).toBe(startOfDay(new Date(2026, 10, 2)));
-  fireEvent.click(screen.getByRole("button", { name: "11월 2일" }));
-  pop = screen.getByRole("dialog", { name: "날짜로 가기" });
-  fireEvent.click(within(pop).getByRole("button", { name: "오늘로" }));
-  expect(picked).toBe(startOfDay(NOW));
-  expect(screen.queryByRole("dialog")).toBeNull();
-  const title = screen.getByRole("button", { name: "10월 21일" });
-  fireEvent.click(title);
-  fireEvent.keyDown(document.activeElement, { key: "Escape" });
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(title);
-  expect(picked).toBe(startOfDay(NOW));
-});
-
-test("periods (#109): a block splitting one hour's tasks, and the band; no duplicate keys", () => {
-  const errors = jest.spyOn(console, "error").mockImplementation(() => {});
-  const period = (id, title, start, due) => task(id, title, due, { startOffset: due.getTime() - start.getTime() });
-  const map = {
-    a: task("a", "15시 일", at(0, 15)),
-    b: period("b", "블록", at(0, 15, 10), at(0, 16)),
-    c: task("c", "15시 반", at(0, 15, 30)),
-    d: period("d", "여행", at(-1, 0), at(2, 23, 59)),
-  };
-  const { container } = setup({ filteredTaskMap: map });
-  expect(bodyText(column(container, 0))).toEqual(["지금 오후 2:30", "오후 3시", "15시 일", "오후 3:10 ~ 4시", "블록", "오후 3시", "15시 반"]);
-  expect(column(container, 0).querySelector(".tv-task.blk")).toHaveTextContent("오후 3:10 ~ 4:00 · 50분");
-  const seg = column(container, 0).querySelector(".tv-band .tv-seg");
-  expect(seg).toHaveTextContent("◂여행~10.23");
-  expect(seg).toHaveClass("cl", "br");
-  expect(errors.mock.calls.filter((c) => String(c[0]).includes("same key"))).toEqual([]);
-  errors.mockRestore();
-});
-
-describe("two rows (#110)", () => {
-  const realHeight = window.innerHeight;
-  const tall = (h) => { window.innerHeight = h; act(() => { window.dispatchEvent(new Event("resize")); }); };
-  afterEach(() => { window.innerHeight = realHeight; });
-
-  test("the rule: two rows from a 900px window; the step names a row of days", () => {
-    expect([timelineRows(768), timelineRows(899), timelineRows(900), timelineRows(1200)]).toEqual([1, 1, 2, 2]);
-    expect([stepName(1), stepName(3), stepName(5)]).toEqual(["하루", "3일", "5일"]);
+describe("bars and lanes", () => {
+  test("a period, a date-only due and a due with a time; nothing without a due", () => {
+    expect(barOf(period("p", "", at(0, 9), at(1, 18)))).toEqual({ kind: "bar", a: at(0, 9), b: at(1, 18), dateOnly: false });
+    expect(barOf(task("d", "", endOf(2)))).toEqual({ kind: "bar", a: at(2, 0), b: at(3, 0), dateOnly: true });
+    expect(barOf(task("t", "", at(0, 16)))).toEqual({ kind: "tail", a: at(0, 15), b: at(0, 16), dateOnly: false });
+    expect(barOf(task("n", "", null))).toBeNull();
+    // A chosen 0:00 start (stored .001) is a period too.
+    expect(barOf(period("z", "", at(1, 0) + 1, at(1, 3))).kind).toBe("bar");
   });
 
-  test("a tall window shows columns × 2 days in a grid; it follows resizes; the panel learns the count", () => {
-    paneWidth = 1047;
-    const { container } = setup();
-    expect(columns(container)).toHaveLength(3);
-    expect(setShownDays).toHaveBeenLastCalledWith(3);
-    tall(960);
-    expect(columns(container)).toHaveLength(6);
-    expect(setShownDays).toHaveBeenLastCalledWith(6);
-    const grid = container.querySelector(".tv-grid");
-    expect(grid.style.gridTemplateColumns).toBe("repeat(3, minmax(0, 1fr))");
-    expect(grid.style.gridTemplateRows).toBe("repeat(2, minmax(0, 1fr))");
-    expect(columns(container).map((c) => `${c.style.gridRow}/${c.style.gridColumn}`)).toEqual(["1/1", "1/2", "1/3", "2/1", "2/2", "2/3"]);
-    expect(screen.getByRole("heading", { name: "10월 21일 – 26일" })).toBeInTheDocument();
-    expect(document.querySelector(".tc-finding")).toHaveTextContent(/^6일 · /);
-    // Each cell scrolls inside itself, with the fade after its body.
-    for (const c of columns(container)) expect(c.querySelector(".tv-body").nextElementSibling).toHaveClass("scroll-fade");
-    tall(800);
-    expect(columns(container)).toHaveLength(3);
+  test("the first range is yesterday to 5 days on across the plot", () => {
+    expect(defaultView(840, startOfDay(NOW))).toEqual({ t0: at(-1, 0), span: 7 * DAY, pph: 5 });
+    expect(stairCount(PLOT.height - AXIS_HEIGHT)).toBe(17);
+    expect(stairCount(100)).toBe(6);
   });
 
-  test("‹ › move one row of days (Shift a week); the tooltips say so", () => {
-    paneWidth = 1047;
-    tall(960);
-    setup();
-    const next = screen.getByRole("button", { name: "3일 뒤" }), prev = screen.getByRole("button", { name: "3일 전" });
-    expect(next).toHaveAttribute("data-tip", "3일 뒤 · Shift 한 주 뒤");
-    expect(prev).toHaveAttribute("data-tip", "3일 전 · Shift 한 주 전");
-    fireEvent.click(next);
-    expect(picked).toBe(startOfDay(at(3, 0)));
-    fireEvent.click(next, { shiftKey: true });
-    expect(picked).toBe(startOfDay(at(10, 0)));
-    fireEvent.click(prev);
-    expect(picked).toBe(startOfDay(at(7, 0)));
+  const item = (id, a, b) => ({ id, g: { kind: "bar", a: a * HOUR, b: b * HOUR } });
+  const room = (i) => [i.g.a, i.g.b];
+  const ids = (lanes) => lanes.map((lane) => lane.map((i) => i.id));
+
+  test("계단 반복: each next item one lane lower, back to the top after the last", () => {
+    const list = [item("a", 0, 1), item("b", 3, 4), item("c", 6, 7), item("d", 9, 10), item("e", 12, 13)];
+    expect(ids(stairLanes(list, 3, room))).toEqual([["a", "d"], ["b", "e"], ["c"]]);
+    // Fewer items than lanes: the empty lanes at the bottom go.
+    expect(ids(stairLanes(list.slice(0, 2), 6, room))).toEqual([["a"], ["b"]]);
   });
 
-  test("bands per row: a period going on into the second row starts there with ◂", () => {
-    paneWidth = 1047;
-    tall(960);
-    const period = (id, title, start, due) => task(id, title, due, { startOffset: due.getTime() - start.getTime() });
-    const { container } = setup({ filteredTaskMap: { m: period("m", "학회", at(1, 0), at(4, 23, 59)) } });
-    const segs = (i) => [...column(container, i).querySelectorAll(".tv-band .tv-seg")];
-    expect(segs(0)).toHaveLength(0);
-    expect(segs(1)[0]).toHaveTextContent("학회~10.25");
-    expect(segs(1)[0]).not.toHaveClass("cl");
-    expect(segs(2)[0]).toHaveClass("cl", "cr");
-    expect(segs(2)[0]).not.toHaveClass("br");
-    expect(segs(3)[0]).toHaveTextContent("◂학회~10.25");
-    expect(segs(3)[0]).toHaveClass("cl", "br");
-    expect(segs(4)[0]).not.toHaveClass("cr");
-    expect(column(container, 5).querySelector(".tv-seg")).toBeNull();
-    // Every cell of a row with bars keeps the strip, so its rows line up.
-    expect(column(container, 0).querySelector(".tv-band")).not.toBeNull();
+  test("계단 반복: a lane still taken is skipped; with none free a lane is added", () => {
+    const long = item("long", 0, 100);
+    expect(ids(stairLanes([long, item("a", 2, 3), item("b", 5, 6), item("c", 8, 9)], 3, room))).toEqual([["long"], ["a", "c"], ["b"]]);
+    // Items on a lane keep an hour apart: these three overlap, so a third lane comes.
+    expect(ids(stairLanes([item("x", 0, 2), item("y", 1, 3), item("z", 2.5, 4)], 2, room))).toEqual([["x"], ["y"], ["z"]]);
   });
 
-  test("arrow keys: ←/→ to the next cell across the rows, ↓ past a cell's end into the row below", () => {
-    paneWidth = 1047;
-    tall(960);
-    const map = { a: task("a", "A1", at(2, 9)), b: task("b", "B1", at(3, 9)), c: task("c", "C1", at(5, 9)), d: task("d", "A2", at(2, 10)) };
-    setup({ filteredTaskMap: map });
-    const row = (name) => screen.getByRole("option", { name });
-    row("A2").focus();
-    fireEvent.keyDown(row("A2"), { key: "ArrowRight" });
-    expect(document.activeElement).toBe(row("B1"));
-    fireEvent.keyDown(row("B1"), { key: "ArrowRight" });
-    expect(document.activeElement).toBe(row("C1"));
-    fireEvent.keyDown(row("C1"), { key: "ArrowUp" });
-    expect(document.activeElement).toBe(row("A2"));
-    fireEvent.keyDown(row("A2"), { key: "ArrowDown" });
-    expect(document.activeElement).toBe(row("C1"));
-    fireEvent.keyDown(row("C1"), { key: "ArrowLeft" });
-    expect(document.activeElement).toBe(row("B1"));
-    // Nothing above (an empty cell): round inside the cell as before.
-    fireEvent.keyDown(row("B1"), { key: "ArrowUp" });
-    expect(document.activeElement).toBe(row("B1"));
-    row("A2").focus();
-    fireEvent.keyDown(row("A2"), { key: "ArrowUp" });
-    expect(document.activeElement).toBe(row("A1"));
+  test("빈 자리에 채우기: each item on the first lane where it fits", () => {
+    const list = [item("a", 0, 1), item("b", 0, 1), item("c", 3, 4), item("d", 1.5, 2.5), item("e", 2, 5)];
+    expect(ids(fillLanes(list, room))).toEqual([["a", "c"], ["b", "e"], ["d"]]);
   });
 
-  test("the panel's month tints the shown days", () => {
-    render(<MiniMonth year={2026} month={9} picked={at(0, 0)} today={NOW} shownRange={[at(0, 0), at(5, 0)]} />);
-    const shown = [...document.querySelectorAll(".tp-mm-c.shown")].map((el) => el.dataset.day);
-    expect(shown).toEqual(["2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25", "2026-10-26"]);
+  test("the layout keeps room for a name outside a short bar, at the first zoom", () => {
+    const tasks = [task("a", "아주 긴 이름의 할 일입니다", at(0, 9)), task("b", "다음", at(0, 12)), task("c", "그다음", at(1, 12))];
+    const items = tasks.map((t) => chartItem(t, measure));
+    // 5px an hour: a's name (15 characters, 105px) needs 27 hours after its due.
+    const fill = timelineLayout(items, { flow: "fill", width: 840, height: 553 });
+    expect(fill.map((row) => [row.key, row.y, row.items.map((i) => i.id)])).toEqual([["fill0", 0, ["a"]], ["fill1", ROW, ["b", "c"]]]);
+    const stair = timelineLayout(items, { flow: "stair", width: 840, height: 553 });
+    expect(stair.map((row) => row.items.map((i) => i.id))).toEqual([["a"], ["b"], ["c"]]);
+  });
+
+  test("chart items: the name's width with the repeat mark and 하루", () => {
+    expect(chartItem(task("a", "회의", at(0, 9)), measure, "#4fc3d9")).toMatchObject({ labelW: 14, color: "#4fc3d9", repeat: false });
+    expect(chartItem(task("b", "회의", endOf(0), { repeatPeriod: "week" }), measure).labelW).toBe(14 + 15 + 26);
+  });
+});
+
+describe("a bar in a frame", () => {
+  const x = (t) => t; // times in px here
+  const bar = (a, b, labelW = 50) => ({ g: { kind: "bar", a, b }, labelW });
+  const tail = (a, b, labelW = 50) => ({ g: { kind: "tail", a, b }, labelW });
+
+  test("the name inside when it fits, else 8px after the bar, or 8px before it without room after", () => {
+    expect(itemFrame(bar(100, 300), x, 800)).toEqual({ left: 100, width: 200, clipL: false, clipR: false, inner: true, glyph: false, label: null });
+    expect(itemFrame(bar(100, 130), x, 800)).toMatchObject({ inner: false, label: { left: 138, maxWidth: 656, before: false } });
+    // The lane's next item starts at 160: the name stops 8px before it, so it goes in front.
+    expect(itemFrame(bar(100, 130), x, 800, 160)).toMatchObject({ label: { left: 38, maxWidth: 54, before: true } });
+    // A bar touching the right edge has its name in front of it.
+    expect(itemFrame(bar(700, 760), x, 800)).toMatchObject({ inner: false, label: { left: 638, maxWidth: 54, before: true } });
+  });
+
+  test("a side the plot cuts is square (clipped); a cut name inside starts with ◂; off the plot nothing", () => {
+    expect(itemFrame(bar(700, 900), x, 800)).toMatchObject({ left: 700, width: 101, clipL: false, clipR: true, inner: true, label: null });
+    expect(itemFrame(bar(-100, 150), x, 800)).toMatchObject({ left: -1, width: 151, clipL: true, clipR: false, inner: true, glyph: true });
+    expect(itemFrame(bar(-500, 1500), x, 800)).toMatchObject({ clipL: true, clipR: true });
+    expect(itemFrame(bar(900, 950), x, 800)).toBeNull();
+    expect(itemFrame(bar(-200, -10), x, 800)).toBeNull();
+    // A bar narrower than 4px in view leaves its name out.
+    expect(itemFrame(bar(-200, 2), x, 800)).toMatchObject({ inner: false, label: null });
+  });
+
+  test("a due: a short bar ending at it (18px at least), its name after it or, at the right edge, before it", () => {
+    expect(itemFrame(tail(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 408, maxWidth: 386, before: false } });
+    expect(itemFrame(tail(395, 400), x, 800)).toMatchObject({ left: 382, width: 18 });
+    expect(itemFrame(tail(720, 780), x, 800)).toMatchObject({ label: { left: 658, maxWidth: 54, before: true } });
+    expect(itemFrame(tail(800, 815), x, 800)).toBeNull();
+  });
+
+  test("paint: soft fill, a 1px line at each real end only; a due's line at the due; a date-only due softer", () => {
+    const c = "#4fc3d9";
+    expect(barPaint(c, "bar", false, 200)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}, inset -1px 0 0 ${c}` });
+    expect(barPaint(c, "bar", false, 200).background).toMatch(new RegExp(`left top/100% 1px no-repeat, .* left bottom/100% 1px no-repeat, ${c}38$`));
+    expect(barPaint(c, "bar", false, 200, false, true).boxShadow).toBe(`inset -1px 0 0 ${c}`);
+    expect(barPaint(c, "bar", false, 200, false, false).boxShadow).toBe("none");
+    expect(barPaint(c, "tail", false, 60)).toMatchObject({ boxShadow: `inset -1px 0 0 ${c}` });
+    expect(barPaint(c, "tail", false, 60).background).toContain(`linear-gradient(90deg, ${c}00 0px, ${c}b3 100%)`);
+    expect(barPaint(c, "bar", true, 120)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}b3, inset -1px 0 0 ${c}b3` });
+    expect(barPaint(c, "bar", true, 120).background).toMatch(new RegExp(`${c}14$`));
+  });
+});
+
+describe("axis and head", () => {
+  const today = startOfDay(NOW);
+
+  test("the axis at the first zoom: dates with short weekdays, 오늘 as a pill, the month on the first day, 12-hour ticks, 지금", () => {
+    const marks = axisMarks({ t0: at(-1, 0), pph: 5, width: 840, today, now: NOW.getTime(), timeFormat: "12", measure });
+    expect(marks.days.map((d) => `${d.month}|${d.date}|${d.weekday}|${d.pill ? "오늘" : ""}`)).toEqual([
+      "10월|20|화|", "|21|수|오늘", "|22|목|", "|23|금|", "|24|토|", "|25|일|", "|26|월|",
+    ]);
+    expect(marks.days[0].left).toBe(8);
+    expect(marks.hours.map((h) => h.text)).toEqual(Array(7).fill("오후 12시"));
+    expect(marks.now).toEqual({ left: 192.5, text: "지금 오후 2:30" });
+    const h24 = axisMarks({ t0: at(-1, 0), pph: 5, width: 840, today, now: NOW.getTime(), timeFormat: "24", measure });
+    expect(h24.hours[0].text).toBe("12:00");
+    expect(h24.now.text).toBe("지금 14:30");
+  });
+
+  test("zoomed out (under 15px a day) the axis has months and the Sundays' numbers; in close the hours", () => {
+    const wide = axisMarks({ t0: at(-1, 0), pph: 0.6, width: 840, today, now: NOW.getTime(), timeFormat: "12", measure });
+    expect(wide.days).toEqual([]);
+    expect(wide.months.map((m) => m.text)).toEqual(["10월", "11월", "12월"]);
+    expect(wide.nums.map((n) => n.date)).toEqual([21, 25, 1, 8, 15, 22, 29, 6, 13]);
+    const close = axisMarks({ t0: at(0, 12), pph: 400, width: 840, today, now: NOW.getTime(), timeFormat: "12", measure });
+    expect(close.days.map((d) => `${d.month} ${d.date} ${d.weekday}`)).toEqual(["10월 21 수요일"]);
+    expect(close.hours.slice(0, 4).map((h) => h.text)).toEqual(["오전 11:45", "오후 12시", "오후 12:15", "오후 12:30"]);
+  });
+
+  test("the head: the days shown, the span, open tasks due in it and overdue ones", () => {
+    const tasks = [task("a", "", at(-2, 9)), task("b", "", at(0, 16)), task("c", "", at(3, 9), { done: true }), task("d", "", at(9, 9))];
+    expect(viewHead(tasks, at(-1, 0), at(6, 0), NOW.getTime())).toEqual({ first: at(-1, 0), last: at(5, 0), span: "7일", open: 1, over: 1 });
+    expect([spanName(18 * HOUR), spanName(36 * HOUR), spanName(20 * DAY), spanName(42 * DAY)]).toEqual(["18시간", "2일", "20일", "6주"]);
+  });
+
+  test("the range stays in the middle while it keeps 12px from ‹ 오늘 › and the buttons", () => {
+    const head = (rowWidth, controls, title) => headerCentered({ row: { left: 0, width: rowWidth }, nav: { right: 120 }, controls: { left: controls }, title });
+    expect(head(1000, 880, 300)).toBe(true);
+    expect(head(1000, 880, 760)).toBe(false);
+    expect(head(700, 520, 300)).toBe(true);
+    expect(head(700, 520, 320)).toBe(false);
+  });
+
+  test("the tooltip: the name, the time as the settings write it, the repeat and 중요", () => {
+    const now = NOW.getTime();
+    expect(taskTip(period("p", "디자인 리뷰", at(0, 14), at(0, 17)), "12", now)).toBe("디자인 리뷰 · 오후 2시 ~ 5시");
+    expect(taskTip(task("t", "보고서", at(1, 9), { important: true }), "24", now)).toBe("보고서 · 내일 09:00 · 중요");
+    expect(taskTip(task("w", "분리수거", endOf(2), { repeatPeriod: "week" }), "12", now)).toBe("분리수거 · 금 하루 끝 · 매주 금요일");
+    expect(taskTip(task("f", "시험", at(12, 9)), "12", now, { dateSep: "ymd" })).toBe("시험 · 11월 2일 오전 9시");
+  });
+});
+
+describe("the view", () => {
+  const tasks = () => ({
+    p: period("p", "학회", at(0, 9), at(1, 18), { categories: { c1: true } }),
+    d: task("d", "보고서", at(0, 16), { important: true }),
+    o: task("o", "세금 납부", endOf(2)),
+    late: task("late", "회신", at(0, 9)),
+    done: task("done", "끝난 일", at(1, 10), { done: true }),
+    none: task("none", "기한 없음", null),
+  });
+  const categories = { c1: { id: "c1", title: "업무", color: "#4fc3d9" } };
+
+  test("head: ‹ 오늘 › first, the first range and its summary; the panel's month gets the days", () => {
+    const { container } = setup({ filteredTaskMap: tasks(), categories });
+    const row = container.querySelector(".tc-row1");
+    expect(row.firstElementChild).toHaveClass("tc-nav");
+    expect(heading()).toBe("10월 20일 – 26일");
+    expect(finding()).toBe("7일 · 남은 할 일 4개 · 기한 지난 할 일 1개");
+    expect(screen.getByRole("button", { name: "오늘" })).toHaveAttribute("data-tip", "지금으로");
+    expect(screen.getByRole("button", { name: "하루 전" })).toHaveAttribute("data-tip", "하루 전 · Shift 한 주 전");
+    expect(setShownRange).toHaveBeenLastCalledWith([at(-1, 0), at(5, 0)]);
+  });
+
+  test("bars: a period, a due's short bar, a date-only day with 하루; 중요 in yellow, done dimmed, no due left out", () => {
+    setup({ filteredTaskMap: tasks(), categories });
+    // 5px an hour from yesterday 0:00.
+    expect(bar("p")).toHaveClass("wf-bar");
+    expect(bar("p").style.left).toBe("165px");
+    expect(bar("p").style.width).toBe("165px");
+    expect(bar("p")).toHaveTextContent("학회");
+    expect(bar("p").style.boxShadow).toBe("inset 1px 0 0 #4fc3d9, inset -1px 0 0 #4fc3d9");
+    expect(bar("d")).toHaveClass("wf-tail");
+    expect([bar("d").style.left, bar("d").style.width]).toEqual(["182px", "18px"]);
+    expect(label("d").style.left).toBe("208px");
+    expect(label("d").querySelector(".wf-t")).toHaveClass("imp");
+    expect(label("late")).toHaveClass("over");
+    expect(label("d")).not.toHaveClass("over");
+    expect(bar("o")).toHaveClass("wf-bar", "donly");
+    expect(bar("o")).toHaveTextContent("세금 납부하루");
+    expect(bar("done")).toHaveClass("dim");
+    expect(bar("none")).toBeNull();
+    expect(bar("p")).toHaveAttribute("data-tip", "학회 · 10.21 ~ 10.22");
+  });
+
+  test("완료한 할 일 숨기기 leaves the done tasks out", () => {
+    setup({ filteredTaskMap: tasks(), categories }, { hideDone: true });
+    expect(bar("done")).toBeNull();
+    expect(bar("d")).not.toBeNull();
+  });
+
+  test("lanes: 계단 반복 by default, 빈 자리에 채우기 from the view options", () => {
+    const map = { a: task("a", "가", at(0, 9)), b: task("b", "나", at(2, 9)), c: task("c", "다", at(4, 9)) };
+    const lanes = () => [...document.querySelectorAll(".wf-row")].map((row) => [...row.querySelectorAll(".wf-item")].map((el) => el.dataset.taskId));
+    const { unmount } = setup({ filteredTaskMap: map });
+    expect(lanes()).toEqual([["a"], ["b"], ["c"]]);
+    unmount();
+    setup({ filteredTaskMap: map }, { timelineFlow: "fill" });
+    expect(lanes()).toEqual([["a", "b", "c"]]);
+  });
+
+  test("a click opens the task, a right click its menu, the selected one is outlined", () => {
+    const onOpenTask = jest.fn(), onTaskContextMenu = jest.fn();
+    setup({ filteredTaskMap: tasks(), categories, onOpenTask, onTaskContextMenu, selectedTaskId: "d" });
+    expect(bar("d")).toHaveClass("sel");
+    expect(bar("d").closest(".wf-row")).toHaveClass("sel");
+    fireEvent.click(label("d"));
+    expect(onOpenTask).toHaveBeenCalledWith("d");
+    // Focus goes back to the bar after the menu.
+    fireEvent.contextMenu(label("d"), { clientX: 10, clientY: 20 });
+    expect(onTaskContextMenu).toHaveBeenCalledWith(expect.anything(), "d", bar("d"));
+  });
+
+  test("keys on a bar: Enter opens, Space completes (it stays), the arrows go to the next task", () => {
+    const onOpenTask = jest.fn(), onToggleDone = jest.fn();
+    const map = tasks();
+    setup({ filteredTaskMap: map, categories, onOpenTask, onToggleDone });
+    bar("p").focus();
+    fireEvent.keyDown(bar("p"), { key: "Enter" });
+    expect(onOpenTask).toHaveBeenCalledWith("p");
+    fireEvent.keyDown(bar("p"), { key: " " });
+    expect(onToggleDone).toHaveBeenCalledWith(map.p, null, true, true);
+    fireEvent.keyDown(bar("done"), { key: " " });
+    expect(onToggleDone).toHaveBeenLastCalledWith(map.done, null, false, true);
+    // By start: late (8:00 ~ 9:00), p (9:00), d (15:00 ~ 16:00).
+    bar("late").focus();
+    fireEvent.keyDown(bar("late"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(bar("p"));
+    fireEvent.keyDown(bar("p"), { key: "ArrowRight" });
+    expect(document.activeElement).toBe(bar("d"));
+    fireEvent.keyDown(bar("d"), { key: "ArrowLeft" });
+    expect(document.activeElement).toBe(bar("p"));
+  });
+
+  test("without onToggleDone the view completes through the selection actions", () => {
+    setup({ filteredTaskMap: { a: task("a", "보고서", at(0, 16)) } });
+    fireEvent.keyDown(bar("a"), { key: " " });
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(setDone).toHaveBeenCalledWith("a", true, expect.any(Function));
+  });
+
+  test("a drag moves in time; the click ending it opens nothing", () => {
+    const onOpenTask = jest.fn();
+    setup({ filteredTaskMap: tasks(), categories, onOpenTask });
+    fireEvent.pointerDown(bar("p"), { button: 0, clientX: 300, clientY: 100 });
+    act(() => { window.dispatchEvent(new PointerEvent("pointermove", { clientX: 180, clientY: 100 })); });
+    frames(50);
+    expect(document.querySelector(".wf")).toHaveClass("dragging");
+    act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 180, clientY: 100 })); });
+    fireEvent.click(bar("p"));
+    expect(onOpenTask).not.toHaveBeenCalled();
+    frames();
+    // 120px is a day at 5px an hour.
+    expect(heading()).toBe("10월 21일 – 27일");
+    expect(bar("p").style.left).toBe("45px");
+    expect(document.querySelector(".wf")).not.toHaveClass("dragging");
+    // A press without a move is a click.
+    fireEvent.pointerDown(bar("p"), { button: 0, clientX: 100, clientY: 100 });
+    act(() => { window.dispatchEvent(new PointerEvent("pointerup", { clientX: 101, clientY: 100 })); });
+    fireEvent.click(bar("p"));
+    expect(onOpenTask).toHaveBeenCalledWith("p");
+  });
+
+  test("the wheel zooms around the mouse with easing", () => {
+    setup({ filteredTaskMap: tasks(), categories });
+    fireEvent.wheel(document.querySelector(".wf-plot"), { deltaY: -400, clientX: 420 });
+    frames(40);
+    const mid = parseFloat(bar("p").style.width);
+    expect(mid).toBeGreaterThan(165);
+    frames(1000);
+    // 5px × e^0.64 an hour; the time under the mouse (10/23 12:00) stays put.
+    expect(heading()).toBe("10월 21일 – 25일");
+    expect(finding()).toMatch(/^4일 · /);
+    expect(parseFloat(bar("p").style.width)).toBeGreaterThan(mid);
+  });
+
+  test("‹ › move a day (a week with Shift) and 오늘 goes back, easing there", () => {
+    setup({ filteredTaskMap: tasks(), categories });
+    fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }));
+    frames();
+    expect(heading()).toBe("10월 21일 – 27일");
+    fireEvent.click(screen.getByRole("button", { name: "하루 전" }), { shiftKey: true });
+    frames();
+    expect(heading()).toBe("10월 14일 – 20일");
+    expect(setShownRange).toHaveBeenLastCalledWith([at(-7, 0), at(-1, 0)]);
+    fireEvent.click(screen.getByRole("button", { name: "오늘" }));
+    frames();
+    expect(heading()).toBe("10월 20일 – 26일");
+  });
+
+  test("a day picked in the panel or the title's popup: the chart goes there, also for the same day again", () => {
+    setup({ filteredTaskMap: tasks(), categories }, { weekStart: 1 });
+    act(() => pick(at(10, 0)));
+    frames();
+    expect(heading()).toBe("10월 30일 – 11월 5일");
+    fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }));
+    frames();
+    act(() => pick(at(10, 0)));
+    frames();
+    expect(heading()).toBe("10월 30일 – 11월 5일");
+    // The title opens the month with the picked day; a day there is picked.
+    const title = screen.getByRole("button", { name: "10월 30일 – 11월 5일" });
+    expect(title).toHaveAttribute("data-tip", "날짜로 가기");
+    fireEvent.click(title);
+    const pop = screen.getByRole("dialog", { name: "날짜로 가기" });
+    expect(within(pop).getByRole("button", { name: "10월 31일 토요일" })).toHaveClass("picked");
+    fireEvent.click(within(pop).getByRole("button", { name: "10월 28일 수요일" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(picked).toBe(at(7, 0));
+    frames();
+    expect(heading()).toBe("10월 27일 – 11월 2일");
+    fireEvent.click(screen.getByRole("button", { name: "10월 27일 – 11월 2일" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "오늘로" }));
+    frames();
+    expect(picked).toBe(startOfDay(NOW));
+    expect(heading()).toBe("10월 20일 – 26일");
+  });
+
+  test("the view opens on a day picked before; 오늘 picks today again and goes to now", () => {
+    setup({ filteredTaskMap: tasks(), categories, initialDay: at(10, 0) });
+    expect(heading()).toBe("10월 30일 – 11월 5일");
+    fireEvent.click(screen.getByRole("button", { name: "오늘" }));
+    frames();
+    expect(picked).toBe(startOfDay(NOW));
+    expect(heading()).toBe("10월 20일 – 26일");
+  });
+
+  test("the quick add gets the picked day; in search the summary says it shows the results", () => {
+    const renderQuickAdd = jest.fn((day) => <div data-testid="qa">{day}</div>);
+    setup({ renderQuickAdd, searchNote: "검색 결과 2개", filteredTaskMap: { a: task("a", "보고서", at(0, 18)) } });
+    expect(screen.getByTestId("qa")).toHaveTextContent(String(startOfDay(NOW)));
+    expect(finding()).toMatch(/^검색 결과 2개 · 7일 · 남은 할 일 1개$/);
+    act(() => pick(at(3, 0)));
+    expect(screen.getByTestId("qa")).toHaveTextContent(String(at(3, 0)));
+  });
+
+  test("leaving the view clears the panel's tint", () => {
+    const { unmount } = setup();
+    unmount();
+    expect(setShownRange).toHaveBeenLastCalledWith(null);
   });
 });
