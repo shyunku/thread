@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { repeatOptions } from "utils/repeatRule";
 import { dueMs, formatClock } from "utils/timeDisplay";
-import { useTimeFormat } from "utils/timeFormat";
+import { useDateFormat, useTimeFormat } from "utils/timeFormat";
 import { CloseIcon } from "./icons";
 import { moveFocus } from "./focusNav";
 import Popover from "./Popover";
@@ -16,11 +16,11 @@ export default function RepeatPicker({
   value = null, base = null, repeatStartAt = null, now, timeFormat, onSelect, onClose,
   anchor, placement = "bottom-start", offset, gap, returnFocus, ignoreOutside,
 }) {
-  const prefTf = useTimeFormat();
+  const prefTf = useTimeFormat(), df = useDateFormat();
   const tf = timeFormat === "24" || timeFormat === "12" ? timeFormat : prefTf;
   const [at] = useState(() => now ?? Date.now());
   const listRef = useRef(null);
-  const options = repeatOptions({ base, value, repeatStartAt, now: at });
+  const options = repeatOptions({ base, value, repeatStartAt, now: at, dateFormat: df });
   const checked = options.find((o) => o.on) || options[0];
   const firstRef = useRef(null);
   const choose = (period) => { onSelect?.(period); onClose?.(); };

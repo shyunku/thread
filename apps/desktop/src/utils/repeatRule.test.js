@@ -18,22 +18,30 @@ test("names follow the base date", () => {
   expect(normalRepeat("hour")).toBe(null);
 });
 
-test("picker rows with the next date, year shown when it changes", () => {
+test("picker rows with the next date as the date setting writes it, the year when not this year (#113)", () => {
   const rows = repeatOptions({ base: at(10, 21, 17, 30, 0), value: "week", now: NOW });
   expect(rows.map((r) => [r.period, r.name, r.sub, r.on])).toEqual([
     [null, "안 함", "한 번만", false],
-    ["day", "매일", "다음: 10월 22일 (목)", false],
-    ["week", "매주 수요일", "다음: 10월 28일 (수)", true],
-    ["month", "매월 21일", "다음: 11월 21일 (토)", false],
-    ["year", "매년 10월 21일", "다음: 2027년 10월 21일 (목)", false],
+    ["day", "매일", "다음: 10.22 (목)", false],
+    ["week", "매주 수요일", "다음: 10.28 (수)", true],
+    ["month", "매월 21일", "다음: 11.21 (토)", false],
+    ["year", "매년 10월 21일", "다음: 27.10.21 (목)", false],
   ]);
+  const ymd = repeatOptions({ base: at(10, 21, 17, 30, 0), now: NOW, dateFormat: { dateSep: "ymd" } });
+  expect(ymd.map((r) => r.sub)).toEqual(["한 번만", "다음: 10월 22일 (목)", "다음: 10월 28일 (수)", "다음: 11월 21일 (토)", "다음: 27년 10월 21일 (목)"]);
+  const four = repeatOptions({ base: at(10, 21, 17, 30, 0), now: NOW, dateFormat: { dateSep: "ymd", yearDigits: 4 } });
+  expect(four.find((r) => r.period === "year").sub).toBe("다음: 2027년 10월 21일 (목)");
+  expect(repeatOptions({ base: at(10, 21, 17, 30, 0), now: NOW, dateFormat: { dateSep: "/", datePad: false } }).find((r) => r.period === "day").sub).toBe("다음: 10/22 (목)");
+  // The year is the one of now, as everywhere: a due next year has it on every row.
+  const later = repeatOptions({ base: at(3, 1, 23, 59, 59, 2027), now: NOW, dateFormat: { dateSep: "ymd" } });
+  expect(later.find((r) => r.period === "day").sub).toBe("다음: 27년 3월 2일 (화)");
 });
 
 test("31 October monthly comes next on 1 December, as recurrence.js computes it", () => {
   const base = at(10, 31);
   const month = repeatOptions({ base, now: NOW }).find((r) => r.period === "month");
   expect(month.next).toBe(nextDue(base, base, "month", NOW));
-  expect(month.sub).toBe("다음: 12월 1일 (화)");
+  expect(month.sub).toBe("다음: 12.01 (화)");
 });
 
 test("without a due date the rule starts at today's end of day", () => {
@@ -47,8 +55,8 @@ test("without a due date the rule starts at today's end of day", () => {
 test("an overdue due steps past now, like completing it now", () => {
   const base = at(10, 14, 17, 30, 0);
   const rows = repeatOptions({ base, now: NOW });
-  expect(rows.find((r) => r.period === "week").sub).toBe("다음: 10월 21일 (수)");
-  expect(rows.find((r) => r.period === "day").sub).toBe("다음: 10월 21일 (수)");
+  expect(rows.find((r) => r.period === "week").sub).toBe("다음: 10.21 (수)");
+  expect(rows.find((r) => r.period === "day").sub).toBe("다음: 10.21 (수)");
 });
 
 test("the current period keeps its own anchor, for the name and the next date", () => {
@@ -66,8 +74,8 @@ test("the current period keeps its own anchor, for the name and the next date", 
 test("Date objects (renderer state) work like ms; 0 means none", () => {
   const base = new Date(at(10, 21, 17, 30, 0));
   const rows = repeatOptions({ base, value: "week", repeatStartAt: new Date(at(10, 14, 17, 30, 0)), now: new Date(NOW) });
-  expect(rows.find((r) => r.period === "week").sub).toBe("다음: 10월 28일 (수)");
-  expect(rows.find((r) => r.period === "day").sub).toBe("다음: 10월 22일 (목)");
+  expect(rows.find((r) => r.period === "week").sub).toBe("다음: 10.28 (수)");
+  expect(rows.find((r) => r.period === "day").sub).toBe("다음: 10.22 (목)");
   expect(nextRepeatDue(new Date(at(10, 21)), new Date(at(10, 21)), "day", NOW)).toBe(at(10, 22));
   // A stored 0 is no due date and no anchor: the rule starts from today's end of day.
   const none = repeatOptions({ base: 0, value: "day", repeatStartAt: 0, now: NOW });

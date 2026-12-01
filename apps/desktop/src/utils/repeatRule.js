@@ -1,3 +1,4 @@
+import { shortDate } from "./dateFormat";
 import { dueMs } from "./timeDisplay";
 
 // Repeat rules for the pickers (#102): the periods the data model stores (repeat_period) and
@@ -51,18 +52,18 @@ export function nextRepeatDue(start, due, period, now) {
   return null;
 }
 
-// "11월 21일 (토)", with the year when it is not the base date's year.
-function nextLabel(next, base) {
-  const d = new Date(next), b = new Date(base);
-  const year = d.getFullYear() !== b.getFullYear() ? `${d.getFullYear()}년 ` : "";
-  return `${year}${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEKDAYS[d.getDay()]})`;
+// "11.21 (토)": the date as the date setting writes it, the year when it is not this year (#113).
+function nextLabel(next, now, dateFormat) {
+  const d = new Date(next);
+  return `${shortDate(d, now, dateFormat)} (${WEEKDAYS[d.getDay()]})`;
 }
 
 // The repeat picker rows. `base` is the task's due date (or the draft's); without one the rule
 // starts from today's end of day, which also becomes the due date. The current period keeps its
 // own anchor (repeatStartAt) for its name and its next date, like the list row (TaskRow); the
-// others would be anchored on the due date (#102 phase B).
-export function repeatOptions({ base = null, value = null, repeatStartAt = null, now = Date.now() } = {}) {
+// others would be anchored on the due date (#102 phase B). dateFormat: the date prefs
+// (utils/dateFormat) for the next dates.
+export function repeatOptions({ base = null, value = null, repeatStartAt = null, now = Date.now(), dateFormat } = {}) {
   const at = dueMs(now) ?? Date.now();
   const day = dueMs(base) ?? endOfDay(at);
   const anchor = dueMs(repeatStartAt);
@@ -71,6 +72,6 @@ export function repeatOptions({ base = null, value = null, repeatStartAt = null,
     if (!period) return { period: null, name: "안 함", next: null, sub: "한 번만", on: current === null };
     const start = period === current && anchor !== null ? anchor : day;
     const next = nextRepeatDue(start, day, period, at);
-    return { period, name: repeatName(period, start), next, sub: next ? `다음: ${nextLabel(next, day)}` : "", on: current === period };
+    return { period, name: repeatName(period, start), next, sub: next ? `다음: ${nextLabel(next, at, dateFormat)}` : "", on: current === period };
   });
 }
