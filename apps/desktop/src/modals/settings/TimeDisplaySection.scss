@@ -20,6 +20,13 @@
     font-weight: 400;
   }
 
+  // 0 채우기 under 년 월 일 (#113): the row is faint, its note says why.
+  &__label--off { color: var(--faint); }
+  &__label--off &__note { color: var(--muted); }
+
+  // 기간 줄여 쓰기 under 년 월 일 (#113), right under the separator choices.
+  &__period &__hint { margin-bottom: 2px; }
+
   // The numeric dates as they are now, under the zero padding switch (#111).
   &__hint {
     padding: 0 10px 0 36px;

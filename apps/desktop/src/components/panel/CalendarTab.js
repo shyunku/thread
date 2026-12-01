@@ -4,7 +4,7 @@ import MiniMonth from "molecules/pickers/MiniMonth";
 import { ShieldIcon } from "molecules/pickers/icons";
 import { categoryColor } from "utils/categoryColors";
 import { isOverdue } from "utils/menuFilters";
-import { longDate, shortDate } from "utils/dateFormat";
+import { shortDate } from "utils/dateFormat";
 import { clockRange } from "utils/periodDisplay";
 import { hasStartTime, periodCoversDay, sortTime, taskStart } from "utils/taskPeriod";
 import { dueMs, formatClockShort, hasDueTime } from "utils/timeDisplay";
@@ -60,10 +60,10 @@ export function dayTime(task, day, now, timeFormat = "12", dateFormat) {
   return { text, tone };
 }
 
-// The picked day's list (#102 mock dayList): the header with the open count, then each task with
-// the category mark and the name taking the room left, its time (dayTime) small at the row's right
-// end (#111; the shield when any of its categories is secret). Clicking opens its detail;
-// right-click opens the task menu.
+// The picked day's list (#102 mock dayList): the header (the day as the date setting writes it,
+// #113) with the open count, then each task with the category mark and the name taking the room
+// left, its time (dayTime) small at the row's right end (#111; the shield when any of its
+// categories is secret). Clicking opens its detail; right-click opens the task menu.
 export function DayList({ tasks, catsOf, prefs, onOpen, onMenu }) {
   const { pickedDay } = usePickedDay();
   const tf = prefs?.timeFormat === "24" ? "24" : "12";
@@ -75,7 +75,7 @@ export function DayList({ tasks, catsOf, prefs, onOpen, onMenu }) {
   return (
     <>
       <div className="rp-block-h">
-        {longDate(d, today)} ({WEEKDAYS[d.getDay()]}){pickedDay === today ? " · 오늘" : ""}
+        {shortDate(d, today, prefs)} ({WEEKDAYS[d.getDay()]}){pickedDay === today ? " · 오늘" : ""}
         <span>{left}개 남음</span>
       </div>
       <div className="rp-box rp-agenda" role="list" aria-label="이날 할 일">

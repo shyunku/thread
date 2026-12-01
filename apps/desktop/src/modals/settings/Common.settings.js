@@ -54,6 +54,8 @@ const SettingCommon = ({ preview = false }) => {
   const [settings, update] = useAppSettings(preview);
   const dispatch = useDispatch();
   const set = (patch) => dispatch(setPrefs(patch));
+  // The date picker's own 12h / 24h (#113), named here when it differs from 시각 형식.
+  const pickerTf = prefs.pickerTimeFormat && prefs.pickerTimeFormat !== prefs.timeFormat ? prefs.pickerTimeFormat : null;
   return (
     <SettingsPage title="일반" description="앱의 기본 동작을 정합니다.">
       <SettingsCard>
@@ -65,7 +67,7 @@ const SettingCommon = ({ preview = false }) => {
           <Segmented label="주 시작 요일" value={prefs.weekStart} onChange={(weekStart) => set({ weekStart })}
             options={[{ value: 0, label: "일요일" }, { value: 1, label: "월요일" }]} />
         </SettingsRow>
-        <SettingsRow label="시각 형식" description="오후 3시 / 15시">
+        <SettingsRow label="시각 형식" description={`오후 3시 / 15시${pickerTf ? ` · 날짜 고르기는 ${pickerTf}시간 (창에서 따로 정함)` : ""}`}>
           <Segmented label="시각 형식" value={prefs.timeFormat} onChange={(timeFormat) => set({ timeFormat })}
             options={[{ value: "12", label: "12시간" }, { value: "24", label: "24시간" }]} />
         </SettingsRow>

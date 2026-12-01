@@ -81,6 +81,26 @@ test("the right column: due on top in the due format, remaining time below unles
   expect(today.querySelector(".rcol")).toHaveClass("one");
 });
 
+test("dates in the right column follow the date setting: a far due, a period and 기간 줄여 쓰기 (#113)", () => {
+  const end = (y, m, d) => new Date(y, m - 1, d, 23, 59, 59);
+  const period = (id, start, due) => task(id, id, due, { startOffset: due.getTime() - start.getTime() });
+  const tasks = [
+    task("far", "여권 갱신", end(2027, 3, 1)),
+    task("later", "선물", end(2026, 11, 20)),
+    period("seminar", new Date(2026, 11, 7), end(2026, 12, 9)),
+    period("trip", new Date(2028, 2, 1), end(2028, 3, 3)),
+    period("newyear", new Date(2026, 11, 28), end(2027, 1, 8)),
+  ];
+  const { container, store } = setup(tasks);
+  const when = (id) => container.querySelector(`[data-task-id="${id}"] .when`).textContent;
+  // 점 (the default): no more long Korean dates for a far due.
+  expect(["far", "later", "seminar", "trip", "newyear"].map(when)).toEqual(["27.03.01", "11.20", "12.07 ~ 12.09", "28.03.01 ~ 28.03.03", "26.12.28 ~ 27.01.08"]);
+  act(() => { store.dispatch(setPrefs({ dateSep: "ymd" })); });
+  expect(["far", "later", "seminar", "trip", "newyear"].map(when)).toEqual(["27년 3월 1일", "11월 20일", "12월 7일 ~ 9일", "28년 3월 1일 ~ 3일", "26년 12월 28일 ~ 27년 1월 8일"]);
+  act(() => { store.dispatch(setPrefs({ dateCompact: false, yearDigits: 4 })); });
+  expect(["seminar", "trip", "newyear"].map(when)).toEqual(["12월 7일 ~ 12월 9일", "2028년 3월 1일 ~ 2028년 3월 3일", "2026년 12월 28일 ~ 2027년 1월 8일"]);
+});
+
 test("the remaining time follows the clock", () => {
   const { container } = setup([task("t", "곧", on(0, 14, 32))]);
   expect(container.querySelector(".left")).toHaveTextContent("2분 남음");

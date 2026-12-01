@@ -99,11 +99,15 @@ describe("date picker quick days", () => {
 
   test("each day has an id, a midnight date and a tooltip with the weekday", () => {
     const [today, , saturday] = quickDays(day(21, 15, 30), 0);
-    expect(today).toMatchObject({ id: "today", offset: 0, tip: "10월 21일 (수)" });
+    // The date as the date setting writes it (#113).
+    expect(today).toMatchObject({ id: "today", offset: 0, tip: "10.21 (수)" });
     expect(new Date(today.date).getHours()).toBe(0);
-    expect(saturday).toMatchObject({ id: "saturday", offset: 3, tip: "10월 24일 (토)" });
-    expect(dayLabel(day(25), day(21))).toBe("10월 25일 (일)");
+    expect(saturday).toMatchObject({ id: "saturday", offset: 3, tip: "10.24 (토)" });
+    expect(quickDays(day(21, 15, 30), 0, { dateSep: "ymd" })[0].tip).toBe("10월 21일 (수)");
+    expect(dayLabel(day(25), day(21))).toBe("10.25 (일)");
+    expect(dayLabel(day(25), day(21), { dateSep: "/", datePad: false })).toBe("10/25 (일)");
     // Another year has its year (#111).
-    expect(dayLabel(new Date(2027, 0, 1), day(21))).toBe("2027년 1월 1일 (금)");
+    expect(dayLabel(new Date(2027, 0, 1), day(21))).toBe("27.01.01 (금)");
+    expect(dayLabel(new Date(2027, 0, 1), day(21), { dateSep: "ymd", yearDigits: 4 })).toBe("2027년 1월 1일 (금)");
   });
 });

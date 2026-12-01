@@ -51,9 +51,9 @@ export default function TaskListView({
   const timeOptions = useMemo(
     () => ({
       showRemain: prefs.showRemain, remainFormat: prefs.remainFormat, dueFormat: prefs.dueFormat, timeFormat: prefs.timeFormat,
-      dateSep: prefs.dateSep, yearDigits: prefs.yearDigits, datePad: prefs.datePad,
+      dateSep: prefs.dateSep, yearDigits: prefs.yearDigits, datePad: prefs.datePad, dateCompact: prefs.dateCompact,
     }),
-    [prefs.showRemain, prefs.remainFormat, prefs.dueFormat, prefs.timeFormat, prefs.dateSep, prefs.yearDigits, prefs.datePad]
+    [prefs.showRemain, prefs.remainFormat, prefs.dueFormat, prefs.timeFormat, prefs.dateSep, prefs.yearDigits, prefs.datePad, prefs.dateCompact]
   );
   const sections = useMemo(
     () => (search || locked ? [] : listSections(tasks, { now: Math.max(Date.now(), day), weekStart, group, noneTop, sort, hideDone })),

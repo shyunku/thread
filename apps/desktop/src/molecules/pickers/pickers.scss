@@ -204,6 +204,29 @@ $ring: #5a6475;
   &.on { background: var(--accent); i { left: 17px; background: #fff; } }
   &.on:hover { background: $accent-hover; }
 }
+// 12h | 24h left of the time switch (#113 mock .tf-tg.seg): the picker's own format.
+.tp-pop .tf-tg {
+  display: flex;
+  margin: 0 8px 0 auto;
+  padding: 2px;
+  gap: 2px;
+  border-radius: 7px;
+  background: var(--canvas);
+  & + .dp-sw { margin-left: 0; }
+  button {
+    height: 18px;
+    padding: 0 6px;
+    border-radius: 5px;
+    color: var(--secondary);
+    font-size: 11px;
+    line-height: 18px;
+    font-variant-numeric: tabular-nums;
+    transition: background-color .12s, color .12s;
+    &:not(.on):hover { background: #262c38; color: var(--text); }
+    &.on { background: $picked; color: #fff; font-weight: 600; }
+    &.on:hover { background: $picked-hover; }
+  }
+}
 .tp-pop .dp-field { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
 .tp-pop .dp-seg {
   display: flex;

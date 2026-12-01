@@ -6,6 +6,7 @@ import { CheckIcon, PlusIcon, ShieldIcon, StarIcon } from "molecules/pickers/ico
 import { AlertBell, AlertPopover } from "molecules/pickers/TaskAlerts";
 import { useAlertSettings } from "utils/alertSettings";
 import { categoryColor } from "utils/categoryColors";
+import { numericDate, shortDate } from "utils/dateFormat";
 import { isOverdue } from "utils/menuFilters";
 import { periodProgress, periodRepeatName, startDetailText } from "utils/periodDisplay";
 import { endOfDay, normalRepeat } from "utils/repeatRule";
@@ -21,21 +22,21 @@ const MEMO_SAVE_DELAY = 800;
 const MEMO_MAX = 10000;
 const num = (n) => n.toLocaleString("en-US");
 
-// "10월 14일" (another year: "2025년 10월 14일"); today and yesterday with the clock when `clock`.
-export function stampText(value, now, timeFormat = "12", clock = false) {
+// "10.14" (another year: "25.10.14"), as the date setting writes it (#113); today and yesterday
+// with the clock when `clock`. `dateFormat`: the date prefs (utils/dateFormat).
+export function stampText(value, now, timeFormat = "12", clock = false, dateFormat) {
   const ms = dueMs(value);
   if (ms === null) return null;
   const date = new Date(ms), days = Math.round((startOfDay(now) - startOfDay(ms)) / 864e5);
   if (clock && (days === 0 || days === 1)) return `${days === 0 ? "오늘" : "어제"} ${formatClock(date, timeFormat)}`;
-  const year = date.getFullYear() !== new Date(now).getFullYear() ? `${date.getFullYear()}년 ` : "";
-  return `${year}${date.getMonth() + 1}월 ${date.getDate()}일`;
+  return shortDate(date, now, dateFormat);
 }
 
-// "2026.10.21 오후 5:30"; a due without a chosen time (23:59) reads "2026.10.21 · 하루 끝".
-export function dueDetailText(due, timeFormat = "12") {
-  if (hasDueTime(due)) return formatDueDetail(due, timeFormat);
-  const date = new Date(due);
-  return `${date.getFullYear()}.${String(date.getMonth() + 1).padStart(2, "0")}.${String(date.getDate()).padStart(2, "0")} · 하루 끝`;
+// "26.10.21 오후 5:30"; a due without a chosen time (23:59) reads "26.10.21 · 하루 끝". The date
+// always has its year, as the date setting writes it (#113).
+export function dueDetailText(due, timeFormat = "12", dateFormat) {
+  if (hasDueTime(due)) return formatDueDetail(due, timeFormat, dateFormat);
+  return `${numericDate(due, true, dateFormat)} · 하루 끝`;
 }
 
 // drafts (a ref from the panel head): the texts as typed, for the delete's restore snapshot (#111).
@@ -241,8 +242,8 @@ export default function DetailPanel({ task, catsOf, prefs, canStar = true, draft
     onKeyDown: rowKey(kind),
   });
 
-  const created = stampText(task.createdAt, now, tf);
-  const updated = stampText(task.updatedAt, now, tf, true);
+  const created = stampText(task.createdAt, now, tf, false, prefs);
+  const updated = stampText(task.updatedAt, now, tf, true, prefs);
 
   return (
     <div className="rp-detail">
@@ -275,22 +276,22 @@ export default function DetailPanel({ task, catsOf, prefs, canStar = true, draft
       <div className="rp-box">
         {start !== null ? (
           <>
-            <div {...row("start", "시작 정하기", "first")} aria-label={`시작: ${startDetailText(start, tf)}`}>
+            <div {...row("start", "시작 정하기", "first")} aria-label={`시작: ${startDetailText(start, tf, prefs)}`}>
               <span className="k">시작</span>
-              <span className="v">{startDetailText(start, tf)}</span>
+              <span className="v">{startDetailText(start, tf, prefs)}</span>
               <AlertBell alert={alertOf("start")} open={open?.kind === "bell" && open.side === "start"} onOpen={openBell("start")} />
             </div>
-            <div {...row("end", "끝 정하기", "mid")} aria-label={`끝: ${dueDetailText(due, tf)}`}>
+            <div {...row("end", "끝 정하기", "mid")} aria-label={`끝: ${dueDetailText(due, tf, prefs)}`}>
               <span className="k">끝</span>
-              <span className={"v" + (over ? " over" : "")}>{dueDetailText(due, tf)}</span>
+              <span className={"v" + (over ? " over" : "")}>{dueDetailText(due, tf, prefs)}</span>
               <AlertBell alert={alertOf("end")} open={open?.kind === "bell" && open.side === "end"} onOpen={openBell("end")} />
             </div>
             <ProgressRow task={task} />
           </>
         ) : (
-          <div {...row("due", "기한 정하기", "first")} aria-label={`기한: ${due === null ? "없음" : dueDetailText(due, tf)}`}>
+          <div {...row("due", "기한 정하기", "first")} aria-label={`기한: ${due === null ? "없음" : dueDetailText(due, tf, prefs)}`}>
             <span className="k">기한</span>
-            <span className={"v" + (over ? " over" : "")}>{due === null ? <span className="sub">없음</span> : dueDetailText(due, tf)}</span>
+            <span className={"v" + (over ? " over" : "")}>{due === null ? <span className="sub">없음</span> : dueDetailText(due, tf, prefs)}</span>
             {due !== null && (
               <button
                 type="button"

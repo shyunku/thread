@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 import { IoRepeat, IoStar, IoStarOutline } from "react-icons/io5";
 import useClock from "hooks/UseClock";
-import { dateExamples } from "utils/dateFormat";
+import { dateExamples, rangeExamples } from "utils/dateFormat";
 import { periodLeft, periodText } from "utils/periodDisplay";
 import { formatTaskTimes, timeDisplayExamples, timeDisplayOptions } from "utils/timeDisplay";
 import { Toggle } from "./SettingsUI";
@@ -20,8 +20,8 @@ const REMAIN_CHOICES = [
   { value: "detailed", label: "자세히" },
   { value: "all", label: "모두" },
 ];
-// Numeric dates (#111).
-const SEP_CHOICES = [{ value: ".", label: "점" }, { value: "/", label: "빗금" }];
+// Numeric dates (#111) and 년 월 일 (#113).
+const SEP_CHOICES = [{ value: ".", label: "점" }, { value: "/", label: "빗금" }, { value: "ymd", label: "년 월 일" }];
 const DIGIT_CHOICES = [{ value: 2, label: "두 자리" }, { value: 4, label: "네 자리" }];
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -96,12 +96,28 @@ const ChoiceGroup = ({ label, choices, current, examples, onPick }) => {
   );
 };
 
+// 기간 (#113, only under 년 월 일): 줄여 쓰기 leaves out of a period's end the year and month it
+// shares with its start, with examples under it.
+const PeriodRow = ({ options, today, set }) => (
+  <div className="time-display__period">
+    <div className="time-display__label time-display__label--switch">
+      기간<span className="time-display__note">끝 날짜에서 시작과 같은 해 · 달을 빼요</span>
+      <span className="time-display__switch">
+        <Toggle label="기간 줄여 쓰기" checked={options.dateCompact} onChange={(value) => set({ dateCompact: value })} />
+        <span aria-hidden="true">줄여 쓰기</span>
+      </span>
+    </div>
+    <div className="time-display__hint">{rangeExamples(options, today)}</div>
+  </div>
+);
+
 // 설정 > 일반 > 시간 표시 (#101, #102): how the task list's right column words the due and the
 // remaining time, and whether the remaining time shows (also in the list's view menu); the look of
-// numeric dates (#111: separator, year digits, zero padding).
+// dates (#111: separator, year digits, zero padding; #113: 년 월 일 and its 기간 줄여 쓰기, no padding).
 const TimeDisplaySection = ({ prefs, set }) => {
   const options = timeDisplayOptions(prefs);
   const { showRemain, remainFormat, dueFormat, timeFormat, dateSep, yearDigits, datePad } = options;
+  const ymd = dateSep === "ymd";
   const [preview] = useState(() => previewTasks(Date.now()));
   // Examples depend only on today's date.
   const today = useClock((now) => new Date(now).setHours(0, 0, 0, 0));
@@ -131,15 +147,17 @@ const TimeDisplaySection = ({ prefs, set }) => {
       <div className="time-display__label">날짜 구분 기호</div>
       <ChoiceGroup label="날짜 구분 기호" choices={SEP_CHOICES} current={dateSep}
         examples={(value) => dateExamples(options, today, { dateSep: value })} onPick={(value) => set({ dateSep: value })} />
+      {ymd && <PeriodRow options={options} today={today} set={set} />}
       <div className="time-display__label">
         연도 자릿수<span className="time-display__note">올해가 아닌 날짜에만 붙어요</span>
       </div>
       <ChoiceGroup label="연도 자릿수" choices={DIGIT_CHOICES} current={yearDigits}
         examples={(value) => dateExamples(options, today, { yearDigits: value })} onPick={(value) => set({ yearDigits: value })} />
-      <div className="time-display__label time-display__label--switch">
+      <div className={"time-display__label time-display__label--switch" + (ymd ? " time-display__label--off" : "")}>
         한 자리 수 앞에 0
+        {ymd && <span className="time-display__note">년 월 일에는 쓰지 않아요</span>}
         <span className="time-display__switch">
-          <Toggle label="한 자리 수 앞에 0 채우기" checked={datePad} onChange={(value) => set({ datePad: value })} />
+          <Toggle label="한 자리 수 앞에 0 채우기" checked={datePad} disabled={ymd} onChange={(value) => set({ datePad: value })} />
           <span aria-hidden="true">채우기</span>
         </span>
       </div>

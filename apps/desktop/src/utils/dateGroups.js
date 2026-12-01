@@ -1,6 +1,6 @@
 // Calendar-week helpers and the list's date groups (#102). Pure functions; `weekStart` is the
 // 주 시작 요일 pref (0 = Sunday, 1 = Monday) and `now` is any time on the current day.
-import { longDate } from "./dateFormat";
+import { shortDate } from "./dateFormat";
 import { dayDifference } from "./timeDisplay";
 
 const WEEKDAYS = "일월화수목금토";
@@ -57,16 +57,17 @@ export function dateGroupOf(due, now, weekStart = 0) {
   return "later";
 }
 
-// "10월 24일 (토)", used for the quick-day tooltips; the year in another year (#111).
-export function dayLabel(date, now = Date.now()) {
+// "10.24 (토)", used for the quick-day tooltips and the picker: the date as the setting writes it
+// (`dateFormat`, utils/dateFormat), the year in another year (#111, #113).
+export function dayLabel(date, now = Date.now(), dateFormat) {
   const d = new Date(date);
-  return `${longDate(d, now)} (${WEEKDAYS[d.getDay()]})`;
+  return `${shortDate(d, now, dateFormat)} (${WEEKDAYS[d.getDay()]})`;
 }
 
 // The date picker's quick days. 이번 주 토요일 is left out when it is today or tomorrow, or
 // when this calendar week has no Saturday left (Monday start on a Sunday).
 // 다음 주 월요일 is the Monday of the next calendar week, left out when it is tomorrow.
-export function quickDays(now, weekStart = 0) {
+export function quickDays(now, weekStart = 0, dateFormat) {
   const today = new Date(now).getDay(), left = daysLeftInWeek(now, weekStart);
   const saturday = (6 - today + 7) % 7;
   const monday = left + 1 + ((1 - normalWeekStart(weekStart) + 7) % 7);
@@ -78,6 +79,6 @@ export function quickDays(now, weekStart = 0) {
   ];
   return days.map((day) => {
     const date = addDays(now, day.offset);
-    return { ...day, date, tip: dayLabel(date, now) };
+    return { ...day, date, tip: dayLabel(date, now, dateFormat) };
   });
 }

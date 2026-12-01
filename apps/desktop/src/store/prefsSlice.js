@@ -18,14 +18,17 @@ const initialState = Object.freeze({
   startView: "list",
   weekStart: 0, // 0 = Sunday, 1 = Monday
   timeFormat: "12", // "12" | "24"
+  // The date picker's own 12h / 24h (#113, its toggle); null follows timeFormat.
+  pickerTimeFormat: null, // null | "12" | "24"
   // 시간 표시 (#101, #102): the task line shows the due on top and, optionally, the remaining time below.
   remainFormat: "normal", // "simple" | "normal" | "detailed" | "all"
   dueFormat: "group", // "group" (묶음 맞춤) | "simple" | "auto" | "exact" | "full"
   showRemain: true, // 남은 시간 보이기 (settings and the list's view menu)
   // Numeric dates (#111, 시간 표시): "28.03.01" by default; this year's dates leave the year out.
-  dateSep: ".", // "." (점) | "/" (빗금)
+  dateSep: ".", // "." (점) | "/" (빗금) | "ymd" (년 월 일, #113)
   yearDigits: 2, // 2 | 4
-  datePad: true, // 한 자리 수 앞에 0
+  datePad: true, // 한 자리 수 앞에 0 (not for 년 월 일)
+  dateCompact: true, // 기간 줄여 쓰기 under 년 월 일: "12월 7일 ~ 9일" (#113)
   // List view options (#102).
   group: "date",
   noneTop: false, // 기한 없음 group on top instead of at the bottom
@@ -43,11 +46,14 @@ function applyPatch(state, patch) {
   if (START_VIEWS.includes(patch.startView)) state.startView = patch.startView;
   if (patch.weekStart === 0 || patch.weekStart === 1) state.weekStart = patch.weekStart;
   if (patch.timeFormat === "12" || patch.timeFormat === "24") state.timeFormat = patch.timeFormat;
+  if (patch.pickerTimeFormat === "12" || patch.pickerTimeFormat === "24" || patch.pickerTimeFormat === null)
+    state.pickerTimeFormat = patch.pickerTimeFormat;
   if (REMAIN_FORMATS.includes(patch.remainFormat)) state.remainFormat = patch.remainFormat;
   if (DUE_FORMATS.includes(patch.dueFormat)) state.dueFormat = patch.dueFormat;
   if (DATE_SEPS.includes(patch.dateSep)) state.dateSep = patch.dateSep;
   if (YEAR_DIGITS.includes(patch.yearDigits)) state.yearDigits = patch.yearDigits;
   if (typeof patch.datePad === "boolean") state.datePad = patch.datePad;
+  if (typeof patch.dateCompact === "boolean") state.dateCompact = patch.dateCompact;
   if (typeof patch.showRemain === "boolean") state.showRemain = patch.showRemain;
   // The pre-#102 choice still arrives from old dev preview links: 기한 = no remaining time.
   else if (TIME_DISPLAYS.includes(patch.timeDisplay)) state.showRemain = patch.timeDisplay !== "due";

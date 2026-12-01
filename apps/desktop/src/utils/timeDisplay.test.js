@@ -52,14 +52,20 @@ test("short clock drops :00 as 시 in 12 hours and always shows HH:mm in 24 hour
   expect(formatMinuteOfDay(1439, "24")).toBe("23:59");
 });
 
-test("detail and chip formats", () => {
-  expect(formatDueDetail(new Date(2026, 9, 21, 17, 30))).toBe("2026.10.21 오후 5:30");
-  expect(formatDueDetail(new Date(2026, 9, 21, 17, 30).valueOf(), "24")).toBe("2026.10.21 17:30");
-  expect(formatDueDetail(new Date(2026, 0, 5, 9, 0))).toBe("2026.01.05 오전 9:00");
-  expect(formatDueChip(new Date(2026, 9, 21, 20, 0))).toBe("10월 21일 오후 8시");
-  expect(formatDueChip(new Date(2026, 9, 21, 20, 15), "24")).toBe("10월 21일 20:15");
+test("detail and chip formats follow the date setting (#113)", () => {
+  // The detail always has the year.
+  expect(formatDueDetail(new Date(2026, 9, 21, 17, 30))).toBe("26.10.21 오후 5:30");
+  expect(formatDueDetail(new Date(2026, 9, 21, 17, 30).valueOf(), "24")).toBe("26.10.21 17:30");
+  expect(formatDueDetail(new Date(2026, 0, 5, 9, 0), "12", { yearDigits: 4 })).toBe("2026.01.05 오전 9:00");
+  expect(formatDueDetail(new Date(2026, 0, 5, 9, 0), "12", { dateSep: "ymd" })).toBe("26년 1월 5일 오전 9:00");
+  // The chip has the year only in another year.
+  const now = new Date(2026, 9, 7, 12).valueOf();
+  expect(formatDueChip(new Date(2026, 9, 21, 20, 0), "12", now)).toBe("10.21 오후 8시");
+  expect(formatDueChip(new Date(2026, 9, 21, 20, 15), "24", now)).toBe("10.21 20:15");
+  expect(formatDueChip(new Date(2026, 9, 21, 20, 0), "12", now, { dateSep: "ymd" })).toBe("10월 21일 오후 8시");
+  expect(formatDueChip(new Date(2027, 2, 1, 20, 0), "12", now, { dateSep: "ymd", yearDigits: 4 })).toBe("2027년 3월 1일 오후 8시");
   // End of day means no time was chosen.
-  expect(formatDueChip(new Date(2026, 9, 21, 23, 59, 59, 999))).toBe("10월 21일");
+  expect(formatDueChip(new Date(2026, 9, 21, 23, 59, 59, 999), "12", now)).toBe("10.21");
   expect(hasDueTime(new Date(2026, 9, 21, 23, 59))).toBe(false);
   expect(hasDueTime(new Date(2026, 9, 21, 23, 58))).toBe(true);
   expect(hasDueTime(new Date(2026, 9, 21, 0, 0))).toBe(true);
@@ -94,10 +100,14 @@ describe("due dates", () => {
     expect(formatDue(at(-1, 18, 15), now, "group")).toBe("어제 오후 6:15");
     expect(formatDue(at(2, 19), now, "group")).toBe("금 오후 7시");
     expect(formatDue(at(6, 19), now, "group", "24")).toBe("화 19:00");
-    expect(formatDue(at(7, 19), now, "group")).toBe("10월 14일");
-    expect(formatDue(at(-2, 19), now, "group")).toBe("10월 5일");
+    // A day a week away or more, or before yesterday, as the date setting writes it (#113).
+    expect(formatDue(at(7, 19), now, "group")).toBe("10.14");
+    expect(formatDue(at(-2, 19), now, "group")).toBe("10.05");
+    expect(formatDue(at(7, 19), now, "group", "12", { dateSep: "ymd" })).toBe("10월 14일");
     // Another year has its year (#111).
-    expect(formatDue(new Date(2027, 0, 3, 12).valueOf(), now, "group")).toBe("2027년 1월 3일");
+    expect(formatDue(new Date(2027, 0, 3, 12).valueOf(), now, "group")).toBe("27.01.03");
+    expect(formatDue(new Date(2027, 2, 1, 12).valueOf(), now, "group", "12", { dateSep: "ymd" })).toBe("27년 3월 1일");
+    expect(formatDue(new Date(2027, 2, 1, 12).valueOf(), now, "group", "12", { dateSep: "/", yearDigits: 4, datePad: false })).toBe("2027/3/1");
   });
 
   test("simple counts calendar days", () => {
@@ -111,8 +121,10 @@ describe("due dates", () => {
   });
 
   test("examples land on round times relative to today", () => {
-    expect(timeDisplayExamples("due", "group", now)).toBe("오후 9시 · 금 오후 7시 · 10월 16일");
-    expect(timeDisplayExamples("due", "group", now, "24")).toBe("21:00 · 금 19:00 · 10월 16일");
+    expect(timeDisplayExamples("due", "group", now)).toBe("오후 9시 · 금 오후 7시 · 10.16");
+    expect(timeDisplayExamples("due", "group", now, "24")).toBe("21:00 · 금 19:00 · 10.16");
+    expect(timeDisplayExamples("due", "group", now, "12", { dateSep: "ymd" })).toBe("오후 9시 · 금 오후 7시 · 10월 16일");
+    expect(timeDisplayExamples("due", "exact", now, "12", { dateSep: "ymd" })).toBe("26년 10월 7일 오후 9:00 · 26년 10월 9일 오후 7:00 · 26년 10월 16일 오후 6:00");
     expect(timeDisplayExamples("due", "simple", now)).toBe("오늘 · 2일 뒤 · 9일 뒤");
     expect(timeDisplayExamples("due", "auto", now)).toBe("오늘 오후 9시 · 금요일 오후 7시 · 26.10.16 오후 6:00");
     expect(timeDisplayExamples("due", "exact", now, "24")).toBe("26.10.07 21:00 · 26.10.09 19:00 · 26.10.16 18:00");
@@ -134,7 +146,7 @@ test("task time follows the prefs and falls back to defaults", () => {
   expect(formatTaskTime(due, now, { showRemain: false, dueFormat: "auto" })).toBe("오늘 오후 5시 58분");
   expect(formatTaskTime(due, now, { showRemain: false, dueFormat: "exact", timeFormat: "24" })).toBe("26.10.07 17:58");
   expect(timeDisplayOptions({ timeDisplay: "x", remainFormat: 3, dueFormat: null })).toEqual({
-    showRemain: true, timeDisplay: "remain", remainFormat: "normal", dueFormat: "group", timeFormat: "12", dateSep: ".", yearDigits: 2, datePad: true,
+    showRemain: true, timeDisplay: "remain", remainFormat: "normal", dueFormat: "group", timeFormat: "12", dateSep: ".", yearDigits: 2, datePad: true, dateCompact: true,
   });
   // Prefs from before #102 that never went through the migration.
   expect(timeDisplayOptions({ timeDisplay: "due" })).toMatchObject({ showRemain: false, timeDisplay: "due" });

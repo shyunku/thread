@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import TaskContextMenu, { menuDue } from "./TaskContextMenu";
 
-jest.mock("react-redux", () => ({ useSelector: () => ({ weekStart: 0, timeFormat: "12" }) }));
+jest.mock("react-redux", () => ({ useSelector: () => ({ weekStart: 0, timeFormat: "12" }), useDispatch: () => () => {} }));
 
 const at = (m, d, h = 12, min = 0, s = 0) => new Date(2026, m - 1, d, h, min, s).getTime();
 const NOW = at(10, 21, 14, 30);

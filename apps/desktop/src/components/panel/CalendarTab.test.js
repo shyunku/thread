@@ -83,7 +83,7 @@ describe("the list", () => {
     expect(rows[3]).toHaveClass("done");
   });
 
-  test("the running period is blue, an overdue one red; the head has the year in another year", () => {
+  test("the running period is blue, an overdue one red; the head is the date setting's, the year in another year", () => {
     const tasks = {
       run: task("run", "진행 중", at(11, 16, 15), at(11, 16, 13)),
       over: task("over", "지난 일", at(11, 16, 12)),
@@ -91,8 +91,14 @@ describe("the list", () => {
     const { container } = draw(tasks, day0(11, 16));
     expect(container.querySelector('[data-task-id="run"] .rp-tm')).toHaveClass("run");
     expect(container.querySelector('[data-task-id="over"] .rp-tm')).toHaveClass("over");
-    expect(container.querySelector(".rp-block-h")).toHaveTextContent("11월 16일 (월) · 오늘");
+    expect(container.querySelector(".rp-block-h")).toHaveTextContent("11.16 (월) · 오늘");
     const other = draw({}, new Date(2027, 11, 30).getTime());
-    expect(other.container.querySelector(".rp-block-h")).toHaveTextContent("2027년 12월 30일 (목)");
+    expect(other.container.querySelector(".rp-block-h")).toHaveTextContent("27.12.30 (목)");
+    // 년 월 일 (#113): the head and the "~" of a day before the end.
+    const ymd = draw({ c4: task("c4", "부모님 댁 방문", at(11, 20, 18), at(11, 16, 10)) }, day0(11, 16), { dateSep: "ymd", yearDigits: 4 });
+    expect(ymd.container.querySelector(".rp-block-h")).toHaveTextContent("11월 16일 (월) · 오늘");
+    expect(ymd.container.querySelector(".rp-tm")).toHaveTextContent("~11월 20일");
+    const ymdOther = draw({}, new Date(2027, 11, 30).getTime(), { dateSep: "ymd", yearDigits: 4 });
+    expect(ymdOther.container.querySelector(".rp-block-h")).toHaveTextContent("2027년 12월 30일 (목)");
   });
 });

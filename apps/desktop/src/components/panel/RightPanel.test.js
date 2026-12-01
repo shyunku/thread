@@ -206,14 +206,17 @@ test("wide: inline with the splitter", () => {
 test("detail rows: 기한 in the detail format, 반복 by the anchor, 카테고리 chips; no remaining time", () => {
   view();
   select("first");
-  expect(inPanel().getByRole("button", { name: "기한: 2026.10.21 오후 6:00" })).toBeInTheDocument();
+  expect(inPanel().getByRole("button", { name: "기한: 26.10.21 오후 6:00" })).toBeInTheDocument();
   expect(inPanel().getByRole("button", { name: "반복: 안 함" })).toBeInTheDocument();
   expect(inPanel().getByRole("button", { name: "카테고리: 개발" })).toBeInTheDocument();
   expect(panel()).not.toHaveTextContent("남음");
   select("repeat");
   expect(inPanel().getByRole("button", { name: "반복: 매주 수요일" })).toBeInTheDocument();
   act(() => { store.dispatch({ type: "prefs/setPrefs", payload: { timeFormat: "24" } }); });
-  expect(inPanel().getByRole("button", { name: "기한: 2026.10.21 08:00" })).toBeInTheDocument();
+  expect(inPanel().getByRole("button", { name: "기한: 26.10.21 08:00" })).toBeInTheDocument();
+  // The date as the date setting writes it, always with the year (#113).
+  act(() => { store.dispatch({ type: "prefs/setPrefs", payload: { dateSep: "ymd", yearDigits: 4 } }); });
+  expect(inPanel().getByRole("button", { name: "기한: 2026년 10월 21일 08:00" })).toBeInTheDocument();
 });
 
 test("기한 row → date picker below the row → setDue; a second click closes it", () => {
@@ -752,9 +755,14 @@ test("memo: one already over 10,000 (an older version, the phone) is never cut o
 test("stamp: 만든 날 · 마지막 수정, left out when unknown", () => {
   view();
   select("first");
-  expect(panel().querySelector(".rp-stamp")).toHaveTextContent("만든 날 10월 14일 · 마지막 수정 오늘 오전 10:12");
+  expect(panel().querySelector(".rp-stamp")).toHaveTextContent("만든 날 10.14 · 마지막 수정 오늘 오전 10:12");
   expect(stampText(null, NOW.getTime())).toBeNull();
-  expect(stampText(new Date(2025, 0, 2), NOW.getTime())).toBe("2025년 1월 2일");
+  // The date as the date setting writes it (#113), the year in another year.
+  expect(stampText(new Date(2025, 0, 2), NOW.getTime())).toBe("25.01.02");
+  expect(stampText(new Date(2025, 0, 2), NOW.getTime(), "12", false, { dateSep: "ymd", yearDigits: 4 })).toBe("2025년 1월 2일");
+  expect(stampText(at(-3, 21), NOW.getTime(), "12", true, { dateSep: "ymd" })).toBe("10월 18일");
+  act(() => { store.dispatch({ type: "prefs/setPrefs", payload: { dateSep: "ymd" } }); });
+  expect(panel().querySelector(".rp-stamp")).toHaveTextContent("만든 날 10월 14일 · 마지막 수정 오늘 오전 10:12");
   expect(stampText(at(-1, 21), NOW.getTime(), "24", true)).toBe("어제 21:00");
 });
 
@@ -765,10 +773,10 @@ test("calendar tab: mini month and the picked day shared through usePickedDay", 
   expect(p.querySelector(".tp-mm-c.picked")).toHaveAttribute("data-day", "2026-10-21");
   // Marks: open tasks today (one overdue: 운동 at 8:00, 9:00 is hidden).
   expect(p.querySelector('[data-day="2026-10-21"] i')).toHaveClass("over");
-  expect(p.querySelector(".rp-block-h")).toHaveTextContent("10월 21일 (수) · 오늘");
+  expect(p.querySelector(".rp-block-h")).toHaveTextContent("10.21 (수) · 오늘");
   fireEvent.click(within(p).getByRole("button", { name: "10월 23일 금요일" }));
   expect(dayProbe.pickedDay).toBe(new Date(2026, 9, 23).getTime());
-  expect(p.querySelector(".rp-block-h")).toHaveTextContent("10월 23일 (금)0개 남음");
+  expect(p.querySelector(".rp-block-h")).toHaveTextContent("10.23 (금)0개 남음");
   expect(p).toHaveTextContent("이날은 할 일이 없어요");
   act(() => dayProbe.setPickedDay(new Date(2026, 10, 3, 15)));
   expect(dayProbe.pickedDay).toBe(new Date(2026, 10, 3).getTime());
@@ -994,9 +1002,11 @@ test("no chosen time (23:59): the detail reads 하루 끝, the day list too; a s
   expect(item.querySelector(".rp-shield")).not.toBeNull();
   expect(item.querySelector(".rp-dot")).toBeNull();
   select("eod");
-  expect(inPanel().getByRole("button", { name: "기한: 2026.10.21 · 하루 끝" })).toBeInTheDocument();
+  expect(inPanel().getByRole("button", { name: "기한: 26.10.21 · 하루 끝" })).toBeInTheDocument();
   act(() => { store.dispatch({ type: "prefs/setPrefs", payload: { timeFormat: "24" } }); });
-  expect(inPanel().getByRole("button", { name: "기한: 2026.10.21 · 하루 끝" })).toBeInTheDocument();
+  expect(inPanel().getByRole("button", { name: "기한: 26.10.21 · 하루 끝" })).toBeInTheDocument();
+  act(() => { store.dispatch({ type: "prefs/setPrefs", payload: { dateSep: "ymd" } }); });
+  expect(inPanel().getByRole("button", { name: "기한: 26년 10월 21일 · 하루 끝" })).toBeInTheDocument();
 });
 
 test("the picked day follows today past midnight until another day is picked", () => {
@@ -1022,8 +1032,8 @@ test("a period: the row's text, 시작 · 끝 with bells, 진행, and the bell's
   expect(row("first").querySelector(".rcol .when")).toHaveTextContent("10.20 ~ 10.21");
   expect(row("first").querySelector(".rcol .left")).toHaveTextContent("3시간 30분 뒤 종료");
   select("first");
-  expect(inPanel().getByRole("button", { name: "시작: 2026.10.20 오전 9:00" })).toBeInTheDocument();
-  expect(inPanel().getByRole("button", { name: "끝: 2026.10.21 오후 6:00" })).toBeInTheDocument();
+  expect(inPanel().getByRole("button", { name: "시작: 26.10.20 오전 9:00" })).toBeInTheDocument();
+  expect(inPanel().getByRole("button", { name: "끝: 26.10.21 오후 6:00" })).toBeInTheDocument();
   expect(panel().querySelector(".rp-prog")).toHaveTextContent("진행2일 중 2일째");
   expect(inPanel().queryByRole("button", { name: /^기한:/ })).toBeNull();
   expect(inPanel().getByRole("button", { name: "시작 알림, 전체 설정 따름 (10분 전)" })).toBeInTheDocument();

@@ -1,7 +1,7 @@
 // Task time text for 설정 > 일반 > 시간 표시 (#101, #102).
 // #102: the task line shows the due date on top and the remaining time below (optional).
 // The old single choice (remaining time OR due) is only read to migrate saved prefs.
-import { dateFormatOptions, longDate, numericDate } from "./dateFormat";
+import { dateFormatOptions, numericDate, shortDate } from "./dateFormat";
 
 export const TIME_DISPLAYS = ["remain", "due"];
 export const REMAIN_FORMATS = ["simple", "normal", "detailed", "all"];
@@ -78,17 +78,18 @@ export function hasDueTime(due) {
   return !(date.getHours() === 23 && date.getMinutes() === 59);
 }
 
-// Detail panel: "2026.10.21 오후 5:30" / "2026.10.21 17:30".
-export function formatDueDetail(due, timeFormat = "12") {
+// Detail panel: the date with its year as the date setting writes it (#113), "26.10.21 오후 5:30" /
+// "26년 10월 21일 17:30". `dateFormat`: the date prefs (utils/dateFormat).
+export function formatDueDetail(due, timeFormat = "12", dateFormat) {
   const date = new Date(due);
-  return `${date.getFullYear()}.${pad(date.getMonth() + 1)}.${pad(date.getDate())} ${formatClock(date, timeFormat)}`;
+  return `${numericDate(date, true, dateFormat)} ${formatClock(date, timeFormat)}`;
 }
 
-// Quick-add chip: "10월 21일 오후 8시", or just "10월 21일" when no time was chosen; the year in
-// another year (#111).
-export function formatDueChip(due, timeFormat = "12", now = Date.now()) {
+// Quick-add chip: "10.21 오후 8시", or just "10.21" when no time was chosen; the date as the setting
+// writes it, the year in another year (#111, #113).
+export function formatDueChip(due, timeFormat = "12", now = Date.now(), dateFormat) {
   const date = new Date(due);
-  const day = longDate(date, now);
+  const day = shortDate(date, now, dateFormat);
   return hasDueTime(due) ? `${day} ${formatClockShort(date, timeFormat)}` : day;
 }
 
@@ -98,7 +99,8 @@ export function dayDifference(date, now) {
   return Math.round((start(date) - start(now)) / DAY);
 }
 
-// `dateFormat`: the numeric date prefs (utils/dateFormat) for 정확히, which always has the year.
+// `dateFormat`: the date prefs (utils/dateFormat): 정확히 always has the year; 묶음 맞춤 writes a day a
+// week away or more as the setting does (#113).
 export function formatDue(due, now, format = "group", timeFormat = "12", dateFormat) {
   const date = new Date(due);
   if (format === "group") {
@@ -108,7 +110,7 @@ export function formatDue(due, now, format = "group", timeFormat = "12", dateFor
     if (days === 1) return `내일 ${clock}`;
     if (days === -1) return `어제 ${clock}`;
     if (days > 1 && days < 7) return `${WEEKDAYS[date.getDay()]} ${clock}`;
-    return longDate(date, now);
+    return shortDate(date, now, dateFormat);
   }
   const exact = `${numericDate(date, true, dateFormat)} ${formatClock(date, timeFormat)}`;
   if (format === "exact") return exact;
@@ -138,7 +140,7 @@ export function timeDisplayOptions(prefs = {}) {
     remainFormat: REMAIN_FORMATS.includes(prefs.remainFormat) ? prefs.remainFormat : "normal",
     dueFormat: DUE_FORMATS.includes(prefs.dueFormat) ? prefs.dueFormat : "group",
     timeFormat: prefs.timeFormat === "24" ? "24" : "12",
-    ...dateFormatOptions(prefs), // #111: dateSep, yearDigits, datePad
+    ...dateFormatOptions(prefs), // #111, #113: dateSep, yearDigits, datePad, dateCompact
   };
 }
 

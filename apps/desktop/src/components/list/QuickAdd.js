@@ -122,7 +122,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   const due = dueMs(draft.due);
   const start = due === null ? null : dueMs(draft.start);
   const repeat = due === null ? null : normalRepeat(draft.repeat);
-  const dateText = due === null ? "" : start !== null ? periodChipText(start, due, tf, Date.now(), df) : formatDueChip(due, tf, Date.now());
+  const dateText = due === null ? "" : start !== null ? periodChipText(start, due, tf, Date.now(), df) : formatDueChip(due, tf, Date.now(), df);
 
   const add = () => {
     const text = title.trim();

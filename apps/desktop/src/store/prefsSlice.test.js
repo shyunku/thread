@@ -18,6 +18,21 @@ test("time display prefs default to 묶음 맞춤, 보통 and remaining time sho
   expect(prefsSelector({ prefs: { timeFormat: "24" } })).toMatchObject({ timeFormat: "24", showRemain: true, remainFormat: "normal", dueFormat: "group" });
 });
 
+test("년 월 일, 기간 줄여 쓰기 and the picker's own 12h / 24h (#113)", () => {
+  const initial = fresh();
+  expect(initial).toMatchObject({ dateSep: ".", dateCompact: true, pickerTimeFormat: null, timeFormat: "12" });
+  const next = prefsReducer(initial, setPrefs({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "24" }));
+  expect(next).toMatchObject({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "24", timeFormat: "12" });
+  const kept = prefsReducer(next, setPrefs({ dateSep: "년", dateCompact: "no", pickerTimeFormat: 24 }));
+  expect(kept).toMatchObject({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "24" });
+  expect(prefsReducer(kept, setPrefs({ pickerTimeFormat: null })).pickerTimeFormat).toBeNull();
+  // Saved before #113: the defaults; saved after: kept through the migration.
+  expect(migratePrefs({ dateSep: "/", timeFormat: "24" })).toMatchObject({ dateSep: "/", dateCompact: true, pickerTimeFormat: null });
+  expect(migratePrefs({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "12" })).toMatchObject({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "12" });
+  expect(prefsReducer(fresh(), setPrefs(prefsFromParams(new URLSearchParams("dateSep=ymd&dateCompact=false&pickerTimeFormat=24")))))
+    .toMatchObject({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "24" });
+});
+
 test("list view options have defaults and accept only their own values", () => {
   const initial = fresh();
   expect(initial).toMatchObject({ group: "date", noneTop: false, sort: "due", density: "normal", hideDone: false, groupClosed: { done: true } });

@@ -36,8 +36,11 @@ test("진행: days for several days, percent inside one, 완료 and 지남", () 
 });
 
 test("detail start, weekly repeat of a period, quick-add chip", () => {
-  expect(startDetailText(at(11, 9))).toBe("2026.11.09 · 하루 시작");
-  expect(startDetailText(at(11, 9, 9))).toBe("2026.11.09 오전 9:00");
+  // The detail's date has its year as the date setting writes it (#113).
+  expect(startDetailText(at(11, 9))).toBe("26.11.09 · 하루 시작");
+  expect(startDetailText(at(11, 9, 9))).toBe("26.11.09 오전 9:00");
+  expect(startDetailText(at(11, 9, 9), "24", { dateSep: "ymd", yearDigits: 4 })).toBe("2026년 11월 9일 09:00");
+  expect(startDetailText(at(11, 9), "12", { dateSep: "ymd" })).toBe("26년 11월 9일 · 하루 시작");
   const sprint = task(at(11, 9, 9), at(11, 13, 18));
   expect(periodRepeatName("week", sprint, at(11, 13, 18))).toBe("매주 · 월 ~ 금");
   expect(periodRepeatName("day", sprint, at(11, 13, 18))).toBe("매일");
@@ -49,10 +52,34 @@ test("detail start, weekly repeat of a period, quick-add chip", () => {
   const y = (year, m, d, h = 0) => new Date(year, m - 1, d, h).getTime();
   expect(periodChipText(y(2026, 12, 30), y(2027, 1, 2, 18), "12", NOW)).toBe("26.12.30 ~ 27.01.02 오후 6시");
   expect(periodChipText(y(2027, 3, 1, 9), y(2027, 3, 1, 12), "12", NOW, { dateSep: "/", yearDigits: 4, datePad: false })).toBe("2027/3/1 오전 9시 ~ 오후 12시");
+  // 년 월 일 (#113): the end leaves out what it shares with the start, unless 줄여 쓰기 is off.
+  const ymd = { dateSep: "ymd" };
+  expect(periodChipText(at(12, 7), end(12, 9), "12", NOW, ymd)).toBe("12월 7일 ~ 9일");
+  expect(periodChipText(at(11, 30, 14), at(12, 3, 9), "12", NOW, ymd)).toBe("11월 30일 오후 2시 ~ 12월 3일 오전 9시");
+  expect(periodChipText(at(11, 20, 14), at(11, 20, 17), "12", NOW, ymd)).toBe("11월 20일 오후 2시 ~ 오후 5시");
+  expect(periodChipText(y(2026, 12, 30), y(2027, 1, 2, 18), "12", NOW, ymd)).toBe("26년 12월 30일 ~ 27년 1월 2일 오후 6시");
+  expect(periodChipText(at(12, 7), end(12, 9), "12", NOW, { ...ymd, dateCompact: false })).toBe("12월 7일 ~ 12월 9일");
 });
 
 describe("dates of a row (#111)", () => {
   const y = (year, m, d, h = 0, min = 0) => new Date(year, m - 1, d, h, min).getTime();
+
+  test("년 월 일 (#113): the end leaves out the year and month it shares, unless 줄여 쓰기 is off", () => {
+    const ymd = { dateSep: "ymd" };
+    expect(periodText(task(at(12, 7), end(12, 9)), "12", NOW, ymd)).toBe("12월 7일 ~ 9일");
+    expect(periodText(task(at(11, 30), end(12, 3)), "12", NOW, ymd)).toBe("11월 30일 ~ 12월 3일");
+    expect(periodText(task(y(2028, 3, 1), y(2028, 3, 3, 23, 59)), "12", NOW, ymd)).toBe("28년 3월 1일 ~ 3일");
+    // Over a new year: in full, both with the year.
+    expect(periodText(task(at(12, 28), y(2027, 1, 8, 23, 59)), "12", NOW, ymd)).toBe("26년 12월 28일 ~ 27년 1월 8일");
+    expect(periodText(task(at(12, 7), end(12, 9)), "12", NOW, { ...ymd, dateCompact: false })).toBe("12월 7일 ~ 12월 9일");
+    expect(periodText(task(y(2028, 3, 1), y(2028, 3, 3, 23, 59)), "12", NOW, { ...ymd, dateCompact: false, yearDigits: 4 }))
+      .toBe("2028년 3월 1일 ~ 2028년 3월 3일");
+    // Dots and slashes are never shortened.
+    expect(periodText(task(at(12, 7), end(12, 9)), "12", NOW, { dateCompact: true })).toBe("12.07 ~ 12.09");
+    // Inside one day the day as the setting writes it; a date-only one its date.
+    expect(periodText(task(at(11, 24, 19), at(11, 24, 21)), "12", NOW, ymd)).toBe("11월 24일 오후 7시 ~ 9시");
+    expect(periodText(task(at(11, 24), end(11, 24)), "12", NOW, ymd)).toBe("11월 24일");
+  });
   const day = (offset, h, min = 0) => at(11, 10 + offset, h, min); // from NOW (Tue 11/10)
 
   test("a period inside one day says its day like a due row", () => {
@@ -86,8 +113,8 @@ describe("dates of a row (#111)", () => {
     const zero = at(11, 12, 0) + 1;
     expect(periodText(task(zero, at(11, 12, 3)), "12", NOW)).toBe("목 오전 12시 ~ 3시");
     expect(periodText(task(at(11, 12, 0), at(11, 12, 3)), "12", NOW)).toBe("11.12");
-    expect(startDetailText(zero)).toBe("2026.11.12 오전 12:00");
-    expect(startDetailText(at(11, 12, 0))).toBe("2026.11.12 · 하루 시작");
+    expect(startDetailText(zero)).toBe("26.11.12 오전 12:00");
+    expect(startDetailText(at(11, 12, 0))).toBe("26.11.12 · 하루 시작");
     expect(periodProgress(task(zero, at(11, 12, 3)), NOW)).toMatchObject({ label: "1일 10시간 뒤 시작" });
     expect(periodProgress(task(at(11, 10, 0) + 1, at(11, 10, 3)), at(11, 10, 1, 30)).label).toBe("50% · 1시간 30분 뒤 종료");
   });

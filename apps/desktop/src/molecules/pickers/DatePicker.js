@@ -1,9 +1,9 @@
 import { useId, useRef, useState } from "react";
-import { isOtherYear, numericDate, rangeHasYear } from "utils/dateFormat";
+import { isOtherYear, numericDate, rangeEndDate, rangeHasYear } from "utils/dateFormat";
 import { dayLabel, quickDays } from "utils/dateGroups";
 import { hasStartTime } from "utils/taskPeriod";
 import { dueMs, formatClock, formatMinuteOfDay, hasDueTime } from "utils/timeDisplay";
-import { useDateFormat, useTimeFormat, useWeekStart } from "utils/timeFormat";
+import { useDateFormat, usePickerTimeFormat, useTimeFormat, useWeekStart } from "utils/timeFormat";
 import { CloseIcon, TickIcon } from "./icons";
 import MiniMonth from "./MiniMonth";
 import parseDue, { INVALID, parsePeriod } from "./parseDue";
@@ -11,8 +11,6 @@ import Popover from "./Popover";
 
 const WEEKDAYS = "일월화수목금토";
 export const END_OF_DAY = 1439; // minutes; a due at 23:59 means "no time"
-const PRESETS = [540, 720, 1080, 1260];
-const START_PRESETS = [540, 720, 840, 1080];
 const START_ON = 540; // the start's time switch turns on at 오전 9시
 const pad = (n) => String(n).padStart(2, "0");
 const midnight = (value) => { const d = new Date(value); d.setHours(0, 0, 0, 0); return d; };
@@ -115,7 +113,9 @@ const monthOf = (day) => ({ year: day.getFullYear(), month: day.getMonth() });
 // repeating task keeps its anchor.
 // value: the due timestamp or null; start: the period's start or null; initialDay: the day to
 // start on when there is no due (e.g. the picked calendar day). timeFormat ("12" | "24") and
-// weekStart (0 | 1) default to the prefs. anchor/placement/offset/gap: see Popover.
+// weekStart (0 | 1) default to the prefs. The 12h / 24h toggle by the time switch (#113) keeps
+// the picker's own format (prefs pickerTimeFormat), which then wins over timeFormat; the app's
+// 시각 형식 stays. No time presets (#113): the switch off is 하루 시작 / 하루 끝. anchor/placement/offset/gap: see Popover.
 // The text field next to 오늘 · 내일 (#106.7) is read on Enter (#110): a period ("11/20~23",
 // parsePeriod) fills both fields, a date (parseDue) the active one, and the picker stays open.
 // While typing, the line only previews what Enter would pick. Enter on an empty field applies
@@ -125,7 +125,8 @@ export default function DatePicker({
   anchor, placement = "bottom-start", offset, gap, returnFocus, ignoreOutside,
 }) {
   const prefTf = useTimeFormat(), prefWs = useWeekStart(), df = useDateFormat();
-  const tf = timeFormat === "24" || timeFormat === "12" ? timeFormat : prefTf;
+  const [ownTf, setOwnTf] = usePickerTimeFormat();
+  const tf = ownTf ?? (timeFormat === "24" || timeFormat === "12" ? timeFormat : prefTf);
   const ws = weekStart === 0 || weekStart === 1 ? weekStart : prefWs;
   const [today] = useState(() => (now ?? Date.now()));
   const [opened] = useState(() => {
@@ -265,18 +266,20 @@ export default function DatePicker({
 
   const clockOf = (mins) => formatClock(new Date(2000, 0, 1, Math.floor(mins / 60), mins % 60), tf);
   const shortOf = (mins) => formatMinuteOfDay(mins, tf, true);
-  // The fields' dates (#111): numeric as the date setting says, the year on both when either side
+  // The fields' dates (#111): as the date setting writes them, the year on both when either side
   // is not this year (only the end's year without a start).
   const withYear = period ? rangeHasYear(start.day, end.day, today) : isOtherYear(end.day, today);
   const fieldDate = (day) => `${numericDate(day, withYear, df)} (${WEEKDAYS[day.getDay()]})`;
   const fieldDay = (f) => `${fieldDate(f.day)}${f.on ? ` ${shortOf(f.minutes)}` : ""}`;
+  // The summary's end leaves out what it shares with the start under 년 월 일 (#113, "~ 9일 (수)").
+  const endDay = (f) => `${rangeEndDate(start.day, f.day, withYear, df)} (${WEEKDAYS[f.day.getDay()]})${f.on ? ` ${shortOf(f.minutes)}` : ""}`;
   // A period's summary may wrap between its two sides (a four-digit year), never inside one.
   const summary = period
-    ? <><span className="nw">{fieldDay(start)}</span> ~ <span className="nw">{sameDay(start.day, end.day) ? (end.on ? shortOf(end.minutes) : "하루 끝") : fieldDay(end)}</span></>
-    : `${dayLabel(end.day, today)}${end.on ? ` ${clockOf(end.minutes)}` : " · 하루 끝까지"}`;
+    ? <><span className="nw">{fieldDay(start)}</span> ~ <span className="nw">{sameDay(start.day, end.day) ? (end.on ? shortOf(end.minutes) : "하루 끝") : endDay(end)}</span></>
+    : `${dayLabel(end.day, today, df)}${end.on ? ` ${clockOf(end.minutes)}` : " · 하루 끝까지"}`;
   // 오늘 · 내일 only: the text field takes the place of the other quick days (#106.7).
-  const quick = quickDays(today, ws).filter((q) => q.id === "today" || q.id === "tomorrow");
-  const dayText = (d, mins, short) => `${dayLabel(d, today)}${mins !== null ? ` ${short ? shortOf(mins) : clockOf(mins)}` : ""}`;
+  const quick = quickDays(today, ws, df).filter((q) => q.id === "today" || q.id === "tomorrow");
+  const dayText = (d, mins, short) => `${dayLabel(d, today, df)}${mins !== null ? ` ${short ? shortOf(mins) : clockOf(mins)}` : ""}`;
   const fieldText = (f) => dayText(f.day, f.on ? f.minutes : null, true);
   const got = parsed && parsed !== INVALID ? parsed : null;
   const failed = showBad && (parsed === false || parsed === INVALID);
@@ -285,9 +288,6 @@ export default function DatePicker({
     : got?.start ? <><TickIcon size={12} /><span>{fieldText(got.start)} ~ {fieldText(got.end)} · Enter</span></>
       : got ? <><TickIcon size={12} /><span>{dayText(got.day, got.minutes)} · Enter</span></>
         : <span>날짜나 기간(~, 부터 · 까지)을 적고 Enter를 누르세요</span>;
-  const presets = active === "start"
-    ? START_PRESETS.map((v) => [v, formatMinuteOfDay(v, tf)])
-    : [...PRESETS.map((v) => [v, formatMinuteOfDay(v, tf)]), [END_OF_DAY, "하루 끝"]];
   const title = period ? "기간 정하기" : "기한 정하기";
 
   const fieldBox = (k) => {
@@ -306,7 +306,7 @@ export default function DatePicker({
     }
     const time = f.on ? clockOf(f.minutes) : k === "start" ? "하루 시작" : "하루 끝";
     return (
-      <div role="button" tabIndex={0} className={"dp-fd" + (isOn ? " on" : "")} aria-pressed={isOn} aria-label={`${name} ${dayLabel(f.day, today)} ${time}`} onClick={() => choose(k)} onKeyDown={keys}>
+      <div role="button" tabIndex={0} className={"dp-fd" + (isOn ? " on" : "")} aria-pressed={isOn} aria-label={`${name} ${dayLabel(f.day, today, df)} ${time}`} onClick={() => choose(k)} onKeyDown={keys}>
         <small>{name}</small><b>{fieldDate(f.day)}</b><span>{time}</span>
         {k === "start" && (
           <button type="button" className="fx" aria-label="시작 빼기" data-tip="시작 빼기" onClick={(event) => { event.stopPropagation(); removeStart(); }}>
@@ -377,29 +377,27 @@ export default function DatePicker({
         <div className="dp-time">
           <div className="dp-row">
             <span id={timeLabel}>{period ? `${active === "start" ? "시작" : "끝"} 시간` : "시간"}</span>
+            <span className="tf-tg" role="group" aria-label="날짜 고르기 시간 형식" data-tip="날짜 고르기에서 쓸 시간 형식">
+              {["12", "24"].map((v) => (
+                <button key={v} type="button" className={tf === v ? "on" : ""} aria-pressed={tf === v} onClick={() => setOwnTf(v)}>{v}h</button>
+              ))}
+            </span>
             <button type="button" role="switch" aria-checked={on} aria-labelledby={timeLabel} className={`dp-sw${on ? " on" : ""}`} data-tip="시간 정하기" onClick={toggleTime}><i /></button>
           </div>
           {on ? (
-            <>
-              <div className="dp-field" key={active}>
-                {tf !== "24" && (
-                  <span className="dp-seg" role="group" aria-label="오전 또는 오후">
-                    <button type="button" className={pm ? "" : "on"} aria-pressed={!pm} onClick={() => setHalf(false)}>오전</button>
-                    <button type="button" className={pm ? "on" : ""} aria-pressed={pm} onClick={() => setHalf(true)}>오후</button>
-                  </span>
-                )}
-                {tf === "24"
-                  ? <NumberField value={h} min={0} max={23} padded label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />
-                  : <NumberField value={h12} min={1} max={12} zero label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />}
-                <span className="dp-colon">:</span>
-                <NumberField value={m} min={0} max={59} padded label="분" onChange={setMinute} inputRef={minuteRef} />
-              </div>
-              <div className="dp-quick">
-                {presets.map(([v, l]) => (
-                  <button key={v} type="button" className={`dp-chip${minutes === v ? " on" : ""}`} aria-pressed={minutes === v} onClick={() => setMinutes(v)}>{l}</button>
-                ))}
-              </div>
-            </>
+            <div className="dp-field" key={active}>
+              {tf !== "24" && (
+                <span className="dp-seg" role="group" aria-label="오전 또는 오후">
+                  <button type="button" className={pm ? "" : "on"} aria-pressed={!pm} onClick={() => setHalf(false)}>오전</button>
+                  <button type="button" className={pm ? "on" : ""} aria-pressed={pm} onClick={() => setHalf(true)}>오후</button>
+                </span>
+              )}
+              {tf === "24"
+                ? <NumberField value={h} min={0} max={23} padded label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />
+                : <NumberField value={h12} min={1} max={12} zero label="시" onChange={setHour} onFilled={() => minuteRef.current?.focus()} />}
+              <span className="dp-colon">:</span>
+              <NumberField value={m} min={0} max={59} padded label="분" onChange={setMinute} inputRef={minuteRef} />
+            </div>
           ) : active === "start" ? (
             <p className="dp-note">시간 없이 그날 시작({clockOf(0)})부터예요.<br />켜면 시각을 바꿀 수 있어요.</p>
           ) : (

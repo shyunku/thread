@@ -50,7 +50,7 @@ test("시간 표시 picks the due and remaining formats and the 보이기 switch
     expect([...due.querySelectorAll("[role=radio]")].map((radio) => radio.getAttribute("aria-label"))).toEqual(["묶음 맞춤", "간단히", "자동", "정확히", "자세히"]);
     expect(within(due).getByRole("radio", { name: "묶음 맞춤" })).toHaveAttribute("aria-checked", "true");
     expect(within(due).getByText("새 기본값")).toBeInTheDocument();
-    expect(within(due).getByRole("radio", { name: "묶음 맞춤" })).toHaveAccessibleDescription("오후 9시 · 금 오후 7시 · 10월 16일");
+    expect(within(due).getByRole("radio", { name: "묶음 맞춤" })).toHaveAccessibleDescription("오후 9시 · 금 오후 7시 · 10.16");
     expect(within(due).getByRole("radio", { name: "자동" })).toHaveAccessibleDescription("오늘 오후 9시 · 금요일 오후 7시 · 26.10.16 오후 6:00");
 
     const remain = screen.getByRole("radiogroup", { name: "남은 시간 표시 방식" });
@@ -82,7 +82,7 @@ test("시간 표시 picks the due and remaining formats and the 보이기 switch
 
     fireEvent.click(screen.getByRole("radio", { name: "24시간" }));
     expect(row("분기 회고 자료 정리").querySelector(".time-preview__due")).toHaveTextContent("17:58");
-    expect(within(due).getByRole("radio", { name: "묶음 맞춤" })).toHaveAccessibleDescription("21:00 · 금 19:00 · 10월 16일");
+    expect(within(due).getByRole("radio", { name: "묶음 맞춤" })).toHaveAccessibleDescription("21:00 · 금 19:00 · 10.16");
     fireEvent.click(within(due).getByRole("radio", { name: "정확히" }));
     expect(s.getState().prefs).toMatchObject({ showRemain: false, remainFormat: "all", dueFormat: "exact", timeFormat: "24" });
     expect(row("분기 회고 자료 정리").querySelector(".time-preview__due")).toHaveTextContent("26.10.07 17:58");
@@ -123,6 +123,72 @@ test("시간 표시 > 날짜: the separator, the year's digits and the 0 padding
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("시간 표시 > 날짜: 년 월 일 with its 기간 줄여 쓰기 row, no 0 padding (#113)", () => {
+  jest.useFakeTimers().setSystemTime(new Date(2026, 10, 16, 13, 20));
+  try {
+    const { store: s } = wrap(<SettingCommon />);
+    const sep = screen.getByRole("radiogroup", { name: "날짜 구분 기호" });
+    expect(within(sep).getAllByRole("radio").map((radio) => radio.getAttribute("aria-label"))).toEqual(["점", "빗금", "년 월 일"]);
+    expect(within(sep).getByRole("radio", { name: "년 월 일" })).toHaveAccessibleDescription("11월 18일 · 28년 3월 1일 · 26년 11월 2일 ~ 27년 2월 28일");
+    // The 기간 row is only there under 년 월 일.
+    expect(screen.queryByRole("switch", { name: "기간 줄여 쓰기" })).toBeNull();
+    expect(screen.queryByText("끝 날짜에서 시작과 같은 해 · 달을 빼요")).toBeNull();
+    expect(screen.queryByText("년 월 일에는 쓰지 않아요")).toBeNull();
+    expect(screen.getByRole("switch", { name: "한 자리 수 앞에 0 채우기" })).toBeEnabled();
+
+    fireEvent.click(within(sep).getByRole("radio", { name: "년 월 일" }));
+    expect(s.getState().prefs).toMatchObject({ dateSep: "ymd", dateCompact: true });
+    const compact = screen.getByRole("switch", { name: "기간 줄여 쓰기" });
+    expect(compact).toHaveAttribute("aria-checked", "true");
+    const period = compact.closest(".time-display__period");
+    // Right under the separator choices, before 연도 자릿수.
+    expect(sep.nextElementSibling).toBe(period);
+    expect(period).toHaveTextContent("기간끝 날짜에서 시작과 같은 해 · 달을 빼요줄여 쓰기");
+    expect(period.querySelector(".time-display__hint")).toHaveTextContent("12월 7일 ~ 9일 · 11월 30일 ~ 12월 3일 · 28년 3월 1일 ~ 3일");
+    const hint = [...document.querySelectorAll(".time-display__hint")].pop();
+    expect(hint).toHaveTextContent("11월 18일 · 28년 3월 1일 · 26년 11월 2일 ~ 27년 2월 28일");
+    // 0 채우기 is off for 년 월 일 and says so; its stored value stays.
+    const pad = screen.getByRole("switch", { name: "한 자리 수 앞에 0 채우기" });
+    expect(pad).toBeDisabled();
+    expect(pad.closest(".time-display__label")).toHaveClass("time-display__label--off");
+    expect(screen.getByText("년 월 일에는 쓰지 않아요")).toBeInTheDocument();
+    expect(s.getState().prefs.datePad).toBe(true);
+    // The preview's period over the new year is written in full.
+    const trip = [...document.querySelectorAll(".time-preview__row")].find((el) => el.textContent.includes("겨울 가족 여행"));
+    expect(trip.querySelector(".time-preview__due")).toHaveTextContent("27년 12월 30일 ~ 28년 1월 2일");
+
+    fireEvent.click(compact);
+    expect(s.getState().prefs.dateCompact).toBe(false);
+    expect(period.querySelector(".time-display__hint")).toHaveTextContent("12월 7일 ~ 12월 9일 · 11월 30일 ~ 12월 3일 · 28년 3월 1일 ~ 28년 3월 3일");
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "연도 자릿수" })).getByRole("radio", { name: "네 자리" }));
+    expect(period.querySelector(".time-display__hint")).toHaveTextContent("2028년 3월 1일 ~ 2028년 3월 3일");
+
+    // Back to 점: the row goes, 0 채우기 is on again; 줄여 쓰기 is kept for next time.
+    fireEvent.click(within(sep).getByRole("radio", { name: "점" }));
+    expect(screen.queryByRole("switch", { name: "기간 줄여 쓰기" })).toBeNull();
+    expect(screen.getByRole("switch", { name: "한 자리 수 앞에 0 채우기" })).toBeEnabled();
+    expect(s.getState().prefs).toMatchObject({ dateSep: ".", dateCompact: false });
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("시각 형식 names the date picker's own 12h / 24h when it differs (#113)", () => {
+  const s = store();
+  const { rerender } = wrap(<SettingCommon />, s);
+  const desc = () => screen.getByRole("radiogroup", { name: "시각 형식" }).closest(".settings-row").querySelector(".settings-row__desc");
+  expect(desc()).toHaveTextContent(/^오후 3시 \/ 15시$/);
+  act(() => { s.dispatch({ type: "prefs/setPrefs", payload: { pickerTimeFormat: "24" } }); });
+  rerender(<Provider store={s}><SettingCommon /></Provider>);
+  expect(desc()).toHaveTextContent("오후 3시 / 15시 · 날짜 고르기는 24시간 (창에서 따로 정함)");
+  // The same as 시각 형식: nothing to name.
+  fireEvent.click(screen.getByRole("radio", { name: "24시간" }));
+  expect(desc()).toHaveTextContent(/^오후 3시 \/ 15시$/);
+  fireEvent.click(screen.getByRole("radio", { name: "12시간" }));
+  expect(desc()).toHaveTextContent("날짜 고르기는 24시간 (창에서 따로 정함)");
+  expect(s.getState().prefs).toMatchObject({ timeFormat: "12", pickerTimeFormat: "24" });
 });
 
 test("system toggles save through main and show the restart notice for hardware acceleration", () => {
