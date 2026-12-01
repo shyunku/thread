@@ -1,0 +1,1528 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread PC 2.6.3 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<style>
+  /* Oxanium with the vertical metrics the app uses (fonts.scss), so Korean from Noto Sans KR sits centred. */
+  @font-face { font-family: 'Oxanium'; font-style: normal; font-weight: 300 700; font-display: swap;
+    ascent-override: 95%; descent-override: 5%; line-gap-override: 0%;
+    src: url(https://fonts.gstatic.com/s/oxanium/v21/RrQQboN_4yJ0JmiMe2zE0YBB.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: 'Oxanium'; font-style: normal; font-weight: 300 700; font-display: swap;
+    ascent-override: 95%; descent-override: 5%; line-gap-override: 0%;
+    src: url(https://fonts.gstatic.com/s/oxanium/v21/RrQQboN_4yJ0JmiMe2LE0Q.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+  :root {
+    --page: #0b0d10;
+    /* apps/desktop/src/styles/index.scss with the main-screen (.main-scope) values. */
+    --canvas: #101216; --panel: #14171d; --surface: #1a1e25; --hover: #1d2129; --border: #2b303b;
+    --text: #edf1f7; --secondary: #a3acbb; --muted: #7f8a9c; --accent: #6294ff; --selected: #253858;
+    --success: #70d5a0; --warning: #edbc72; --danger: #f0838b;
+    --raise: #222731; --line: #232831; --faint: #5f697a; --accent-soft: #1b2741; --star: #f2c14e;
+    --side-x: 20px; --main-x: 40px; --row-x: 22px; --ck: 20px; --ck-gap: 12px; --panel-x: 20px; --in: 12px; --radius: 10px;
+    --pop: #1e2430; --picked: #3d6fe6; --picked-h: #4a7cf0;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font: 14px/1.5 Pretendard, "Malgun Gothic", "Segoe UI", sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  svg { display: block; flex: none; }
+
+  /* One screen: the main window at real size, notes on the right at full height. */
+  html, body { height: 100%; }
+  body { overflow: hidden; }
+  .stage { display: flex; gap: 28px; align-items: flex-start; height: 100%; padding: 16px; }
+  .pieces { display: flex; gap: 28px; align-items: flex-start; flex: none; }
+
+  .notes { display: flex; flex-direction: column; width: 400px; height: 100%; min-height: 0; flex: none; padding: 14px 0 0; border: 1px solid #2b303b; border-radius: 12px; background: #12151b; color: #a0aaba; font-size: 13px; }
+  .notes .n-top { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; border-bottom: 1px solid #242a35; }
+  .notes .n-copy { flex: none; padding: 6px 12px; border: 0; border-radius: 8px; background: #3d6fe0; color: #fff; font-size: 12.5px; font-weight: 600; }
+  .notes .n-copy.done { background: #2f9e6a; }
+  .notes .hint { margin: 0; color: #8b95a7; font-size: 12px; line-height: 1.45; }
+  .notes kbd { padding: 0 4px; border: 1px solid #3a4252; border-radius: 4px; font: inherit; font-size: 11px; color: #cfd6e2; }
+  .notes .n-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .notes .n-item { padding: 12px 0 10px; }
+  .notes .n-item + .n-item { border-top: 1px solid #2a303c; }
+  .notes h4 { margin: 2px 6px 4px; font-size: 13px; color: #edf1f7; font-weight: 600; }
+  .notes .n-row { display: grid; grid-template-columns: 1fr; gap: 2px; width: 100%; cursor: pointer; margin: 2px 0; padding: 7px 8px; border: 0; border-radius: 8px; background: transparent; color: #cfd6e2; text-align: left; font-size: 12.5px; }
+  .notes .n-row:hover { background: #1c222c; }
+  .notes .n-row.on { background: #22324f; color: #fff; }
+  .notes .n-nm { font-weight: 600; }
+  .notes .n-ds { color: #8b95a7; font-size: 12px; }
+  .notes .n-row.on .n-ds { color: #b9c6dc; }
+  .notes .n-cm { display: block; margin-top: 6px; width: 100%; min-height: 30px; padding: 5px 8px; border: 1px solid #3a4a66; border-radius: 6px; background: #151b26; color: #edf1f7; font-size: 12.5px; line-height: 1.5; outline: none; cursor: text; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .notes .n-cm:focus { border-color: #6fa0ff; }
+  .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; font-weight: 600; line-height: 17px; vertical-align: 1px; }
+  .badge.old { background: #2c323d; color: #aab4c4; }
+  .badge.rec { background: #1d4a35; color: #7fe0ae; }
+  .notes .n-new { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #242a35; cursor: pointer; user-select: none; }
+  .notes .n-new input { accent-color: #3ddc84; }
+  body.show-new .win .is-new { outline: 2px solid #3ddc84; outline-offset: 1px; }
+  body.show-new .win .is-new.in { outline-offset: -2px; }
+
+  /* Shift + hover pickers. */
+  body.shift-on .win .hot { outline: 1px dashed #9aa4b699; outline-offset: -1px; }
+  body.shift-on .win [data-opts] { outline: 2px dashed #6fa0ff; outline-offset: -2px; }
+  body.shift-on .win .ck.hot { outline-offset: 2px; }
+  .opt-pop { position: fixed; z-index: 500; display: none; min-width: 180px; max-width: 420px; padding: 8px; border: 1px solid #3a5486; border-radius: 10px; background: #161b24f5; box-shadow: 0 12px 32px #000b; font-size: 12.5px; color: #cfd6e2; }
+  .opt-pop.on { display: block; }
+  .opt-pop b { display: block; margin: 0 4px 6px; font-size: 11.5px; color: #8b95a7; font-weight: 600; }
+  .opt-pop button { display: block; width: 100%; margin: 2px 0; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+  .opt-pop button:hover { background: #232a37; }
+  .opt-pop button.on { background: #253858; color: #fff; }
+
+  /* App tooltip (Tooltip.scss). */
+  .thread-tooltip { position: fixed; z-index: 400; padding: 6px 9px; border: 1px solid #46536a; border-radius: 6px; background: #101720; color: #edf1f7; font: 12px/1.4 "Oxanium", "Noto Sans KR", sans-serif; white-space: nowrap; pointer-events: none; display: none; }
+  .thread-tooltip.on { display: block; }
+
+  /* ---------- Window ---------- */
+  .win, .win button, .win input, .win textarea { font-family: "Oxanium", "Noto Sans KR", sans-serif; }
+  .win { position: relative; display: flex; flex-direction: column; border: 1px solid #2b303b; border-radius: 10px; overflow: hidden; background: var(--canvas); color: var(--text); flex: none; word-break: keep-all; overflow-wrap: break-word; font-size: 14px; line-height: 1.5; }
+  :where(.win) :where(button) { appearance: none; margin: 0; padding: 0; border: 0; background: none; text-align: left; }
+
+  .top { height: 42px; flex: none; display: flex; align-items: center; background: #13161b; border-bottom: 1px solid var(--border); position: relative; }
+  .top .brand { display: flex; align-items: center; gap: 9px; padding: 0 12px; }
+  .top .brand img { width: 26px; height: 26px; object-fit: contain; }
+  .top .ver { font-size: 12px; font-weight: 500; color: var(--muted); white-space: nowrap; }
+  .top .search { position: absolute; left: 50%; transform: translateX(-50%); width: 470px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--secondary); font-size: 12px; }
+  .top .search .ph { flex: 1; color: var(--muted); }
+  .top kbd { font: inherit; font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; line-height: 1; }
+  .top .lock { position: absolute; top: 7px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: #7da8ff; background: #6294ff24; cursor: pointer; }
+  .top .wc { display: flex; align-self: stretch; margin-left: auto; }
+  .top .wc span { width: 44px; display: grid; place-items: center; color: var(--secondary); }
+  .body { flex: 1; min-height: 0; display: flex; position: relative; }
+
+  /* Sidebar (LeftSidebar.scss, Clock.scss). */
+  .side { position: relative; width: 232px; flex: none; display: flex; flex-direction: column; background: var(--panel); padding: 12px calc(var(--side-x) - 10px) 10px; overflow: hidden; }
+  .side-clock { flex: none; margin: 0 0 14px; padding: 12px 14px 9px; border-radius: 10px; background: var(--surface); }
+  .side-clock .cd { display: block; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; }
+  .side-clock b { display: block; margin-top: 6px; font-size: 24px; line-height: 30px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; white-space: nowrap; }
+  .side-clock b small { font-size: 16px; font-weight: 500; color: var(--muted); margin-left: 1px; }
+  .side-scroll { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .grp { display: flex; align-items: center; flex: none; height: 28px; margin-top: 16px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+  .grp-add { margin-left: auto; width: 16px; height: 28px; display: grid; justify-items: end; align-items: center; cursor: pointer; }
+  .side-row { display: flex; align-items: center; flex: none; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 13.5px; white-space: nowrap; cursor: pointer; position: relative; user-select: none; }
+  .side-row:hover { background: var(--hover); }
+  .side-row.on { background: var(--raise); color: var(--text); }
+  .side-row .ic { width: 18px; height: 18px; display: grid; place-items: center; color: var(--muted); flex: none; }
+  .side-row.on .ic { color: var(--text); }
+  .side-row .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .side-row .n { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 16px; text-align: right; }
+  .side-row .n.due { color: var(--danger); }
+  .side-row .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .side-row.cat-row { gap: 7px; }
+  .side .foot { flex: none; margin: 0 calc(10px - var(--side-x)) -10px; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 var(--side-x); border-top: 1px solid var(--line); background: #0e1014; }
+  .side .foot .av-w { position: relative; flex: none; display: grid; }
+  .side .foot .av { width: 32px; height: 32px; border-radius: 50%; background: #2a3242; display: grid; place-items: center; font-size: 13px; color: var(--secondary); }
+  .side .foot .sync-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px #0e1014; }
+  .side .foot .who { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.3; }
+  .side .foot .who .name { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
+  .side .foot .who small { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side .foot .gear { width: 28px; height: 28px; margin-right: -5px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); cursor: pointer; }
+  .side .foot .gear:hover { background: var(--hover); color: var(--text); }
+
+  /* List pane (TodoContent.scss, TaskListView.scss, TaskRow.scss). */
+  .tc { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; }
+  .tc-head { flex: none; padding: var(--main-x) var(--main-x) 0; }
+  .tc-row1 { display: flex; align-items: center; gap: 8px; height: 32px; }
+  .tc-title { margin: 0; font-size: 22px; line-height: 32px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .tc-jump { display: flex; align-items: center; gap: 4px; height: 32px; margin-left: -8px; padding: 0 6px 0 8px; border-radius: 8px; font-size: 22px; font-weight: 700; cursor: pointer; }
+  .tc-jump:hover { background: var(--raise); }
+  .tc-jump .c { color: var(--muted); }
+  .tc-nav { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
+  .tc-finding { margin: 2px 0 0; font-size: 13px; line-height: 20px; color: var(--secondary); white-space: nowrap; }
+  .tc-finding b { color: var(--danger); font-weight: 600; }
+  .tc-push { margin-left: auto; }
+  .tc-seg { display: flex; gap: 2px; height: 32px; padding: 2px; border-radius: 8px; background: var(--surface); }
+  .tc-seg span { display: grid; place-items: center; width: 32px; border-radius: 6px; color: var(--secondary); cursor: pointer; }
+  .tc-seg span.on { background: var(--raise); color: var(--text); }
+  .tc-ghost { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: 8px; color: var(--secondary); cursor: pointer; font-size: 13px; }
+  .tc-ghost.txt { padding: 0 10px; }
+  .tc-ghost:hover { background: var(--hover); }
+  .tc-row1 > .tc-ghost:last-child { margin-right: -8px; }
+  .tc-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 12px var(--main-x) 8px; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .tl-sec { display: flex; align-items: center; gap: 8px; width: 100%; height: 36px; margin-top: 20px; padding: 0 var(--row-x) 0 0; font-size: 13.5px; font-weight: 700; color: var(--text); cursor: pointer; }
+  .tl-group:first-child > .tl-sec { margin-top: 4px; }
+  .tl-sec .tl-c { min-width: 22px; height: 20px; padding: 2px 7px 0; display: grid; place-items: center; border-radius: 10px; background: var(--raise); color: var(--secondary); font-size: 11.5px; font-weight: 600; }
+  .tl-sec .tl-tog { margin-left: auto; width: 28px; height: 28px; margin-right: -6px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); }
+  .tl-sec.shut .tl-tog svg { transform: rotate(-90deg); }
+  .tl-sec.over { color: var(--danger); }
+  .tl-sec.over .tl-c { background: #3a2226; color: var(--danger); }
+  .tl-sec.prog { color: #a9c3ff; }
+  .tl-sec.prog .tl-c { background: #1f2c48; color: #a9c3ff; }
+  .tl-box { border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .task-row { display: flex; align-items: flex-start; gap: var(--ck-gap); min-height: 64px; padding: 12px var(--row-x); cursor: pointer; position: relative; }
+  .task-row:hover { background: var(--raise); }
+  .task-row.sel { background: var(--accent-soft); }
+  .task-row + .task-row::before { content: ""; position: absolute; left: calc(14px + var(--ck) + var(--ck-gap)); right: 14px; top: 0; height: 1px; background: var(--line); }
+  .task-row:hover::before, .task-row.sel::before, .task-row:hover + .task-row::before, .task-row.sel + .task-row::before { display: none; }
+  .ck { width: var(--ck); height: var(--ck); flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid #5a6475 !important; color: #fff; cursor: pointer; }
+  .ck svg { opacity: 0; }
+  .ck:not(.done):hover { border-color: var(--accent) !important; background: #6294ff1f !important; color: var(--accent); }
+  .ck:not(.done):hover svg { opacity: .7; }
+  .ck.done { background: var(--accent) !important; border-color: var(--accent) !important; }
+  .ck.done svg { opacity: 1; }
+  .task-row > .ck { align-self: center; }
+  .task-row .tx { flex: 1; min-width: 0; }
+  .task-row.no-meta > .tx { align-self: center; }
+  .task-row .t { font-size: 14px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-row.done .t { color: var(--muted); text-decoration: line-through; }
+  .task-row .meta { display: flex; align-items: center; gap: 12px; margin-top: 2px; height: 18px; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .task-row .meta > span { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+  .task-row .meta i { font-style: normal; }
+  .task-row .meta .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .task-row .meta b { font-weight: 400; }
+  .task-row .rcol { min-width: 112px; flex: none; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; align-self: center; }
+  .task-row .rcol .when { display: block; font-size: 13px; line-height: 20px; color: var(--secondary); }
+  .task-row .rcol .left { display: flex; justify-content: flex-end; align-items: center; gap: 6px; font-size: 12px; line-height: 18px; margin-top: 2px; color: var(--muted); }
+  .task-row .rcol .when.over { color: var(--danger); } .task-row .rcol .left.over { color: #cf7a81; }
+  .task-row .rcol .left.soon { color: #a9c3ff; }
+  .pbar { width: 46px; height: 4px; border-radius: 2px; background: #2c3341; overflow: hidden; flex: none; }
+  .pbar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+  .st { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 7px; color: #4d5666; cursor: pointer; }
+  .st.on { color: var(--star); }
+  .task-row > .st { margin: 0 -6px 0 0; align-self: center; }
+
+  /* Quick add (QuickAdd.scss). */
+  .tc-quick { flex: none; margin: 12px var(--main-x) var(--main-x); padding: 0 22px; border-radius: 10px; background: var(--surface); position: relative; }
+  .qa-in { display: flex; align-items: center; gap: var(--ck-gap); height: 44px; color: var(--muted); font-size: 13.5px; }
+  .qa-plus { width: var(--ck); height: var(--ck); display: grid; place-items: center; color: var(--accent); flex: none; cursor: pointer; }
+  .qa-in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 13.5px; }
+  .qa-in input::placeholder { color: var(--muted); }
+  .qa-in kbd { font: inherit; font-size: 11px; line-height: 1; color: var(--muted); border: 1px solid #2b303b; border-radius: 4px; padding: 3px 5px; }
+  .qa-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 12px calc(var(--ck) + var(--ck-gap)); }
+  .qa-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); color: var(--secondary); font-size: 12px; white-space: nowrap; cursor: pointer; }
+  .qa-chip:hover { background: #2d3442; color: var(--text); }
+  .qa-chip.on { color: var(--text); }
+  .qa-chip .qa-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .qa-chip .qa-x { display: grid; place-items: center; width: 16px; height: 16px; margin-right: -4px; border-radius: 4px; color: var(--muted); }
+  .qa-chip .qa-x:hover { background: #3a4252; color: var(--text); }
+  .qa-chip.found { box-shadow: inset 0 0 0 1px #6294ff99; background: #1f2c48; color: #cfe0ff; }
+  .qa-chip .qa-k { color: var(--muted); }
+  .qa-chip.found .qa-k { color: #8fb0f0; }
+
+  /* Right panel (Home.layout.scss, RightPanel.scss). */
+  .splitter { width: 1px; flex: none; background: var(--line); }
+  .home-panel { flex: none; width: 360px; display: flex; flex-direction: column; background: var(--panel); position: relative; }
+  .rp-tabs { display: flex; align-items: center; gap: 4px; height: 32px; flex: none; margin: 20px 0 12px; padding: 0 calc(var(--panel-x) - 8px); }
+  .rp-tab { height: 32px; display: grid; place-items: center; padding: 0 10px; border-radius: 7px; font-size: 12.5px; color: var(--secondary); white-space: nowrap; cursor: pointer; }
+  .rp-tab:first-child { padding-left: 8px; }
+  .rp-tab.on { background: var(--raise); color: var(--text); font-weight: 600; }
+  .rp-tab.off { color: var(--faint); cursor: default; }
+  .rp-x { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); cursor: pointer; }
+  .rp-x:hover { background: var(--hover); color: var(--text); }
+  .rp-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #2b303b transparent; padding: 6px var(--panel-x) 20px; }
+  .rp-box { border-radius: 10px; background: var(--surface); }
+  .rp-block-h { display: flex; align-items: center; height: 20px; margin: 20px 0 8px; font-size: 12.5px; color: var(--secondary); font-weight: 600; }
+  .rp-block-h span { margin-left: auto; color: var(--muted); font-weight: 400; }
+  .rp-dt-title { display: flex; gap: var(--ck-gap); align-items: flex-start; margin: 0 0 16px; padding: 0 var(--in); }
+  .rp-dt-title > .ck { margin-top: 3px; }
+  .rp-dt-title > .st { margin: -1px -6px -1px 0; }
+  .rp-title { flex: 1; min-width: 0; font-size: 18px; line-height: 26px; font-weight: 700; cursor: text; }
+  .rp-title.done { color: var(--muted); text-decoration: line-through; }
+  .rp-prop { position: relative; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px var(--in); font-size: 13px; cursor: pointer; }
+  .rp-prop + .rp-prop { border-top: 1px solid var(--line); }
+  .rp-prop:first-child { border-radius: 10px 10px 0 0; } .rp-prop:last-child { border-radius: 0 0 10px 10px; }
+  .rp-prop:hover, .rp-prop.open { background: var(--raise); }
+  .rp-prop.static { cursor: default; } .rp-prop.static:hover { background: none; }
+  .rp-prop .k { width: 60px; flex: none; color: var(--muted); font-size: 12.5px; }
+  .rp-prop .v { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  .rp-prop .v.over { color: var(--danger); }
+  .rp-prop .v .sub { color: var(--muted); font-size: 12px; }
+  .rp-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); color: var(--secondary); font-size: 12px; white-space: nowrap; }
+  .rp-chip .rp-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .rp-addst { display: inline-flex; align-items: center; gap: 4px; height: 24px; margin: -4px -4px -4px 0; padding: 0 8px; border-radius: 6px; color: var(--accent); font-size: 12px; white-space: nowrap; flex: none; }
+  .rp-addst:hover { background: #6294ff1f; }
+  .rp-bell { position: relative; width: 26px; height: 26px; margin: -3px -6px -3px 0; display: grid; place-items: center; border-radius: 7px; color: var(--muted); flex: none; }
+  .rp-bell:hover { background: #2a303c; color: var(--text); }
+  .rp-bell.on-dir { color: var(--accent); }
+  .rp-bell.off-dir { color: var(--secondary); }
+  .rp-bell .dir { position: absolute; top: 3px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--surface); }
+  .rp-bell.dis { color: #3c4453; cursor: default; }
+  .rp-bell.dis:hover { background: none; color: #3c4453; }
+  .rp-bell-slot { width: 26px; height: 26px; margin: -3px -6px -3px 0; flex: none; }
+  .rp-prog { min-height: 34px; padding-top: 6px; padding-bottom: 8px; }
+  .rp-prog .v { flex-wrap: nowrap; gap: 10px; }
+  .pbar.wide { flex: 1; width: auto; height: 4px; }
+  .pbar.over i { background: var(--danger); }
+  .rp-prog .pl { flex: none; font-size: 12px; color: var(--secondary); }
+  .rp-prog .pl.over { color: var(--danger); }
+  .rp-alert .v { flex-direction: column; align-items: stretch; gap: 6px; }
+  .al-it { display: flex; align-items: center; gap: 8px; min-height: 24px; }
+  .al-it .al-k { width: 30px; color: var(--secondary); }
+  .al-it .al-s { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; }
+  .al-it em { font-style: normal; padding: 0 6px; border-radius: 5px; background: #1f2c48; color: #a9c3ff; font-size: 11px; line-height: 18px; }
+  .al-reset { align-self: flex-start; color: var(--accent); font-size: 12px; }
+  .al-reset:hover { text-decoration: underline; }
+  .sw { position: relative; width: 34px; height: 20px; border-radius: 10px; background: var(--raise); flex: none; cursor: pointer; }
+  .sw i { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); }
+  .sw.on { background: var(--accent); } .sw.on i { left: 17px; background: #fff; }
+  .sw.dis { opacity: .4; cursor: default; }
+  .rp-subt { display: flex; align-items: center; gap: var(--ck-gap); min-height: 36px; padding: 0 var(--in); font-size: 13px; }
+  .rp-subt + .rp-subt { border-top: 1px solid var(--line); }
+  .rp-subt .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rp-subt.done .nm { color: var(--muted); text-decoration: line-through; }
+  .rp-subt.add { color: var(--muted); }
+  .rp-subt.add i { width: var(--ck); display: grid; place-items: center; font-style: normal; }
+  .rp-bar { height: 3px; background: var(--raise); overflow: hidden; border-radius: 10px 10px 0 0; }
+  .rp-bar i { display: block; height: 100%; background: var(--accent); }
+  .rp-memo { display: block; width: 100%; min-height: 64px; margin: 0; padding: 12px var(--in); border: 0; resize: none; overflow: hidden; font-size: 13px; line-height: 1.6; color: var(--secondary); outline: none; }
+  .rp-memo::placeholder { color: var(--faint); }
+  .rp-memo-foot { display: flex; margin-top: 6px; padding: 0 var(--in); font-size: 11.5px; color: var(--muted); }
+  .rp-memo-foot .n { margin-left: auto; }
+  .rp-stamp { margin-top: 16px; padding: 0 var(--in); font-size: 11.5px; color: var(--muted); }
+  .rp-agenda .rp-ai { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 var(--in); font-size: 13px; cursor: pointer; }
+  .rp-agenda .rp-ai + .rp-ai { border-top: 1px solid var(--line); }
+  .rp-agenda .rp-ai:hover { background: var(--raise); }
+  .rp-agenda .rp-ai:first-child { border-radius: 10px 10px 0 0; } .rp-agenda .rp-ai:last-child { border-radius: 0 0 10px 10px; } .rp-agenda .rp-ai:only-child { border-radius: 10px; }
+  .rp-tm { width: 64px; flex: none; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rp-tm.over { color: var(--danger); } .rp-tm.span { color: #8fb0f0; }
+  .rp-agenda .rp-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .rp-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rp-ai.done .rp-nm { color: var(--muted); text-decoration: line-through; }
+  .rp-none { padding: 10px var(--in); color: var(--muted); font-size: 13px; }
+
+  /* Mini month (pickers.scss .tp-mm). */
+  .tp-mm { padding: 8px 8px 6px; user-select: none; }
+  .tp-mm-h { display: flex; align-items: center; height: 28px; font-size: 13px; font-weight: 600; padding: 0 4px; }
+  .tp-mm-nav { margin-left: auto; display: flex; gap: 2px; color: var(--muted); font-weight: 400; }
+  .tp-mm-arrow { width: 24px; height: 24px; display: grid !important; place-items: center; border-radius: 6px; cursor: pointer; }
+  .tp-mm-arrow:hover { background: var(--raise); color: var(--text); }
+  .tp-mm-g { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+  .tp-mm-w { color: var(--muted); font-size: 11px; line-height: 24px; }
+  .tp-mm-c { position: relative; height: 34px; display: grid !important; place-items: start center; padding: 2px 0 0 !important; color: var(--secondary); cursor: pointer; text-align: center !important; }
+  .tp-mm-c b { position: relative; z-index: 1; width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; font-weight: inherit; }
+  .tp-mm-c i { position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
+  .tp-mm-c i.over { background: var(--danger); }
+  .tp-mm-w.sun, .tp-mm-c.sun { color: #f0838b; } .tp-mm-w.sat, .tp-mm-c.sat { color: #7aa5ff; }
+  .tp-mm-c.out { color: #4d5666; } .tp-mm-c.out.sun { color: #7a4a50; } .tp-mm-c.out.sat { color: #44587f; }
+  .tp-mm-c.today b { color: #a9c3ff; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .tp-mm-c.picked b { background: var(--picked); color: #fff; font-weight: 700; box-shadow: none; }
+  .tp-mm-c.today.picked b { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px #6294ff8c; }
+  .tp-mm-c:not(.picked):hover b { background: var(--raise); color: var(--text); }
+  /* Range in the picker month: a band behind the days from the start to the end. */
+  .tp-mm-c .band { position: absolute; top: 2px; height: 24px; left: 0; right: 0; background: #243e6c; }
+  .tp-mm-c.rs .band { left: 50%; } .tp-mm-c.re .band { right: 50%; } .tp-mm-c.rs.re .band { display: none; }
+  .tp-mm-c.inr { color: #cfe0ff; }
+  .tp-mm-c.rs b, .tp-mm-c.re b { background: #2b4a8a; color: #fff; font-weight: 700; }
+  .tp-mm-c.rs.picked b, .tp-mm-c.re.picked b { background: var(--picked); }
+
+  /* ---------- Calendar view (TaskCalendarView.scss) ---------- */
+  .cv { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .cv-body { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px var(--main-x) 0; }
+  .cv-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--line); border-radius: 10px; overflow: hidden; }
+  .cv-wd { background: var(--panel); text-align: center; color: var(--muted); font-size: 12px; line-height: 28px; }
+  .cv-wd.sun { color: #f0838b; } .cv-wd.sat { color: #7aa5ff; }
+  .cv-day { background: var(--canvas); padding: 6px; font-size: 12px; line-height: 1.5; color: var(--secondary); min-width: 0; min-height: 0; overflow: hidden; cursor: pointer; }
+  .cv-day:hover { background: #13161b; }
+  .cv-day.out { color: #4d5666; }
+  .cv-d { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px; margin: 0 0 4px 0; border-radius: 6px; font-variant-numeric: tabular-nums; }
+  .cv-day.sun .cv-d { color: #f0838b; } .cv-day.sat .cv-d { color: #7aa5ff; }
+  .cv-day.out.sun .cv-d { color: #7a4a50; } .cv-day.out.sat .cv-d { color: #44587f; }
+  .cv-day:not(.picked):hover .cv-d { background: var(--raise); }
+  .cv-day.today .cv-d { color: #a9c3ff; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .cv-day.picked .cv-d { background: var(--picked); color: #fff; font-weight: 700; box-shadow: none; }
+  .cv-day.today.picked .cv-d { box-shadow: 0 0 0 2px var(--canvas), 0 0 0 3.5px #6294ff8c; }
+  .cv-ev { display: flex; align-items: center; gap: 6px; height: 22px; margin-top: 2px; padding: 0 6px; line-height: 16px; border-radius: 5px; background: var(--surface); color: var(--text); font-size: 11.5px; white-space: nowrap; overflow: hidden; }
+  .cv-ev b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; position: relative; top: 1px; flex: 0 1 auto; }
+  .cv-ev .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .cv-ev.over { color: var(--danger); }
+  .cv-ev.done { color: var(--muted); text-decoration: line-through; }
+  .cv-ev.more { background: none; color: var(--muted); }
+  .cv-ev .gl { flex: none; color: #8fb0f0; font-size: 12px; font-weight: 700; position: relative; top: 1px; }
+  .cv-ev .gl.r { margin-left: auto; }
+  .cv-ev.span { background: #1b2436; }
+  .cv-sp { flex: none; }
+  .cv-bar { z-index: 2; align-self: start; height: 22px; margin-left: 6px; margin-right: 6px; display: flex; align-items: center; gap: 6px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; line-height: 16px; color: var(--text); white-space: nowrap; overflow: hidden; cursor: pointer; }
+  .cv-bar b { font-weight: 400; min-width: 0; overflow: hidden; text-overflow: ellipsis; position: relative; top: 1px; }
+  .cv-bar .dot { width: 6px; height: 6px; border-radius: 50%; flex: none; }
+  .cv-bar .rng { flex: none; margin-left: auto; color: var(--muted); font-size: 10.5px; position: relative; top: 1px; }
+  .cv-bar.cl { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .cv-bar.cr { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .cv-bar.cl, .tv-seg.cl { box-shadow: none !important; }
+  .cv-bar.done { color: var(--muted); text-decoration: line-through; }
+  .cv-bar:hover { filter: brightness(1.15); }
+
+  /* ---------- Timeline view (TaskTimelineView.scss) ---------- */
+  .tv { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .tv-cols { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 16px var(--main-x) 0; overflow: hidden; }
+  .tv-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .tv-head { display: flex; align-items: center; gap: 6px; height: 36px; flex: none; color: var(--secondary); font-size: 12.5px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tv-head b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .tv-head em { font-style: normal; font-size: 11.5px; font-weight: 600; line-height: 18px; color: #fff; background: var(--accent); padding: 0 6px; border-radius: 5px; }
+  .tv-head .cnt { margin-left: auto; min-width: 22px; height: 20px; padding: 0 7px; display: grid; place-items: center; border-radius: 10px; background: var(--raise); color: var(--secondary); font-size: 11.5px; font-weight: 600; }
+  .tv-col.today .tv-head { border-bottom-color: var(--accent); }
+  .tv-band { position: relative; flex: none; margin-top: 8px; }
+  .tv-seg { position: absolute; left: 0; right: 0; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; line-height: 16px; white-space: nowrap; overflow: hidden; cursor: pointer; z-index: 2; }
+  .tv-seg b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; position: relative; top: 1px; }
+  .tv-seg .rng { flex: none; color: var(--muted); font-size: 11px; position: relative; top: 1px; }
+  .tv-seg .gl { flex: none; color: #8fb0f0; font-size: 10px; }
+  .tv-seg.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .tv-seg.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .tv-seg.br { right: -12px; }
+  .tv-seg:hover { filter: brightness(1.15); }
+  .tv-body { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #2b303b transparent; padding: 4px 0 40px; }
+  .tv-hour { margin: 12px 0 6px; font-size: 12px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tv-hour.blkh { color: #a9c3ff; }
+  .tv-box { border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .tv-now { display: flex; align-items: center; gap: 8px; margin: 16px 0 4px; color: var(--danger); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .tv-now::after { content: ""; flex: 1; height: 1px; background: var(--danger); opacity: .7; }
+  .tv-empty { margin-top: 16px; color: var(--faint); font-size: 12.5px; }
+  .task-row.tv-task { min-height: 0; padding: 12px; align-items: center; }
+  .task-row.tv-task::before { left: calc(12px + var(--ck) + var(--ck-gap)); right: 12px; }
+  .task-row.tv-task .t { font-size: 13px; }
+  .task-row.tv-task .meta .over { color: var(--danger); }
+  .task-row.tv-task.blk { box-shadow: inset 3px 0 0 var(--c); min-height: 76px; }
+  .task-row.tv-task.blk .meta .span { color: #a9c3ff; }
+
+  /* ---------- Menus and pickers (pickers.scss) ---------- */
+  .tp-pop { position: absolute; z-index: 40; background: var(--pop); box-shadow: 0 14px 36px #000a; color: var(--text); font-size: 13px; line-height: 1.5; }
+  .tp-pop :where(p) { margin: 0; }
+  .tp-menu { width: 236px; padding: 6px; border-radius: 10px; }
+  .tp-sub { position: absolute; left: calc(100% + 6px); top: -6px; width: 248px; padding: 6px; border-radius: 10px; }
+  .tp-sub.flip { left: auto; right: calc(100% + 6px); }
+  .tp-sub::before { content: ""; position: absolute; top: 0; bottom: 0; left: -12px; width: 12px; }
+  .tp-mi { position: relative; display: flex !important; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px !important; border-radius: 7px; color: var(--secondary); cursor: pointer; }
+  .tp-mi:hover, .tp-mi.open { background: var(--raise); color: var(--text); }
+  .tp-mi.on { color: var(--text); }
+  .tp-mi.danger, .tp-mi.danger .tp-mic { color: var(--danger); }
+  .tp-mi.dis { color: var(--faint); cursor: default; }
+  .tp-mi.dis:hover { background: none; color: var(--faint); }
+  .tp-mi.dis .tp-mic { color: #3c4453; }
+  .tp-mic { width: 16px; height: 16px; display: grid; place-items: center; flex: none; color: var(--muted); }
+  .tp-lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tp-kb { margin-left: auto; color: var(--faint); font-size: 11.5px; white-space: nowrap; }
+  .tp-kb.dir { color: #8fb0f0; }
+  .tp-chev { color: var(--muted); }
+  .tp-ok { width: 16px; height: 16px; display: grid; place-items: center; flex: none; color: var(--accent); }
+  .tp-ok.ph { visibility: hidden; }
+  .tp-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  .tp-hd { padding: 8px 10px 2px; font-size: 11.5px; color: var(--muted); }
+  .tp-sp { height: 1px; background: var(--line); margin: 4px 6px; }
+  .tp-note { padding: 4px 10px 6px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+  .tp-sub.wide { width: 272px; }
+  .tp-mi.two { height: auto; min-height: 42px; padding: 5px 10px !important; }
+  .tp-lb small, .bell-pop .tp-lb small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+  .tp-mi.on .tp-lb small { color: #8fb0f0; }
+  .bp-now { margin: -2px 10px 6px; font-size: 12px; color: #a9c3ff; }
+  .bp-now.off { color: var(--muted); }
+  .pk-cbx { width: 16px; height: 16px; border-radius: 4px; border: 2px solid #5a6475; display: grid; place-items: center; color: #fff; flex: none; }
+  .pk-cbx.on { background: var(--accent); border-color: var(--accent); }
+  .bell-pop { width: 252px; padding: 6px; border-radius: 10px; }
+  .bell-pop .pk-rd { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #5a6475; flex: none; }
+  .bell-pop .tp-mi.on .pk-rd { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--pop); }
+  .bell-pop .tp-mi { height: auto; min-height: 34px; padding: 5px 10px !important; }
+  .bell-pop .tp-mi small { display: block; color: var(--muted); font-size: 11.5px; line-height: 1.4; }
+
+  .dp { width: 300px; padding: 12px; border-radius: 12px; max-height: calc(100% - 52px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3a4354 transparent; }
+  .dp-h { display: flex; align-items: center; height: 28px; margin-bottom: 8px; padding-left: 2px; font-size: 14px; font-weight: 600; }
+  .dp-x { margin-left: auto; width: 28px; height: 28px; display: grid !important; place-items: center; border-radius: 7px; color: var(--muted); }
+  .dp-x:hover { background: var(--raise); color: var(--text); }
+  .dp-quick { display: flex; flex-wrap: wrap; gap: 6px; }
+  .dp-quick.days { flex-wrap: nowrap; }
+  /* Unselected quick buttons: #2b3240 (the app's --raise #222731 hardly shows on the popup's #1e2430). */
+  .dp-chip { display: inline-flex !important; align-items: center; gap: 5px; height: 26px; padding: 0 8px !important; border-radius: 6px; background: #2b3240 !important; color: var(--secondary); font-size: 12px; white-space: nowrap; }
+  .dp-chip:hover { background: #363e4f !important; color: var(--text); }
+  .dp-chip.on { background: var(--picked) !important; color: #fff; font-weight: 600; }
+  .dp-in { flex: 1; min-width: 0; display: flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; background: var(--canvas); border: 1px solid #2b303b; cursor: text; }
+  .dp-in:focus-within { border-color: var(--accent); }
+  .dp-in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 12px; }
+  .dp-in input::placeholder { color: var(--muted); }
+  .dp-line { display: flex; align-items: center; gap: 5px; min-height: 16px; margin: 11px 0 0 2px; font-size: 11.5px; line-height: 16px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .dp-line span { overflow: hidden; text-overflow: ellipsis; }
+  .dp-line.got { color: #a9c3ff; } .dp-line.got svg { color: var(--accent); }
+  .dp-line.bad { color: var(--warning); }
+  .dp-cal { margin-top: 10px; background: var(--surface); border-radius: 10px; }
+  .dp-time { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--surface); }
+  .dp-time + .dp-time { margin-top: 6px; }
+  .dp-row { display: flex; align-items: center; height: 24px; color: var(--secondary); }
+  .dp-sw { position: relative; margin-left: auto; width: 34px; height: 20px; border-radius: 10px; background: var(--raise) !important; }
+  .dp-sw i { position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--muted); }
+  .dp-sw.on { background: var(--accent) !important; } .dp-sw.on i { left: 17px; background: #fff; }
+  .dp-field { display: flex; align-items: center; gap: 8px; margin: 10px 0; }
+  .dp-seg { display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--canvas); }
+  .dp-seg button { height: 28px; padding: 0 10px !important; display: grid !important; place-items: center; border-radius: 6px; color: var(--secondary); font-size: 12.5px; }
+  .dp-seg button:not(.on):hover { background: #262c38; color: var(--text); }
+  .dp-seg button.on { background: var(--picked); color: #fff; font-weight: 600; }
+  .dp-num { width: 48px; height: 32px; padding: 0; border-radius: 8px; background: var(--canvas); border: 1px solid #2b303b; color: var(--text); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; outline: none; }
+  .dp-num:focus { border-color: var(--accent); }
+  .dp-colon { color: var(--muted); font-weight: 600; }
+  .dp-note { margin: 8px 0 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+  .dp-foot { display: flex; align-items: center; gap: 6px; position: sticky; bottom: -12px; margin: 2px -12px -12px; padding: 10px 12px 12px; background: var(--pop); border-radius: 0 0 12px 12px; }
+  .dp-sum { flex: 1; min-width: 0; color: var(--secondary); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dp-btn { height: 30px; padding: 0 12px !important; display: grid !important; place-items: center; border-radius: 8px; background: var(--raise) !important; font-size: 12.5px; }
+  .dp-btn:hover { background: #2d3442 !important; }
+  .dp-btn.pri { background: var(--accent) !important; color: #fff; font-weight: 600; }
+  .dp-btn.pri:hover { background: #7aa5ff !important; }
+  .dp-btn:disabled { opacity: .45; cursor: default; }
+  /* New: start / end fields, 시작 추가, 하루 · 기간. */
+  .dp-mode { display: flex; padding: 2px; gap: 2px; margin-bottom: 10px; border-radius: 8px; background: var(--canvas); }
+  .dp-mode button { flex: 1; height: 28px; display: grid !important; place-items: center; border-radius: 6px; color: var(--secondary); font-size: 12.5px; text-align: center !important; }
+  .dp-mode button.on { background: var(--raise); color: var(--text); font-weight: 600; }
+  .dp-addst { display: flex !important; align-items: center; justify-content: center; gap: 6px; width: 100%; height: 30px; margin-bottom: 10px; border-radius: 8px; border: 1px dashed #3a4354 !important; color: var(--accent); font-size: 12.5px; font-weight: 600; }
+  .dp-addst:hover { background: #6294ff14 !important; border-color: var(--accent) !important; }
+  .dp-fields { display: flex; align-items: stretch; gap: 6px; margin-bottom: 10px; }
+  .dp-fd { position: relative; flex: 1; min-width: 0; padding: 5px 10px 6px !important; border-radius: 8px; background: var(--surface) !important; border: 1px solid transparent !important; }
+  .dp-fd:hover { border-color: #3a4354 !important; }
+  .dp-fd.on { border-color: var(--accent) !important; background: #1b2741 !important; }
+  .dp-fd small { display: block; font-size: 11px; color: var(--muted); line-height: 16px; }
+  .dp-fd.on small { color: #8fb0f0; }
+  .dp-fd b { display: block; font-size: 12.5px; font-weight: 600; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dp-fd span { display: block; font-size: 11.5px; color: var(--secondary); line-height: 16px; white-space: nowrap; }
+  .dp-fd.empty { border: 1px dashed #3a4354 !important; background: transparent !important; }
+  .dp-fd.empty b { color: var(--muted); font-weight: 500; }
+  .dp-fd.empty.on { border: 1px dashed var(--accent) !important; background: #1b2741 !important; }
+  .dp-fd .fx { position: absolute; top: 4px; right: 4px; width: 18px; height: 18px; display: grid; place-items: center; border-radius: 5px; color: var(--muted); }
+  .dp-fd .fx:hover { background: #3a4252; color: var(--text); }
+  .dp-arrow { align-self: center; color: var(--muted); font-size: 12px; }
+  .dp-hint { margin: 0 0 8px 2px; font-size: 11.5px; line-height: 1.5; color: #8fb0f0; }
+  .dp-time.mini { padding: 8px 12px; }
+  .dp-time.mini .dp-field { margin: 8px 0 6px; }
+  .dp-warn { margin: 8px 2px 0; font-size: 11.5px; color: var(--warning); }
+
+  /* ---------- Settings (Settings.modal.scss, SettingsUI.scss) ---------- */
+  .set-wrap { position: absolute; inset: 0; z-index: 80; display: grid; place-items: center; }
+  .set-scrim { position: absolute; inset: 0; background: #000a; }
+  .set-modal { position: relative; display: flex; width: min(1080px, calc(100% - 80px)); height: calc(100% - 160px); border: 1px solid #354051; border-radius: 14px; background: #151a23; overflow: hidden; box-shadow: 0 24px 60px #000c; }
+  .set-close { position: absolute; top: 14px; right: 14px; z-index: 2; width: 30px; height: 30px; display: grid !important; place-items: center; border-radius: 7px; color: var(--secondary); }
+  .set-close:hover { background: var(--hover); color: var(--text); }
+  .settings-sidebar { display: flex; flex: 0 0 196px; flex-direction: column; padding: 18px 10px; border-right: 1px solid #262d39; background: #12161d; }
+  .settings-sidebar__title { padding: 2px 10px 14px; font-size: 15px; font-weight: 700; }
+  .set-menu { display: flex; flex-direction: column; gap: 2px; }
+  .set-mi { display: flex !important; align-items: center; gap: 10px; height: 34px; padding: 0 10px !important; border-radius: 8px; color: var(--secondary); font-size: 14px; }
+  .set-mi:hover { background: var(--hover); color: var(--text); }
+  .set-mi.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .menu-content { flex: 1; min-width: 0; padding: 22px 28px 32px; overflow-y: auto; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .settings-page__head { margin: 0 44px 18px 0; }
+  .settings-page__head h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; }
+  .settings-page__head p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
+  .settings-section { margin-top: 20px; }
+  .settings-section__head { display: flex; align-items: center; min-height: 24px; margin-bottom: 8px; }
+  .settings-section__head h3 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+  .settings-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .settings-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; }
+  .settings-row + .settings-row { border-top: 1px solid var(--border); }
+  .settings-row__text { flex: 1; min-width: 0; }
+  .settings-row__label { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .settings-row__desc { color: var(--secondary); font-size: 12.5px; line-height: 1.5; }
+  .settings-row__control { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .settings-toggle { position: relative; width: 38px; height: 22px; flex: 0 0 38px; border-radius: 11px; background: #39414f !important; }
+  .settings-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c9d1dd; transition: left .15s ease; }
+  .settings-toggle.on { background: var(--accent) !important; } .settings-toggle.on::after { left: 19px; background: #fff; }
+  .settings-segmented { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: #161a21; }
+  .settings-segmented button { height: 28px; padding: 0 12px !important; border-radius: 6px; color: var(--secondary); font-size: 12.5px; }
+  .settings-segmented button.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .settings-segmented.dis button { opacity: .45; cursor: not-allowed; }
+  .settings-soon { margin-left: 6px; padding: 1px 6px; border-radius: 5px; background: #2a303b; color: var(--muted); font-size: 11px; font-weight: 500; }
+  .settings-note { margin: 8px 2px 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .settings-empty { padding: 14px 16px; border: 1px dashed #3b4557; border-radius: var(--radius); color: var(--secondary); font-size: 13px; }
+
+  /* ---------- PC 2.6.2 mock additions ---------- */
+  .pieces { flex-direction: column; gap: 0; }
+  .win-cap { height: 22px; display: flex; align-items: center; justify-content: center; color: #8fb0f0; font-size: 12px; }
+  body.show-new .pieces .is-new { outline: 2px solid #3ddc84; outline-offset: -2px; }
+  body.shift-on .pieces [data-opts] { outline: 2px dashed #6fa0ff; outline-offset: -2px; }
+  .notes .n-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 6px 6px; font-size: 12px; color: #8b95a7; }
+  .notes .n-sim button { padding: 4px 9px; border: 1px solid #3a4252; border-radius: 7px; background: #1a2030; color: #cfd6e2; font-size: 12px; }
+  .notes .n-sim button:hover { background: #232b3d; }
+  /* List row right column as the app (TaskRow.scss): 112 to 220px, one line, nothing clips it. */
+  .task-row .rcol { min-width: 112px; max-width: 220px; }
+  .task-row .rcol .left { display: block; }
+  .tl-box { overflow: visible; }
+  .tl-box .task-row:first-child { border-radius: 10px 10px 0 0; } .tl-box .task-row:last-child { border-radius: 0 0 10px 10px; } .tl-box .task-row:only-child { border-radius: 10px; }
+  .rp-tm { overflow: visible; }
+  /* Undo notice (UndoNotice.scss). */
+  .undo-notice { position: absolute; z-index: 90; top: 46px; left: 50%; translate: -50% 0; display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 6px 0 12px; border-radius: 10px; background: #1e2430; box-shadow: 0 10px 28px #000a, inset 0 0 0 1px #2f3644; color: var(--text); font-size: 13px; white-space: nowrap; overflow: hidden; }
+  .undo-notice .un-i { display: grid; place-items: center; width: 16px; color: var(--muted); }
+  .undo-notice .un-nm { font-weight: 600; }
+  .undo-notice .un-btn { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 7px; color: #a9c3ff; font-weight: 600; }
+  .undo-notice .un-btn:hover { background: var(--raise); }
+  .undo-notice kbd { font: inherit; font-size: 11px; font-weight: 400; line-height: 1; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; }
+  .undo-notice .un-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--accent); transform-origin: left; animation: unDrain 5s linear both; }
+  @keyframes unDrain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+  /* Detail: delete (item C). */
+  .rp-stamp { display: flex; align-items: center; min-height: 26px; }
+  .rp-del { margin-left: auto; height: 26px; padding: 0 8px; border-radius: 7px; color: var(--danger); font-size: 12px; }
+  .rp-del:hover { background: #3a2226; }
+  .rp-ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); cursor: pointer; flex: none; }
+  .rp-ic:hover { background: var(--hover); color: var(--text); }
+  .rp-ic.del:hover { color: var(--danger); }
+  .rp-tabs .rp-ic { margin-left: auto; } .rp-tabs .rp-ic + .rp-x { margin-left: 0; }
+  .rp-dt-title .rp-ic { margin: -1px 0; }
+  .rp-memo-box { min-height: 64px; padding: 12px var(--in); font-size: 13px; line-height: 1.6; color: var(--secondary); white-space: pre-line; }
+  .tp-menu.mini { width: 200px; }
+  /* View options (item B). The app's popup is .tp-menu 236px wide (ListHeader.js). */
+  .tc-viewmenu { z-index: 45; }
+  .vm-lines .tp-hd { padding: 8px 10px 4px; font-size: 12px; font-weight: 700; color: var(--text); }
+  .vm-lines .tp-mi { padding-left: 22px !important; }
+  .vm-lines .vm-g + .vm-g { margin-top: 4px; padding-top: 2px; border-top: 1px solid var(--line); }
+  .vm-marks .tp-mi { padding-left: 12px !important; }
+  .vm-marks .tp-mi.on { background: #253858aa; color: #fff; }
+  .vm-marks .pk-rd { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #5a6475; flex: none; }
+  .vm-marks .tp-mi.on .pk-rd { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2.5px var(--pop); }
+  .vm-marks .pk-cbx { width: 14px; height: 14px; }
+  .tc-viewmenu.vm-seg { width: 312px; padding: 8px; }
+  .vm-row { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 6px; }
+  .vm-row + .vm-row { border-top: 1px solid var(--line); }
+  .vm-row .lb { flex: 1; min-width: 0; font-size: 13px; color: var(--text); white-space: nowrap; }
+  .vm-row .lb small { display: block; font-size: 11.5px; color: var(--muted); }
+  .vm-2 { display: flex; padding: 2px; gap: 2px; border-radius: 8px; background: var(--canvas); flex: none; }
+  .vm-2 button { height: 26px; padding: 0 10px; border-radius: 6px; color: var(--secondary); font-size: 12.5px; white-space: nowrap; }
+  .vm-2 button:not(.on):hover { background: #262c38; color: var(--text); }
+  .vm-2 button.on { background: var(--selected); color: #fff; font-weight: 600; }
+  /* Lock screen (LockScreen.scss) and a stand-in for the Windows Hello prompt. */
+  .gate { position: absolute; inset: 42px 0 0; z-index: 85; background: var(--canvas); display: grid; place-items: center; }
+  .lock-screen { display: flex; flex-direction: column; align-items: center; width: 300px; text-align: center; }
+  .lock-screen__icon { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: 16px; border-radius: 14px; background: #1c2028; color: #a0aaba; }
+  .lock-screen h1 { margin: 0 0 6px; font-size: 19px; font-weight: 700; line-height: 1.35; }
+  .lock-screen p { margin: 0 0 20px; color: #a0aaba; font-size: 13px; }
+  .lock-screen__primary { width: 100%; height: 38px; border-radius: 8px; background: #6294ff !important; color: #0b1222; font-weight: 600; text-align: center !important; }
+  .lock-screen__primary:hover { background: #79a5ff !important; }
+  .lock-screen__switch { margin-top: 12px; padding: 3px 8px; border-radius: 6px; color: #a0aaba; font-size: 12.5px; }
+  .hello { position: absolute; z-index: 86; left: 50%; top: 50%; translate: -50% -50%; width: 380px; padding: 22px 24px 18px; border-radius: 8px; background: #2b2b2b; color: #fff; box-shadow: 0 24px 60px #000c; font: 13px/1.5 "Segoe UI", "Malgun Gothic", sans-serif; }
+  .hello b { display: block; font-size: 15px; margin-bottom: 4px; }
+  .hello p { margin: 0 0 14px; color: #c8c8c8; }
+  .hello .face { width: 54px; height: 54px; margin: 6px auto 12px; border-radius: 50%; border: 2px solid #60cdff; display: grid; place-items: center; color: #60cdff; font-size: 22px; }
+  .hello .f { display: flex; gap: 8px; margin-top: 8px; }
+  .hello .f button { flex: 1; height: 32px; border-radius: 4px; background: #3a3a3a !important; color: #fff; text-align: center !important; font: inherit; }
+  .hello .f button.pri { background: #60cdff !important; color: #000; }
+  /* Settings > 데이터 (Data.settings.scss). */
+  .settings-page__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+  .settings-button { height: 32px; padding: 0 12px !important; border: 1px solid #39414f !important; border-radius: 8px; background: #232a35 !important; color: var(--text); font-size: 13px; white-space: nowrap; display: inline-flex !important; align-items: center; gap: 6px; }
+  .data-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .data-summary__cell { padding: 14px 18px 18px; }
+  .data-summary__cell + .data-summary__cell { border-left: 1px solid var(--border); }
+  .data-summary__title { display: flex; align-items: center; gap: 6px; color: var(--secondary); font-size: 12.5px; }
+  .data-summary__value { margin-top: 6px; font-size: 17px; font-weight: 700; }
+  .data-summary__value.ok { color: var(--success); }
+  .data-summary__sub { margin-top: 2px; color: var(--muted); font-size: 12px; }
+  .settings-row__icon { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; background: var(--hover); color: var(--secondary); }
+  .settings-badge { padding: 4px 10px; border-radius: 99px; font-size: 11.5px; line-height: 16px; font-weight: 600; background: #2a303b; color: var(--secondary); }
+  .set-lock .settings-row { align-items: flex-start; }
+  .set-lock .settings-row__control { padding-top: 2px; }
+  .dp-fd b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .settings-section__head { justify-content: space-between; }
+  .win-cap { align-self: stretch; }
+  .hello { top: calc(50% + 200px); }
+  .gate { place-items: start center; padding-top: 150px; }
+  /* Round 2: the lock window at its real size (380 x 500), where the main window would be. */
+  .lock-stage { position: relative; width: 1280px; height: 880px; display: grid; place-items: center; }
+  .lock-win { width: 380px; height: 500px; display: flex; flex-direction: column; border: 1px solid #2b303b; border-radius: 10px; overflow: hidden; background: #101216; font-family: "Oxanium", "Noto Sans KR", sans-serif; }
+  .lock-win button { appearance: none; margin: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+  .lock-bar { height: 42px; flex: none; display: flex; align-items: center; padding-left: 16px; border-bottom: 1px solid #2b303b; }
+  .lock-bar img { width: 22px; height: 22px; }
+  .lock-bar .wc { margin-left: auto; display: flex; align-self: stretch; } .lock-bar .wc span { width: 44px; display: grid; place-items: center; color: var(--secondary); }
+  .lock-card { flex: 1; display: grid; place-items: center; padding: 24px 28px; background: #15181e; }
+  .lock-ck { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding: 3px 6px; border-radius: 6px; color: #a0aaba; font-size: 12.5px; }
+  .lock-ck:hover { background: #252b36; color: #edf1f7; }
+  .lock-ck.on { color: #edf1f7; }
+  .lock-stage .hello { top: 50%; left: calc(50% + 400px); }
+  .lock-skip { color: #8fb0f0; }
+  .lock-win .lock-screen__primary { color: #0b1222; }
+  .lock-win .lock-screen__switch { color: #a0aaba; } .lock-win .lock-skip { color: #8fb0f0; }
+  /* Round 3: 설정 > 일반 > 시간 표시 as TimeDisplaySection.scss. */
+  .time-display { padding: 14px 14px 16px; border-top: 1px solid var(--border); }
+  .time-display + .settings-row { border-top: 1px solid var(--border); }
+  .time-display__label { display: flex; align-items: center; margin: 14px 0 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .time-display__note { margin-left: 8px; font-weight: 400; color: var(--faint); }
+  .time-display__switch { display: flex; align-items: center; gap: 8px; margin-left: auto; color: var(--secondary); font-weight: 400; }
+  .time-display__preview { border-radius: var(--radius); background: var(--canvas); pointer-events: none; user-select: none; }
+  .time-display__choices { display: flex; flex-direction: column; }
+  .time-display__choice { display: grid !important; grid-template-columns: 16px 128px minmax(0, 1fr); align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 4px 10px !important; border-radius: 8px; text-align: left; }
+  .time-display__choice:hover { background: var(--hover) !important; }
+  .time-display__radio { box-sizing: border-box; width: 16px; height: 16px; border: 2px solid var(--muted); border-radius: 50%; }
+  .time-display__choice--on .time-display__radio { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
+  .time-display__name { color: var(--text); font-size: 13.5px; font-weight: 500; white-space: nowrap; }
+  .time-display__tag { margin-left: 4px; color: var(--accent); font-size: 11px; font-style: normal; }
+  .time-display__examples { min-width: 0; overflow: hidden; color: var(--secondary); font-size: 12.5px; font-variant-numeric: tabular-nums; white-space: nowrap; text-overflow: ellipsis; }
+  .time-display__hint { padding: 0 10px 0 36px; color: var(--secondary); font-size: 12.5px; }
+  .time-preview { overflow: hidden; border: 1px solid var(--border); }
+  .time-preview__row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 12px 14px; }
+  .time-preview__row + .time-preview__row::before { content: ""; position: absolute; top: 0; right: 14px; left: 46px; height: 1px; background: var(--border); }
+  .time-preview__check { width: 20px; height: 20px; flex: none; border: 2px solid #5a6475; border-radius: 50%; }
+  .time-preview__text { flex: 1; min-width: 0; }
+  .time-preview__title { overflow: hidden; color: var(--text); font-size: 14px; font-weight: 500; line-height: 20px; white-space: nowrap; text-overflow: ellipsis; }
+  .time-preview__meta { display: flex; align-items: center; gap: 12px; height: 18px; margin-top: 2px; overflow: hidden; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .time-preview__meta > span { display: inline-flex; align-items: center; gap: 5px; flex: none; }
+  .time-preview__dot { width: 7px; height: 7px; border-radius: 50%; }
+  .time-preview__times { display: flex; flex-direction: column; align-items: flex-end; min-width: 112px; flex: none; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .time-preview__due { color: var(--secondary); font-size: 13px; line-height: 20px; }
+  .time-preview__due.overdue { color: var(--danger); }
+  .time-preview__remain { margin-top: 2px; color: var(--muted); font-size: 12px; line-height: 18px; }
+  .time-preview__remain.overdue { color: #cf7a81; }
+  .time-preview__star { display: grid; place-items: center; width: 28px; height: 28px; flex: none; color: #4d5666; }
+  .time-preview__star.on { color: var(--star); }
+  /* The picker summary wraps between its two dates instead of cutting them. */
+  .dp-sum { white-space: normal !important; line-height: 1.4; }
+  .dp-sum .nw { white-space: nowrap; }
+  .rp-tm { overflow: visible; white-space: nowrap; }
+  /* Lock screen checkbox looks (open item). */
+  .lk-small { display: inline-flex; align-items: center; gap: 7px; margin-top: 14px; padding: 2px 6px; border-radius: 6px; color: #8792a4; font-size: 12px; }
+  .lk-small .bx { width: 14px; height: 14px; display: grid; place-items: center; border: 1.5px solid #4a5466; border-radius: 4px; color: #fff; }
+  .lk-small.on { color: #c7d0dd; } .lk-small.on .bx { background: var(--accent); border-color: var(--accent); }
+  .lk-small:hover { color: #edf1f7; }
+  .lk-switch { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; margin-top: 12px; padding: 8px 12px; border-radius: 8px; background: #1c2028 !important; color: #a0aaba; font-size: 12.5px; }
+  .lk-switch .sw2 { position: relative; width: 28px; height: 16px; border-radius: 8px; background: #39414f; flex: none; }
+  .lk-switch .sw2 b { position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #c9d1dd; transition: left .15s; }
+  .lk-switch.on { color: #edf1f7; } .lk-switch.on .sw2 { background: var(--accent); } .lk-switch.on .sw2 b { left: 14px; background: #fff; }
+  .lk-quiet { display: inline-flex; align-items: center; gap: 5px; margin-top: 14px; padding: 3px 8px; border-radius: 6px; color: #7f8a9c; font-size: 12px; }
+  .lk-quiet:hover { background: #1c2028; color: #c7d0dd; }
+  .lk-quiet.on { color: #a9c3ff; } .lk-quiet.on svg { color: var(--accent); }
+  .lock-screen.look-small .lock-screen__switch, .lock-screen.look-quiet .lock-screen__switch, .lock-screen.look-switch .lock-screen__switch { margin-top: 6px; }
+  /* Round 4: the lock checkbox, calmer looks. .lock-win .lock-screen beats the .lock-win button reset. */
+  .lock-win .lock-screen .lk-ck { display: inline-flex; align-items: center; gap: 7px; margin: 12px 0 0; padding: 3px 6px; border-radius: 6px; color: #8792a4; font-size: 12px; line-height: 1.4; transition: color .12s; }
+  .lock-win .lock-screen .lk-ck .bx { width: 14px; height: 14px; box-sizing: border-box; display: grid; place-items: center; flex: none; border: 1.5px solid #5a6475; border-radius: 4px; color: #fff; transition: border-color .12s, background .12s; }
+  .lock-win .lock-screen .lk-ck:hover, .lock-win .lock-screen .lk-ck.on { color: #c7d0dd; }
+  .lock-win .lock-screen .lk-ck:hover .bx { border-color: #8792a4; }
+  .lock-win .lock-screen .lk-ck.on .bx { background: var(--accent); border-color: var(--accent); }
+  .lock-win .lock-screen .lk-ck.ck-b { margin-top: 15px; color: #a0aaba; font-size: 12.5px; }
+  .lock-win .lock-screen .lk-ck.ck-b:hover, .lock-win .lock-screen .lk-ck.ck-b.on { color: #edf1f7; }
+  .lock-win .lock-screen .lk-ck.ck-c { margin-top: 16px; font-size: 13px; }
+  .lock-win .lock-screen.look-a .lock-screen__switch, .lock-win .lock-screen.look-b .lock-screen__switch { margin-top: 6px; }
+  .lock-win .lock-screen.look-c .lock-screen__switch { margin-top: 12px; }
+  .rp-none { padding: 12px var(--in); color: var(--faint); font-size: 12.5px; }
+  /* 비밀번호로 열기 at its real size (LockScreen.scss 12.5px); the .lock-win button reset made it 14px before. */
+  .lock-win .lock-screen.look-a .lock-screen__switch, .lock-win .lock-screen.look-b .lock-screen__switch, .lock-win .lock-screen.look-c .lock-screen__switch { font-size: 12.5px; line-height: 1.4; }
+  /* Round 5: the selected day's rows, time at the row's right end (open item). */
+  .rp-agenda .rp-ai.done .rp-tm { color: var(--faint); }
+  .rp-agenda.row-right .rp-dot, .rp-agenda.row-rightSmall .rp-dot { order: 1; }
+  .rp-agenda.row-right .rp-nm, .rp-agenda.row-rightSmall .rp-nm { order: 2; }
+  .rp-agenda.row-right .rp-tm, .rp-agenda.row-rightSmall .rp-tm { order: 3; width: auto; margin-left: auto; text-align: right; }
+  .rp-agenda.row-rightSmall .rp-tm { font-size: 11px; }
+  /* Final: the selected day's times are muted; blue only for a period in progress now. */
+  .rp-agenda .rp-tm.span { color: var(--muted); }
+  .rp-agenda .rp-tm.now { color: #8fb0f0; }
+
+  /* ---------- PC 2.6.3 mock additions ---------- */
+  .notes .n-sim button.on { background: #22324f; border-color: #3d6fe0; color: #fff; }
+  .rp-block-h .rbh { font-style: normal; }
+  .rp-stamp .a1 { display: inline-block; }
+  /* 12h / 24h toggle left of the time switch (open items 3 and 4). */
+  .dp-row .tf-tg { margin-left: auto; margin-right: 8px; }
+  .dp-row .tf-tg + .dp-sw { margin-left: 0; }
+  .tf-tg.seg { display: flex; padding: 2px; gap: 2px; border-radius: 7px; background: var(--canvas); }
+  .tf-tg.seg button { height: 18px; padding: 0 6px; border-radius: 5px; color: var(--secondary); font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .tf-tg.seg button:not(.on):hover { background: #262c38; color: var(--text); }
+  .tf-tg.seg button.on { background: var(--picked); color: #fff; font-weight: 600; }
+  .tf-tg.txt { height: 20px; padding: 0 7px; border: 1px solid #3a4354; border-radius: 6px; color: var(--secondary); font-size: 11px; line-height: 18px; font-variant-numeric: tabular-nums; }
+  .tf-tg.txt:hover { border-color: #5a6475; color: var(--text); background: #262c38; }
+  /* Settings: 0 채우기 does not apply to 년 월 일. */
+  .time-display__label.td-dis { color: var(--faint); }
+  .settings-toggle.dis { opacity: .4; cursor: default; }
+  .time-display__label .time-display__note.is-new { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<div class="opt-pop" id="optpop"></div>
+<div class="thread-tooltip" id="tip"></div>
+<script>
+const ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAoLSURBVGhD7dhrUFNnGgdwu91dd2cHE+5JyDlJCLcASYBwDyTBBIQi4q2yitaq9S5Wt17AruLarm21trWXVbfV1kutWne3dW1ttVUL1rvWqqgtIiJ4RVpFRHLe83+fHXU/Zaa3nd3C7PCbeb/l/+T/zJzz4T09enTr1q1bt5+D7iBPFA/wscI+uVzYJVeEvSvNCXmmfU7Q6BtzAtzfVARkX68I7nOjQl3UVqEuaq8QCu8fQ2FHhbFQunciC6SK+Hyp3JInlSe7OyoyPFK5M0eqyHNK5X2dUnmJUy4f55DHTXNKyb7//x8TP5MyxcPYLR4i0p8g0h8j0h8h0h8k0lUTiR8SaVcSacqJQgczUnu8FPYQJ6GYSFdMFF5MFFlMFF1MFNePyNKXKLGQKLWAyJFP5Mkl6ptL9LCHaKSbaJKbaLqLaJ4L1ZXZksO3z08iVvHBusOQ9V8SiVWcxJ0yhE8YhI8YhA8ZxH/K988HgLiVQ1gjQVP+DVT55xGafg4a10Vo3deg97Qg0tOKqNzbMOXegcUjIcnt5Rm9Je5ySsh3ShjglFDqYBjjYHjcIdMCN9HiHPDns+VS314/iubTjmhxL7y6fUT3Su9gED6+X1zYIkN4n0H4uwxhswxhowxhvQzhHUD8G4f4lgRN2RWoMk5BnfIVRGcTjDnNiHLfQKy7DRa3FzYP43aPzF0uGQUuGQNdMkY4ZYxzyHjcwfCkg2GJi2i5C+wvGd54334/SNjJVt19VO4V3yVD3AmIOwBxO4e4jUN8n0PYhPvF18kQ18gQ32IQ32QQVwO6DRy6l9qgKToNtelziMknEJ5eh+iMRpgzr8FmvwF7VivPsd9Cgb0NA+23MSLrDiZmS5jtAv7sApY4GNa5iVY52Drfft/LtoJ+Jexg9WI1kXYbg3plB0KebkXIzOsInXEFqnnXEPbyzXvlxc0c4hpAt1KG+LoM4a8yxBUydMtlGFZzGNfICBt+FKqAldAHvI1o1RZuUW9HononUjVVPEu7H07tEfQWjiFPOIUifS2GRjfi8cRv8UK2hLU5RGsc8vlND9OvfXt+p+j3uJ+wg10Le49IOVOCX0krevVrRq+CJih610FhPwll5hEE5n8B9dQGiCu80K3hEJcD4qsydK/K0L8mw/CaDONyIPJtDv3MBuhUGxCj2Mytqh1IVu3imeo9cGgOISfsGDxhx5EfdgqF2loUa+swQKjHoxGXscwu0yYXrq/N5718e343oge029iXQc8T+U1m8JsowW9UOxSlN6EY0gxF8UUo8+ugzD4BRcJeBNr3QV12AfrlHIZlHPoXGQz/PuEvMRiXyohazRG54DqiwrbAGrANqZpqZIcdRI72GHK1J5GvPY2+wlkMEOtRom/EcMNljDBcxcx4Rmsd8onKHvQL35rfS7tOmqF6g8i/knHlTIZeZQx+47zoNbINimHfQjHoKpT9GqHsUwtl5lEo43cjOO8IdPNvIvwVjvBFDMbnGIyLGSIWM0QtYYhdxWGafRXmwK1IC90NR9ghuLXH75UvEs5ioO48hugvYLjhEsZENGN8VAufE0+0yNYxy7ffD4qtpF9rlsk71W8SBS4kUlbIpJguc7+JEvd77A5XjGjlit+3cMXAy1xZWM+V7lNckbwP/kmfQTv6AiIXcUQslBHxtISohQzRzzDEL2Iwv8ERV1yDFMU2nh12kOdqT/K+4td8oO48L9E38lLDJT7G2ExTotvoyXiiGab2nfkRvKdvvx9Fu5H/VvM6Xgx5Bc1BzxEFzL+7CFGv6US9JhEpHuOkGOkl5dA28h9wjZQFdVA6v4QyoRrqolOInisjdgGHaS5D7DwG858YrIs4rHPbkKqtohz1MSoQ66i/rolKDFdpRHgLPRZ5iyZHt9O0mDvXZpm8L1Tq6De+vX4yzWoeGLKUpwc+RS7lXMmpnC45lWXcqRwrOZWj2p3KR1odCtfxJ5TWXaQwb+MK0xb4CesRZNmCmLIbsP6RI34mg3k2Q8IcmdueIkod0DDNE3TQ2SfstKu//oJzsP6Cc6j+knO0sTmnLOZ2ermZ/H17/E/5G7dkBFiqyT9uO/eP/QjKmK3wEzfAP3IzYoZfQtIfOBKmMCROZUiZTWSp5Pm+MzpVSHqNJzjjDAWnHuXBKUcQlHQAgdY9CIj8GEH6f8DUrwEp4zlso2WkTSCyjpKH+M7oVCFZdZ7QrAsUknmGh2ScQXD6KYSknoAq8QuExlRDJX4Ac58mZAzjsA8lShnU1RZIr/OoHZdIZa/jKvtZqOx10KSfg5BSC23iSWij9kJv+BRpube4sy+R033H4zujUwX3b8hTZTWRKvMsV2XWQZtxHmL6BejSGxCeXA+j5TQMhiokWRrInc2/Lcz6mV/SH9JzM3kCh1ym0NjDXJ12Gtq0Oohp9TCkNyI6tQkxSQ2IMZ1Aauxl6mNj833zne7BreRRvAMKyT3Kgw1V0FiPQbR9BaOtHqbkJpiTmpBkuUSpMWfPVPagX/rmO13P1czjv51I2Cpx1YSvEBK1i4fp9iA89jhizbVItDQgw9pCmabz1b7ZLqHnepYbuOXuFRM8fDdH1LIbCM87AoP6E8To9iMpugbZcVfIYWrY55vtEn63gecEvUckvivz6I0yEt/lSF3LYZt8EXHRVTCH7ERWxNfkiqrtmgsoZ10xh64D6d7mFLOKwbaMwf4ig2cJR8FsL7LtNUhW76dM4VDXXCC0x/txmjH1FLGeKP41GSnPMzgWMOTNZhgwDRg5iWOI+zqlqnbv8c12CYKpJk5r3E/GoefIupghcyGHawbDQ1MYBo9meLREwrSHicZl3zz1ky8nPwejtSEu0vw1RYoHyZR0BOmjW5A3naNoDDCkRMLIfgwT8mTM6U00yyZN8c13Oqu1JS7BepWSzI1kMxxHsnYvsu216F/SgRGDOB7NYxjvYJiRQTTdItVs6kEP+s7oVHbrrbishDZyWlopJ+6q3DvqnHz3zus0HMCgzCsYk8MxIQ0os3KaHCm1TxZua3xndKoc6624/IQOKkrwUrGlDf3jv0GxqREF+pPorapCv8gajE/wYmo00SQt63hCxXW+MzrVAIs3fkiil4YlSlSa0IFSSztKza0YGnsNAyPOoo/mcxRqD2GiTqLJweiYpGzvWgtMjGsXxtkk78RkTuMTJYxPkDAuwYuxltsYFdeCYZHn8ZB2LwapaqlMyZtnBnI/3xmdinrQA7OT5QOV6USzkhlm2CRMtzGUJUmYYm3H2NjrGGqsRYnQSGMD2jb65ruEhSksf2kW0aIMogUpDPNSGCqSGZ5I9KLMcgsT4m5RaXhD+0j1xRjfbJexNF0qez0bWOUketlOtDiT6Ok0ovkpRFPjvc2PxDTk+Wa6nDecPHm1A6tWZMs1SzPlhmfT5cOVyXh2lvm21ve3Xd4u53/hw1S3bt3+f/0LyVJMzbV4YhcAAAAASUVORK5CYII=';
+const sv = (d, z = 16, w = 1.8) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+// Paths from apps/desktop/src/molecules/pickers/icons.js.
+const I = {
+  close: (z = 16) => `<svg width="${z}" height="${z}" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8.707l3.646 3.647.708-.707L8.707 8l3.647-3.646-.707-.708L8 7.293 4.354 3.646l-.707.708L7.293 8l-3.646 3.646.707.708L8 8.707z"/></svg>`,
+  check: sv('<path d="M5 12l5 5 9-10"/>', 12, 3.2),
+  tick: (z = 14) => sv('<path d="M20 6 9 17l-5-5"/>', z, 2.2),
+  plus: (z = 16) => sv('<path d="M12 5v14M5 12h14"/>', z, 2.2),
+  search: sv('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 14),
+  sun: sv('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>'),
+  week: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  cal: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 13),
+  star: (on, z = 16) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.3l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.6l-5.2 2.7 1-5.8L3.6 9.4l5.8-.8z"/></svg>`,
+  all: sv('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  trash: (z = 15) => sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', z),
+  repeat: sv('<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>', 12),
+  memo: sv('<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>', 12),
+  sliders: sv('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', 15),
+  vList: sv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+  vCal: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  vTime: sv('<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="16" rx="1.5"/><rect x="17" y="4" width="4" height="16" rx="1.5"/>'),
+  chev: sv('<path d="M6 9l6 6 6-6"/>', 14),
+  prev: sv('<path d="M15 6l-6 6 6 6"/>'),
+  next: sv('<path d="M9 6l6 6-6 6"/>'),
+  sGen: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 16),
+  sData: sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/>', 16),
+  sSys: sv('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 16),
+  sAcc: sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+  sInfo: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>', 16),
+  min: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg>',
+  max: '<svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg>',
+  x10: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor"/></svg>',
+};
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const objectParticle = w => { const c = String(w).trim().slice(-1).charCodeAt(0); if (!(c >= 0xac00 && c <= 0xd7a3)) return '을(를)'; return (c - 0xac00) % 28 ? '을' : '를'; };
+
+// ---------- Time (the mock's "now": 2026-12-01 Tue 16:30) ----------
+const NOW = new Date(2026, 11, 1, 16, 30).getTime();
+const YEAR = 2026;
+const DAY = 864e5;
+const ds = v => new Date(v).setHours(0, 0, 0, 0);
+const addDays = (v, n) => { const d = new Date(ds(v)); d.setDate(d.getDate() + n); return d.getTime(); };
+const TODAY = ds(NOW);
+const WD = '일월화수목금토';
+const pad = n => String(n).padStart(2, '0');
+const at = (y, m, d, h = 23, mi = 59) => new Date(y, m - 1, d, h, mi, h === 23 && mi === 59 ? 59 : 0).getTime();
+const day0 = (y, m, d) => new Date(y, m - 1, d).getTime();
+// A start at a chosen 00:00 is 00:00:00.001 (DatePicker composeStart); 00:00:00.000 is 하루 시작.
+const at0 = (y, m, d) => new Date(y, m - 1, d, 0, 0, 0, 1).getTime();
+const hasT = ms => { const d = new Date(ms); return !(d.getHours() === 23 && d.getMinutes() === 59); };
+const hasST = ms => { const d = new Date(ms); return !!(d.getHours() || d.getMinutes() || d.getMilliseconds()); };
+const dayDiff = (a, b) => Math.round((ds(a) - ds(b)) / DAY);
+// Clocks follow 설정 > 일반 > 시각 형식 (s.tf) unless a format is given (the picker's own).
+const clockL = (ms, tf = s.tf) => { const d = new Date(ms), h = d.getHours(); return tf === '24' ? `${pad(h)}:${pad(d.getMinutes())}` : `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`; };
+const clockS = (ms, tf = s.tf) => { const d = new Date(ms), h = d.getHours(), m = d.getMinutes(); return tf === '24' ? `${pad(h)}:${pad(m)}` : `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}${m ? ':' + pad(m) : '시'}`; };
+const clockRange = (a, b, tf = s.tf) => { const x = clockS(a, tf), y = clockS(b, tf); return tf !== '24' && x.slice(0, 2) === y.slice(0, 2) ? `${x} ~ ${y.slice(3)}` : `${x} ~ ${y}`; };
+const minClock = (mins, tf, short) => (short ? clockS : clockL)(new Date(2000, 0, 1, Math.floor(mins / 60), mins % 60).getTime(), tf);
+const otherYear = ms => new Date(ms).getFullYear() !== YEAR;
+const UNITS = [[365 * DAY, '년'], [30 * DAY, '개월'], [DAY, '일'], [36e5, '시간'], [6e4, '분'], [1e3, '초']];
+function spanTxt(ms, layers = (typeof LAYERS !== 'undefined' && LAYERS[s.prefs.remainFormat]) || 2) {
+  let rest = Math.abs(ms); const parts = [];
+  for (const [size, u] of UNITS) { const v = Math.floor(rest / size); rest -= v * size; if (!parts.length && !v) continue; parts.push([v, u]); if (parts.length >= layers) break; }
+  return parts.filter(([v]) => v > 0).map(([v, u]) => v + u).join(' ') || '0초';
+}
+
+// ---------- Dates ----------
+// 설정 > 일반 > 시간 표시 (utils/dateFormat): separator 점 / 빗금 and, new, 년 월 일; the year's digits;
+// zero padding (not for 년 월 일). This year's dates have no year; a period with either end in
+// another year has it on both ends.
+const SEPS = [['.', '점'], ['/', '빗금'], ['ymd', '년 월 일']];
+function numDate(ms, withYear, f = s.fmt) {
+  const d = new Date(ms), y = f.digits === 4 ? String(d.getFullYear()) : String(d.getFullYear()).slice(2);
+  if (f.sep === 'ymd') return `${withYear ? y + '년 ' : ''}${d.getMonth() + 1}월 ${d.getDate()}일`;
+  const p = n => f.pad ? pad(n) : n;
+  const b = `${p(d.getMonth() + 1)}${f.sep}${p(d.getDate())}`;
+  return withYear ? `${y}${f.sep}${b}` : b;
+}
+const mdS = ms => numDate(ms, otherYear(ms));
+const rangeYear = (a, b) => otherYear(a) || otherYear(b);
+// The date setting a period uses: open item 2 '기간은 숫자로' keeps periods on 점 under 년 월 일.
+const periodFmt = () => s.fmt.sep === 'ymd' && s.ymdRange === 'old' ? { ...s.fmt, sep: '.' } : s.fmt;
+// A period's dates. Under 년 월 일, open item 2: both ends in full, or the shared year / month left
+// out of the second ('short').
+function rangeS(a, b) {
+  const y = rangeYear(a, b), f = periodFmt();
+  if (f.sep === 'ymd' && s.ymdRange === 'short') {
+    const x = new Date(a), z = new Date(b);
+    if (x.getFullYear() === z.getFullYear()) return `${numDate(a, y, f)} ~ ${x.getMonth() === z.getMonth() ? '' : z.getMonth() + 1 + '월 '}${z.getDate()}일`;
+  }
+  return `${numDate(a, y, f)} ~ ${numDate(b, y, f)}`;
+}
+// The long Korean form the app keeps elsewhere today (utils/dateFormat longDate).
+const mdL = ms => { const d = new Date(ms); return `${otherYear(ms) ? d.getFullYear() + '년 ' : ''}${d.getMonth() + 1}월 ${d.getDate()}일`; };
+const ymd = ms => { const d = new Date(ms); return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
+// Open item 1: which displays follow the date setting. place: 'list' (list rows), 'chip' (quick-add),
+// 'pick' (picker summary and day tips), 'head' (calendar tab head), 'detail' (detail dates, stamp).
+const follows = place => s.scope === 'all' || (s.scope === 'list' && place === 'list');
+const dayTxt = (ms, place) => follows(place) ? mdS(ms) : mdL(ms);
+const dayLabel = (ms, place) => `${dayTxt(ms, place)} (${WD[new Date(ms).getDay()]})`;
+// 묶음 맞춤 (timeDisplay formatDue "group"): a week away or more, or before yesterday, is a date.
+const farDue = due => { const d = dayDiff(due, NOW); return d < -1 || d >= 7; };
+function dueGroupTxt(due) {
+  const days = dayDiff(due, NOW), c = clockS(due);
+  if (days === 0) return c; if (days === 1) return `내일 ${c}`; if (days === -1) return `어제 ${c}`;
+  if (days > 1 && days < 7) return `${WD[new Date(due).getDay()]} ${c}`;
+  return dayTxt(due, 'list');
+}
+const isPeriod = t => t.start != null && t.end != null;
+const multiDay = t => isPeriod(t) && dayDiff(t.end, t.start) >= 1;
+// periodDisplay periodText.
+function periodTxt(t) {
+  if (multiDay(t)) return rangeS(t.start, t.end);
+  if (!hasST(t.start)) return numDate(t.end, otherYear(t.end), periodFmt());
+  const clock = hasT(t.end) ? clockRange(t.start, t.end) : `${clockS(t.start)} ~ 하루 끝`;
+  const dd = dayDiff(t.start, NOW);
+  if (dd === 0) return clock; if (dd === 1) return `내일 ${clock}`; if (dd === -1) return `어제 ${clock}`;
+  if (dd > 1 && dd < 7) return `${WD[new Date(t.start).getDay()]} ${clock}`;
+  return `${mdS(t.start)} ${clock}`;
+}
+
+// ---------- Data (synthetic) ----------
+const CATS = { work: { title: '업무', color: '#4fc3d9' }, home: { title: '개인', color: '#44c98b' }, study: { title: '공부', color: '#f2c14e' }, gym: { title: '운동', color: '#ff9f5a' } };
+const TASKS0 = [
+  { id: 'o1', t: '전기 요금 납부', cat: 'home', end: at(2026, 11, 27, 18, 0) },
+  { id: 't0', t: '연말 대청소', cat: 'home', start: day0(2026, 11, 30), end: at(2026, 12, 3) },
+  { id: 't1', t: '팀 회의', cat: 'work', start: at(2026, 12, 1, 15, 0), end: at(2026, 12, 1, 17, 0) },
+  { id: 't2', t: '장보기 · 우유, 달걀', cat: 'home', end: at(2026, 12, 1, 20, 0) },
+  { id: 'p0', t: '야간 서버 점검', cat: 'work', start: at0(2026, 12, 2), end: at(2026, 12, 2, 2, 0), memo: '점검 공지는 전날 오후에 올리기.' },
+  { id: 'w1', t: '치과 진료', cat: 'home', start: at(2026, 12, 4, 10, 0), end: at(2026, 12, 4, 11, 0) },
+  { id: 'n1', t: '사내 세미나', cat: 'work', start: day0(2026, 12, 7), end: at(2026, 12, 9) },
+  { id: 'n2', t: '송년회', cat: 'home', end: at(2026, 12, 11, 19, 0), imp: true },
+  { id: 'l1', t: '크리스마스 선물 사기', cat: 'home', end: at(2026, 12, 20) },
+  { id: 'l2', t: '연말 정산 서류 준비', cat: 'work', start: day0(2026, 12, 28), end: at(2027, 1, 8) },
+  { id: 'l3', t: '여권 갱신', cat: 'home', end: at(2027, 3, 1) },
+  { id: 'l4', t: '학회 출장', cat: 'work', start: day0(2028, 3, 1), end: at(2028, 3, 3), memo: '항공권은 1월에 예매.' },
+  { id: 'l5', t: '적금 만기', cat: 'home', end: at(2031, 7, 15, 10, 0) },
+  { id: 'x1', t: '읽을 책 목록 정리', cat: 'study', end: null },
+  { id: 'z1', t: '분기 보고서 작성', cat: 'work', end: at(2026, 11, 27, 18, 0), done: true },
+];
+
+// ---------- State ----------
+// Confirmed: the 년 월 일 choice; the presets go (the user); 0:00 can be set (12h 오전 12:00, 24h
+// 00:00); picking a start day stays on 시작. Open: the items in the notes (each starts on 추천).
+const s = {
+  scope: 'all', ymdRange: 'full', tfMode: 'picker', tfLook: 'seg', dayEdge: 'one',
+  fmt: { sep: '.', digits: 2, pad: true }, // the user's setting: 점
+  tf: '12', pkTf: null, // 설정 > 일반 > 시각 형식; the picker's own (open item 3, '날짜 고르기 전용')
+  calDay: TODAY, calView: { y: 2026, m: 11 },
+  prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true, hideDone: false, dueFormat: 'group', remainFormat: 'normal' },
+  tasks: TASKS0.map(x => ({ start: null, made: day0(2026, 11, 20), ...x })), sel: null, vmOpen: false, picker: null, undo: null,
+  settings: false, setScroll: false, cap: '', showNew: false, scrollTo: 'next',
+  qa: { start: null, end: at(2026, 12, 24, 19, 0), text: '케이크 찾기' },
+};
+const task = id => s.tasks.find(x => x.id === id);
+
+// ---------- Main window ----------
+const topBar = () => `<div class="top"><div class="brand"><img src="${ICON}" alt=""><span class="ver">Thread 2.6.3</span></div>
+  <div class="search">${I.search}<span class="ph">할 일, 메모, 카테고리 검색…</span><kbd>Ctrl K</kbd></div>
+  <div class="wc"><span>${I.min}</span><span>${I.max}</span><span>${I.x10}</span></div></div>`;
+const startedByToday = t => isPeriod(t) && !t.done && ds(t.start) <= TODAY && t.end >= NOW;
+function sidebar() {
+  const open = s.tasks.filter(t => !t.done);
+  const rows = [['모든 할 일', I.all, open.length], ['오늘', I.sun, open.filter(t => t.end != null && (dayDiff(t.end, NOW) <= 0 || startedByToday(t))).length], ['다음 7일', I.week, open.filter(t => t.end != null && dayDiff(t.end, NOW) < 7).length], ['중요', I.star(false), open.filter(t => t.imp).length]];
+  const clock = s.tf === '24' ? '16:30' : '오후 4:30';
+  return `<aside class="side"><div class="side-clock"><span class="cd">2026년 12월 1일 화요일</span><b>${clock}<small>:00</small></b></div>
+    <div class="side-scroll">${rows.map(([l, ic, n], i) => `<div class="side-row ${i === 0 ? 'on' : ''}"><span class="ic">${ic}</span><span class="lbl">${l}</span><span class="n">${n}</span></div>`).join('')}
+      <div class="grp"><span>카테고리</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic"><span class="dot" style="background:${c.color}"></span></span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
+    <div class="foot"><span class="av-w"><span class="av">김</span><i class="sync-dot"></i></span><span class="who"><span class="name">김하늘</span><small>haneul@example.com</small></span><span class="gear" data-act="gear" data-tip="설정">${I.gear}</span></div></aside>`;
+}
+function groupOf(t) {
+  if (t.end == null) return 'none';
+  const dd = dayDiff(t.end, NOW);
+  if (dd < 0) return 'over';
+  if (startedByToday(t) || dd === 0) return 'today';
+  if (dd === 1) return 'tomorrow'; if (dd <= 5) return 'week'; if (dd <= 12) return 'next';
+  return 'later';
+}
+// The right column: a due a week away or more is a date (open item 1 decides its form); a period's
+// dates follow the setting already (open item 2 under 년 월 일).
+function rcol(t) {
+  if (t.end == null) return '<div class="rcol"></div>';
+  const over = !t.done && t.end < NOW, rem = s.prefs.showRemain && !t.done;
+  if (!isPeriod(t)) {
+    const far = farDue(t.end), cls = far ? `a1 ${follows('list') ? 'is-new' : ''}` : '';
+    return `<div class="rcol"><span class="when ${over ? 'over' : ''} ${cls}">${formatDue(t.end, s.prefs.dueFormat)}</span>${rem ? `<span class="left ${over ? 'over' : ''}">${spanTxt(t.end - NOW)} ${over ? '지남' : '남음'}</span>` : ''}</div>`;
+  }
+  let left = '';
+  if (rem) left = over ? `<span class="left over">${spanTxt(t.end - NOW)} 지남</span>` : t.start > NOW ? `<span class="left soon">${spanTxt(t.start - NOW)} 뒤 시작</span>` : `<span class="left">${spanTxt(t.end - NOW)} 뒤 종료</span>`;
+  const a2 = multiDay(t) ? `a2 ${s.fmt.sep === 'ymd' ? 'is-new' : ''}` : '';
+  return `<div class="rcol"><span class="when ${over ? 'over' : ''} ${a2}">${periodTxt(t)}</span>${left}</div>`;
+}
+function taskRow(t) {
+  const c = CATS[t.cat];
+  const oyr = t.end != null && (otherYear(t.end) || (t.start != null && otherYear(t.start)));
+  return `<div class="task-row ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''} ${isPeriod(t) && !oyr ? 'num' : ''} ${oyr ? 'oyr' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
+    <div class="tx"><div class="t">${esc(t.t)}</div><div class="meta"><span class="cat"><span class="dot" style="background:${c.color}"></span><b>${c.title}</b></span>${t.memo ? `<span>${I.memo}</span>` : ''}</div></div>
+    ${rcol(t)}<button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 19)}</button></div>`;
+}
+const GROUPS = [['over', '기한 지남'], ['today', '오늘'], ['tomorrow', '내일'], ['week', '이번 주'], ['next', '다음 주'], ['later', '나중에'], ['none', '기한 없음']];
+const byEnd = (a, b) => (a.end ?? Infinity) - (b.end ?? Infinity);
+function listPane() {
+  const open = s.tasks.filter(t => !t.done), done = s.tasks.filter(t => t.done);
+  let groups;
+  if (s.prefs.group === 'none') groups = [['todo', '해야 할 일', [...open].sort((a, b) => ((a.end == null) - (b.end == null)) * (s.prefs.noneTop ? -1 : 1) || byEnd(a, b))]];
+  else {
+    const order = s.prefs.noneTop ? [GROUPS[GROUPS.length - 1], ...GROUPS.slice(0, -1)] : GROUPS;
+    groups = order.map(([k, n]) => [k, n, open.filter(x => groupOf(x) === k).sort(byEnd)]).filter(g => g[2].length);
+  }
+  if (done.length && !s.prefs.hideDone) groups.push(['done', '완료됨', done]);
+  return `<div class="tc">
+    <div class="tc-head"><div class="tc-row1"><h1 class="tc-title">모든 할 일</h1><span class="tc-push"></span>
+      <div class="tc-seg"><span class="on" data-tip="목록">${I.vList}</span><span data-tip="캘린더">${I.vCal}</span><span data-tip="타임라인">${I.vTime}</span></div>
+      <span class="tc-ghost ${s.vmOpen ? 'on' : ''}" data-act="vm" data-tip="보기 옵션">${I.sliders}</span></div>
+      <p class="tc-finding">남은 할 일 ${open.length}개</p></div>
+    <div class="tc-scroll">${groups.map(([k, n, rows]) => `<div class="tl-group" data-g="${k}"><div class="tl-sec">${n}<span class="tl-c">${rows.length}</span><span class="tl-tog">${I.chev}</span></div><div class="tl-box">${rows.map(taskRow).join('')}</div></div>`).join('')}</div>
+    <div class="tc-quick"><div class="qa-in"><span class="qa-plus">${I.plus()}</span><input data-fk="qa" placeholder="할 일 추가" spellcheck="false" autocomplete="off" value="${esc(s.qa.text)}"><kbd>Ctrl N</kbd></div>
+      <div class="qa-chips">${qaChip()}<span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div></div>
+  </div>`;
+}
+// The quick-add date chip (timeDisplay formatDueChip "12월 24일 오후 7시"; a period as periodChipText).
+function qaChip() {
+  const { start, end } = s.qa;
+  if (end == null) return `<span class="qa-chip" data-act="qadate">${I.cal}<span>날짜</span></span>`;
+  let txt;
+  if (start == null) txt = `${dayTxt(end, 'chip')}${hasT(end) ? ' ' + clockS(end) : ''}`;
+  else {
+    const y = rangeYear(start, end), f = periodFmt(), day = v => numDate(v, y, f);
+    txt = `${hasST(start) ? `${day(start)} ${clockS(start)}` : day(start)} ~ ${hasT(end) ? `${dayDiff(end, start) ? day(end) + ' ' : ''}${clockS(end)}` : day(end)}`;
+  }
+  const cls = start == null ? `a1 ${follows('chip') ? 'is-new' : ''}` : '';
+  return `<span class="qa-chip on ${cls}" data-act="qadate">${I.cal}<span>${txt}</span><span class="qa-x" data-act="qax">${I.close(12)}</span></span>`;
+}
+
+// ---------- View options (ListHeader.js SECTIONS, as 2.6.2) ----------
+const SECTIONS = [
+  { head: '묶기', key: 'group', items: [['date', '날짜별'], ['none', '묶지 않기 (기한 순)']] },
+  { head: '기한 없음 묶음', key: 'noneTop', items: [[false, '맨 아래'], [true, '맨 위']] },
+  { head: '정렬 (묶음 안에서)', key: 'sort', items: [['due', '기한 순'], ['created', '생성일 순']] },
+  { head: '줄', key: 'density', items: [['normal', '보통 (두 줄)'], ['compact', '촘촘 (한 줄)']], toggle: ['showRemain', '남은 시간 보이기'] },
+];
+function viewMenu() {
+  if (!s.vmOpen) return '';
+  const p = s.prefs;
+  const mark = (on, check) => check ? `<span class="pk-cbx ${on ? 'on' : ''}">${on ? I.tick(10) : ''}</span>` : '<span class="pk-rd"></span>';
+  const item = (on, l, k, val, check) => `<button class="tp-mi ${on ? 'on' : ''}" data-act="vmset" data-k="${k}" data-v="${val}">${mark(on, check)}<span class="tp-lb">${l}</span></button>`;
+  return `<div class="tp-pop tp-menu tc-viewmenu vm-lines vm-marks" data-viewmenu>${SECTIONS.map(sec =>
+    `<div class="vm-g"><div class="tp-hd">${sec.head}</div>${sec.items.map(([val, l]) => item(p[sec.key] === val, l, sec.key, val)).join('')}${sec.toggle ? item(!!p[sec.toggle[0]], sec.toggle[1], sec.toggle[0], 'toggle', true) : ''}</div>`).join('')}
+    <div class="tp-sp"></div>${item(!!p.hideDone, '완료한 할 일 숨기기', 'hideDone', 'toggle', true)}</div>`;
+}
+
+// ---------- Right panel ----------
+function miniMonth({ y, m, picked, range, cell, nav, marks, minWeeks = 0 }) {
+  const first = new Date(y, m, 1), gs = addDays(first, -first.getDay());
+  const weeks = Math.max(minWeeks, Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7));
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++) {
+    const ms = addDays(gs, i), d = new Date(ms), wd = d.getDay();
+    const cls = ['tp-mm-c', d.getMonth() !== m && 'out', wd === 0 ? 'sun' : wd === 6 ? 'sat' : '', ms === TODAY && 'today', picked && picked.includes(ms) && 'picked'];
+    if (range) { if (ms === range[0]) cls.push('rs'); if (ms === range[1]) cls.push('re'); if (ms > range[0] && ms < range[1]) cls.push('inr'); }
+    cells += `<button class="${cls.filter(Boolean).join(' ')}" ${cell(ms)}>${range && ms >= range[0] && ms <= range[1] ? '<span class="band"></span>' : ''}<b>${d.getDate()}</b>${marks && marks.has(ms) ? '<i></i>' : ''}</button>`;
+  }
+  return `<div class="tp-mm"><div class="tp-mm-h"><span>${y}년 ${m + 1}월</span><span class="tp-mm-nav"><button class="tp-mm-arrow" ${nav(-1)}>${I.prev}</button><button class="tp-mm-arrow" ${nav(1)}>${I.next}</button></span></div>
+    <div class="tp-mm-g">${[...WD].map((w, i) => `<span class="tp-mm-w ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}${cells}</div></div>`;
+}
+// The time of a day's item (CalendarTab dayTime, confirmed in 2.6.2).
+function dayTm(t, day) {
+  if (ds(t.end) !== day) return { txt: `~${mdS(t.end)}`, kind: 'span' };
+  const endTxt = hasT(t.end) ? clockS(t.end) : '하루 끝';
+  if (!isPeriod(t)) return { txt: endTxt, kind: '' };
+  if (multiDay(t) || !hasST(t.start)) return { txt: `~${endTxt}`, kind: 'dl' };
+  return { txt: hasT(t.end) ? clockRange(t.start, t.end) : `${clockS(t.start)} ~ 하루 끝`, kind: 'd1' };
+}
+function calendarTab() {
+  const day = s.calDay;
+  const marks = new Set();
+  s.tasks.forEach(t => { if (t.done || t.end == null) return; for (let k = ds(t.start ?? t.end); k <= ds(t.end); k = addDays(k, 1)) marks.add(k); });
+  const covers = t => t.end != null && !(s.prefs.hideDone && t.done) && (ds(t.end) === day || (isPeriod(t) && ds(t.start) <= day && day <= ds(t.end)));
+  const key = t => ds(t.end) === day ? t.end : t.start;
+  const list = s.tasks.filter(covers).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || key(a) - key(b));
+  return `<div class="rp-box">${miniMonth({ ...s.calView, picked: [day], cell: ms => `data-act="calday" data-day="${ms}"`, nav: d => `data-act="calnav" data-d="${d}"`, marks })}</div>
+    <div class="rp-block-h"><i class="rbh a1 ${follows('head') ? 'is-new' : ''}">${dayLabel(day, 'head')}${day === TODAY ? ' · 오늘' : ''}</i><span>${list.filter(t => !t.done).length}개 남음</span></div>
+    <div class="rp-box rp-agenda row-rightSmall">${list.length ? list.map(t => { const m = dayTm(t, day), over = !t.done && t.end < NOW, now = !t.done && isPeriod(t) && t.start <= NOW && NOW <= t.end;
+      return `<div class="rp-ai ${t.done ? 'done' : ''}" data-act="sel" data-tid="${t.id}"><span class="rp-tm ${m.kind} ${over ? 'over' : ''} ${now ? 'now' : ''}">${m.txt}</span><span class="rp-dot" style="background:${CATS[t.cat].color}"></span><span class="rp-nm">${esc(t.t)}</span></div>`; }).join('') : '<div class="rp-none">이날은 할 일이 없어요</div>'}</div>`;
+}
+// Detail rows (DetailPanel dueDetailText, startDetailText): "2026.12.02 오전 12:00" today; when they
+// follow the setting (open item 1) the date as the setting writes it, always with the year.
+function detailDate(ms, isStart) {
+  const has = isStart ? hasST(ms) : hasT(ms), date = follows('detail') ? numDate(ms, true) : ymd(ms);
+  return has ? `${date} ${clockL(ms)}` : `${date} · ${isStart ? '하루 시작' : '하루 끝'}`;
+}
+function detail(t) {
+  const c = CATS[t.cat], open = k => s.picker && s.picker.target === t.id && s.picker.active === k ? 'open' : '';
+  const nw = `a1 ${follows('detail') ? 'is-new' : ''}`;
+  const dates = isPeriod(t)
+    ? `<div class="rp-prop date ${open('start')}" data-act="prop" data-k="start" data-tip="시작 정하기"><span class="k">시작</span><span class="v ${nw}">${detailDate(t.start, true)}</span></div><div class="rp-prop date ${open('end')}" data-act="prop" data-k="end" data-tip="끝 정하기"><span class="k">끝</span><span class="v ${nw}">${detailDate(t.end, false)}</span></div>`
+    : `<div class="rp-prop date ${open('end')}" data-act="prop" data-k="end" data-tip="기한 정하기"><span class="k">기한</span><span class="v ${t.end == null ? '' : nw}">${t.end == null ? '<span class="sub">없음</span>' : detailDate(t.end, false)}</span></div>`;
+  return `<div class="rp-dt-title"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button><div class="rp-title">${esc(t.t)}</div><button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 20)}</button></div>
+    <div class="rp-box">${dates}<div class="rp-prop"><span class="k">반복</span><span class="v"><span class="sub">안 함</span></span></div>
+      <div class="rp-prop"><span class="k">카테고리</span><span class="v"><span class="rp-chip"><span class="rp-dot" style="background:${c.color}"></span>${c.title}</span><span class="rp-chip">${I.plus(14)}</span></span></div></div>
+    <div class="rp-block-h">하위 할 일</div><div class="rp-box"><div class="rp-subt add"><i>${I.plus(14)}</i><span>하위 할 일 추가</span></div></div>
+    <div class="rp-block-h">메모</div><div class="rp-box rp-memo-box">${t.memo ? esc(t.memo) : '<span style="color:var(--faint)">메모를 적어 두세요</span>'}</div>
+    <div class="rp-memo-foot"><span class="n">${(t.memo || '').length} / 10,000</span></div>
+    <div class="rp-stamp"><span class="${nw}">만든 날 ${dayTxt(t.made, 'detail')} · 마지막 수정 오늘 ${clockL(at(2026, 12, 1, 13, 5))}</span></div>`;
+}
+function panel() {
+  const t = s.sel && task(s.sel);
+  return `<div class="home-panel"><div class="rp-tabs"><span class="rp-tab ${t ? 'on' : 'off'}">할 일 상세</span><span class="rp-tab ${t ? '' : 'on'}" data-act="unsel">캘린더</span>
+    ${t ? `<span class="rp-ic del" data-act="del" data-tip="할 일 삭제">${I.trash(16)}</span>` : ''}${t ? `<span class="rp-x" data-act="unsel" data-tip="상세 닫기">${I.close(18)}</span>` : ''}</div>
+    <div class="rp-body">${t ? detail(t) : calendarTab()}</div></div>`;
+}
+
+// ---------- The due / period picker (DatePicker.js) ----------
+// A field: { day, on (time switch), minutes, edge (하루 시작 / 하루 끝 by its button) }.
+const monthOf = ms => { const d = new Date(ms); return { y: d.getFullYear(), m: d.getMonth() }; };
+function fieldOf(ms, isStart) {
+  const d = new Date(ms), on = isStart ? hasST(ms) : hasT(ms);
+  return { day: ds(ms), on, minutes: on ? d.getHours() * 60 + d.getMinutes() : isStart ? 0 : 1439, edge: false };
+}
+const timed = f => f.on && !f.edge;
+function composeStart(f) { const d = new Date(f.day); if (timed(f)) d.setHours(Math.floor(f.minutes / 60), f.minutes % 60, 0, f.minutes === 0 ? 1 : 0); return d.getTime(); }
+function composeEnd(f) { const d = new Date(f.day); if (timed(f) && f.minutes !== 1439) d.setHours(Math.floor(f.minutes / 60), f.minutes % 60, 0, 0); else d.setHours(23, 59, 59, 0); return d.getTime(); }
+const pickerBad = p => !!p.start && composeStart(p.start) >= composeEnd(p.end);
+// Open item 3: the format the picker opens with.
+const pickerTf = () => s.tfMode === 'picker' ? (s.pkTf || s.tf) : s.tf;
+function openPicker(target, active) {
+  const src = target === 'qa' ? s.qa : task(target);
+  const end = fieldOf(src.end ?? at(2026, 12, 1), false), start = src.start != null ? fieldOf(src.start, true) : null;
+  const act = active === 'start' && start ? 'start' : 'end';
+  s.picker = { target, active: act, start, end, view: monthOf((act === 'start' ? start : end).day), tf: pickerTf(), buf: null };
+}
+const EDGE = { start: '하루 시작', end: '하루 끝' };
+// Open item 3 · 4: the 12h / 24h toggle left of the time switch.
+function tfToggle(p) {
+  if (s.tfMode === 'none' || s.tfLook === 'none') return '';
+  const tip = { once: '이 창에서만 바뀌어요', picker: '날짜 고르기에서 쓸 시간 형식', app: '설정의 시각 형식도 바뀌어요' }[s.tfMode];
+  if (s.tfLook === 'txt') return `<button class="tf-tg txt is-new" data-pa="tf:flip" data-tip="${tip}">${p.tf}h</button>`;
+  return `<span class="tf-tg seg is-new" data-tip="${tip}"><button class="${p.tf === '12' ? 'on' : ''}" data-pa="tf:12">12h</button><button class="${p.tf === '24' ? 'on' : ''}" data-pa="tf:24">24h</button></span>`;
+}
+// Open item 5: the quick buttons under the time.
+function quickRow(p, f, k) {
+  if (s.dayEdge === 'none') return '';
+  if (s.dayEdge === 'one') return `<div class="dp-quick dp-edge"><button class="dp-chip is-new ${f.edge ? 'on' : ''}" data-pa="edge">${EDGE[k]}</button></div>`;
+  const list = k === 'start' ? [540, 720, 840, 1080] : [540, 720, 1080, 1260, 1439];
+  return `<div class="dp-quick">${list.map(v => `<button class="dp-chip ${f.minutes === v ? 'on' : ''}" data-pa="pre:${v}">${v === 1439 ? '하루 끝' : minClock(v, p.tf)}</button>`).join('')}</div>`;
+}
+function timeBlock(p) {
+  const f = p[p.active], period = !!p.start, k = p.active, tf = p.tf;
+  if (!f) return `<div class="dp-time"><p class="dp-note only" style="margin:0">시작 날을 고르면 시작 시간도 정할 수 있어요.</p></div>`;
+  const label = period ? `${k === 'start' ? '시작' : '끝'} 시간` : '시간';
+  let body;
+  if (f.on) {
+    const h = Math.floor(f.minutes / 60), m = f.minutes % 60, pm = h >= 12;
+    const hv = p.buf && p.buf.k === 'h' ? p.buf.text : tf === '24' ? pad(h) : String(h % 12 || 12);
+    const mv = p.buf && p.buf.k === 'm' ? p.buf.text : pad(m);
+    body = `<div class="dp-field">${tf === '24' ? '' : `<span class="dp-seg"><button class="${pm ? '' : 'on'}" data-pa="half:am">오전</button><button class="${pm ? 'on' : ''}" data-pa="half:pm">오후</button></span>`}<input class="dp-num" data-pin="h" data-fk="pin:h" value="${hv}" inputmode="numeric" autocomplete="off" aria-label="시"><span class="dp-colon">:</span><input class="dp-num" data-pin="m" data-fk="pin:m" value="${mv}" inputmode="numeric" autocomplete="off" aria-label="분"></div>${quickRow(p, f, k)}`;
+  } else body = `<p class="dp-note">시간 없이 그날 ${k === 'start' ? `시작(${minClock(0, tf)})부터` : `끝(${minClock(1439, tf)})까지`}예요.<br>켜면 시각을 바꿀 수 있어요.</p>`;
+  return `<div class="dp-time"><div class="dp-row"><span>${label}</span>${tfToggle(p)}<button class="dp-sw ${f.on ? 'on' : ''}" data-pa="sw" data-tip="시간 정하기"><i></i></button></div><div class="dp-tbody">${body}</div></div>`;
+}
+function pickerHtml() {
+  const p = s.picker; if (!p) return '';
+  const period = !!p.start, tf = p.tf, f = p[p.active];
+  const pf = period ? periodFmt() : s.fmt;
+  const withYear = period ? rangeYear(p.start.day, p.end.day) : otherYear(p.end.day);
+  const fDate = day => `${numDate(day, withYear, pf)} (${WD[new Date(day).getDay()]})`;
+  const fd = k => {
+    const x = p[k], on = p.active === k ? 'on' : '';
+    if (!x) return `<div class="dp-fd empty ${on}" data-pa="fd:start"><small>시작</small><b>없음</b><span>${on ? '달력에서 골라요' : '눌러서 추가'}</span></div>`;
+    return `<div class="dp-fd ${on}" data-pa="fd:${k}"><small>${k === 'start' ? '시작' : '끝'}</small><b>${fDate(x.day)}</b><span>${timed(x) ? minClock(x.minutes, tf) : EDGE[k]}</span>${k === 'start' ? `<button class="fx" data-pa="fx" data-tip="시작 빼기">${I.close(12)}</button>` : ''}</div>`;
+  };
+  const fDay = x => `${fDate(x.day)}${timed(x) ? ' ' + minClock(x.minutes, tf, true) : ''}`;
+  const sum = period
+    ? `<span class="nw">${fDay(p.start)}</span> ~ <span class="nw">${p.start.day === p.end.day ? (timed(p.end) ? minClock(p.end.minutes, tf, true) : '하루 끝') : fDay(p.end)}</span>`
+    : `${dayLabel(p.end.day, 'pick')}${timed(p.end) ? ' ' + minClock(p.end.minutes, tf) : ' · 하루 끝까지'}`;
+  const qd = [[TODAY, '오늘'], [addDays(TODAY, 1), '내일']].map(([d, l]) => `<button class="dp-chip ${f && f.day === d ? 'on' : ''}" data-pa="day:${d}" data-tip="${dayLabel(d, 'pick')}">${l}</button>`).join('');
+  const bad = pickerBad(p);
+  return `<div class="tp-pop dp" data-picker><div class="dp-h"><span>${period ? '기간 정하기' : '기한 정하기'}</span><button class="dp-x" data-pa="x" data-tip="닫기">${I.close()}</button></div>
+    <div class="dp-fields">${fd('start')}<span class="dp-arrow">~</span>${fd('end')}</div>
+    <div class="dp-quick days">${qd}<label class="dp-in"><input placeholder="직접 입력 · 예: 11/20~23" spellcheck="false" autocomplete="off"></label></div>
+    <p class="dp-line"><span>날짜나 기간(~, 부터 · 까지)을 적고 Enter를 누르세요</span></p>
+    <div class="dp-cal">${miniMonth({ ...p.view, picked: f ? [f.day] : [], range: [(p.start || p.end).day, p.end.day], cell: ms => `data-pa="day:${ms}"`, nav: d => `data-pa="mon:${d}"`, minWeeks: 6 })}</div>
+    ${timeBlock(p)}${bad ? '<p class="dp-warn">시작이 끝보다 늦어요. 시작이나 끝을 바꿔 주세요.</p>' : ''}
+    <div class="dp-foot"><span class="dp-sum ${period ? '' : `a1 ${follows('pick') ? 'is-new' : ''}`}">${sum}</span><button class="dp-btn" data-pa="x">취소</button><button class="dp-btn pri" data-pa="ok" ${bad ? 'disabled' : ''}>정하기</button></div></div>`;
+}
+function pickerAct(a) {
+  const p = s.picker, i = a.indexOf(':'), k = i < 0 ? a : a.slice(0, i), x = i < 0 ? '' : a.slice(i + 1);
+  const f = p[p.active];
+  p.buf = null;
+  if (k === 'x') s.picker = null;
+  else if (k === 'ok') {
+    if (pickerBad(p)) return;
+    const dst = p.target === 'qa' ? s.qa : task(p.target);
+    dst.end = composeEnd(p.end); dst.start = p.start ? composeStart(p.start) : null; s.picker = null; s.cap = '';
+  }
+  else if (k === 'fd') { p.active = x; if (p[x]) p.view = monthOf(p[x].day); }
+  else if (k === 'fx') { p.start = null; p.active = 'end'; p.view = monthOf(p.end.day); }
+  else if (k === 'mon') { const d = new Date(p.view.y, p.view.m + +x, 1); p.view = { y: d.getFullYear(), m: d.getMonth() }; }
+  else if (k === 'day') {
+    // Confirmed: a start day picked in the calendar stays on 시작, so its time can be set next.
+    const day = +x;
+    if (p.active === 'start') { p.start = p.start ? { ...p.start, day } : { day, on: false, minutes: 0, edge: false }; if (day > p.end.day) p.end = { ...p.end, day }; }
+    else { p.end = { ...p.end, day }; if (p.start && day < p.start.day) p.start = { ...p.start, day }; }
+    p.view = monthOf(day);
+  }
+  else if (k === 'sw') {
+    if (p.active === 'start') Object.assign(f, f.on ? { on: false, minutes: 0, edge: false } : { on: true, minutes: 540, edge: false });
+    else Object.assign(f, f.on ? { on: false, minutes: 1439, edge: false } : { on: true, minutes: 1439, edge: s.dayEdge !== 'none' });
+  }
+  else if (k === 'half') { const pm = f.minutes >= 720; if ((x === 'pm') !== pm) f.minutes += x === 'pm' ? 720 : -720; f.edge = false; }
+  else if (k === 'pre') { f.minutes = +x; f.edge = p.active === 'end' && +x === 1439; }
+  else if (k === 'edge') { f.minutes = p.active === 'start' ? 0 : 1439; f.edge = true; }
+  else if (k === 'tf') {
+    const next = x === 'flip' ? (p.tf === '24' ? '12' : '24') : x;
+    if (next !== p.tf) {
+      p.tf = next;
+      if (s.tfMode === 'picker') { s.pkTf = next; s.cap = `날짜 고르기는 ${next}h로 기억 · 목록 · 상세 · 캘린더는 설정대로 ${s.tf}시간`; }
+      else if (s.tfMode === 'once') s.cap = `이 창에서만 ${next}h · 닫고 다시 열면 설정대로 ${s.tf}시간`;
+      else { s.tf = next; s.cap = `설정 > 일반 > 시각 형식이 ${next}시간으로 바뀜 · 목록 · 상세 · 캘린더도 같이`; }
+    }
+  }
+  render();
+}
+// The hour and minute boxes (DatePicker NumberField): typed digits stay as typed until the box is
+// left. 12h takes 0 to 12; 0 and 12 are the half's first hour (오전 12:00 is 0시). 24h takes 0 to 23.
+function pinInput(el) {
+  const p = s.picker, f = p[p.active], k = el.dataset.pin, max = k === 'm' ? 59 : p.tf === '24' ? 23 : 12;
+  let d = el.value.replace(/\D/g, '');
+  if (d.length > 2) d = d.slice(-1);
+  if (d.length === 2 && +d > max) d = d.slice(-1);
+  p.buf = { k, text: d };
+  if (d) {
+    const n = +d, h = Math.floor(f.minutes / 60), m = f.minutes % 60;
+    f.minutes = k === 'm' ? h * 60 + n : (p.tf === '24' ? n : (n % 12) + (h >= 12 ? 12 : 0)) * 60 + m;
+    f.edge = false;
+  }
+  const filled = d && (d.length === 2 || +d * 10 > max);
+  if (filled && k === 'h') { p.buf = null; render(); const mi = document.querySelector('[data-pin="m"]'); if (mi) { mi.focus(); mi.select(); } return; }
+  render();
+}
+function pinStep(el, dir) {
+  const p = s.picker, f = p[p.active], h = Math.floor(f.minutes / 60), m = f.minutes % 60;
+  if (el.dataset.pin === 'm') f.minutes = h * 60 + (m + dir + 60) % 60;
+  else if (p.tf === '24') f.minutes = ((h + dir + 24) % 24) * 60 + m;
+  else f.minutes = (((h % 12) + dir + 12) % 12 + (h >= 12 ? 12 : 0)) * 60 + m;
+  f.edge = false; p.buf = null; render();
+}
+// 닫고 다시 열기 (notes): the same task and field, as the picker would open next time.
+function reopen() {
+  const p = s.picker, target = p ? p.target : 'p0', act = p ? p.active : 'start';
+  s.settings = false; s.vmOpen = false;
+  if (target !== 'qa') s.sel = target;
+  openPicker(target, act);
+  const how = { none: '설정대로', once: '설정대로', picker: s.pkTf ? '날짜 고르기에서 고른 형식' : '설정대로', app: '설정대로' }[s.tfMode];
+  s.cap = `다시 열림 → ${s.picker.tf}h (${how})`;
+}
+
+// ---------- Undo notice, settings ----------
+function undoHtml() {
+  const u = s.undo; if (!u) return '';
+  const nm = u.t.t.length > 22 ? u.t.t.slice(0, 21).trimEnd() + '…' : u.t.t;
+  return `<div class="undo-notice" role="status"><span class="un-i">${I.trash(15)}</span><span>'<span class="un-nm">${esc(nm)}</span>'${objectParticle(u.t.t)}&nbsp;지웠어요</span><button class="un-btn" data-act="undo">되돌리기<kbd>Ctrl Z</kbd></button><i class="un-bar" style="animation-delay:${-Math.min(5000, Date.now() - u.at)}ms"></i></div>`;
+}
+let undoTimer = 0;
+function deleteTask(id) {
+  const t = task(id); if (!t) return;
+  const i = s.tasks.indexOf(t);
+  s.tasks.splice(i, 1); s.sel = null; s.picker = null;
+  clearTimeout(undoTimer);
+  s.undo = { t, i, at: Date.now() };
+  undoTimer = setTimeout(() => { s.undo = null; render(); }, 5000);
+}
+function undoDelete() { const u = s.undo; if (!u) return; clearTimeout(undoTimer); s.tasks.splice(u.i, 0, u.t); s.sel = u.t.id; s.undo = null; }
+const srow = (icon, label, desc, ctrl, cls = '') => `<div class="settings-row ${cls}">${icon ? `<div class="settings-row__icon">${icon}</div>` : ''}<div class="settings-row__text"><div class="settings-row__label">${label}</div>${desc ? `<div class="settings-row__desc">${desc}</div>` : ''}</div><div class="settings-row__control">${ctrl}</div></div>`;
+const seg = (opts, cur, dis, act) => `<div class="settings-segmented ${dis ? 'dis' : ''}">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" ${act ? `data-act="${act}" data-v="${v}"` : ''}>${l}</button>`).join('')}</div>`;
+const toggleBtn = (on, act, k, cls = '') => `<button class="settings-toggle ${on ? 'on' : ''} ${cls}" ${act ? `data-act="${act}"` : ''} ${k ? `data-k="${k}"` : ''}></button>`;
+
+// ---------- 설정 > 일반 > 시간 표시 (TimeDisplaySection.js) ----------
+const clockLong = ms => { const d = new Date(ms), h = d.getHours(), m = d.getMinutes(); return s.tf === '24' ? `${h}시${m ? ` ${m}분` : ''}` : `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${m ? ` ${m}분` : ''}`; };
+// timeDisplay formatDue.
+function formatDue(due, format) {
+  const d = new Date(due), days = dayDiff(due, NOW);
+  if (format === 'group') return dueGroupTxt(due);
+  const exact = `${numDate(due, true)} ${clockL(due)}`;
+  if (format === 'exact') return exact;
+  if (format === 'full') return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${clockLong(due)}`;
+  if (format === 'simple') {
+    const n = Math.abs(days), side = days < 0 ? '전' : '뒤';
+    if (days === 0) return '오늘'; if (n === 1) return days < 0 ? '어제' : '내일';
+    if (n < 30) return `${n}일 ${side}`; if (n < 365) return `${Math.floor(n / 30)}개월 ${side}`; return `${Math.floor(n / 365)}년 ${side}`;
+  }
+  const word = { 0: '오늘', 1: '내일', '-1': '어제' }[days] ?? (days >= 2 && days <= 6 ? `${WD[d.getDay()]}요일` : null);
+  return word ? `${word} ${clockLong(due)}` : exact;
+}
+const LAYERS = { simple: 1, normal: 2, detailed: 3, all: 6 };
+const remainOf = (ms, format = s.prefs.remainFormat) => `${spanTxt(ms, LAYERS[format])} ${ms < 0 ? '지남' : '남음'}`;
+const DUE_CHOICES = [['group', '묶음 맞춤', '새 기본값'], ['simple', '간단히'], ['auto', '자동'], ['exact', '정확히'], ['full', '자세히']];
+const REMAIN_CHOICES = [['simple', '간단히'], ['normal', '보통'], ['detailed', '자세히'], ['all', '모두']];
+const sampleAt = (days, h, m) => { const d = new Date(TODAY); d.setDate(d.getDate() + days); d.setHours(h, m, 0, 0); return d.getTime(); };
+// Examples of a date setting (utils/dateFormat dateExamples) as it would be with `patch`.
+function dateExamples(patch) {
+  const keep = s.fmt; s.fmt = { ...s.fmt, ...patch };
+  const out = [mdS(at(2026, 11, 18)), mdS(at(2028, 3, 1)), rangeS(day0(2026, 11, 2), at(2027, 2, 28))].join(' · ');
+  s.fmt = keep; return out;
+}
+function choiceGroup(choices, cur, act, key, examples, cls = () => '') {
+  return `<div class="time-display__choices">${choices.map(([v, l, tag]) => `<button class="time-display__choice ${cur === v ? 'time-display__choice--on' : ''} ${cls(v)}" data-act="${act}" data-k="${key}" data-v="${v}"><span class="time-display__radio"></span><span class="time-display__name">${l}${tag ? `<em class="time-display__tag">${tag}</em>` : ''}</span><span class="time-display__examples">${examples(v)}</span></button>`).join('')}</div>`;
+}
+function previewRows() {
+  const P = s.prefs;
+  const rows = [
+    { t: '주간 보고서 제출', cat: ['업무', '#6294ff'], due: NOW - (3 * 36e5 + 40 * 6e4) },
+    { t: '분기 회고 자료 정리', cat: ['업무', '#6294ff'], due: NOW + 2 * 36e5 + 59 * 6e4, imp: true, sub: '2/3' },
+    { t: '운동 30분', cat: ['생활', '#44c98b'], due: NOW + DAY + 4 * 36e5 + 12 * 6e4, rep: '매일' },
+    { t: '겨울 가족 여행', cat: ['생활', '#44c98b'], start: day0(2027, 12, 30), due: at(2028, 1, 2) },
+  ];
+  return rows.map(r => {
+    const over = r.due < NOW;
+    const when = r.start ? rangeS(r.start, r.due) : formatDue(r.due, P.dueFormat);
+    const left = !P.showRemain ? '' : r.start ? `${spanTxt(r.start - NOW, LAYERS[P.remainFormat])} 뒤 시작` : remainOf(r.due - NOW);
+    return `<div class="time-preview__row"><span class="time-preview__check"></span><div class="time-preview__text"><div class="time-preview__title">${r.t}</div>
+      <div class="time-preview__meta"><span><i class="time-preview__dot" style="background:${r.cat[1]}"></i>${r.cat[0]}</span>${r.rep ? `<span>${I.repeat}${r.rep}</span>` : ''}${r.sub ? `<span>${r.sub}</span>` : ''}</div></div>
+      <div class="time-preview__times"><span class="time-preview__due ${over ? 'overdue' : ''} ${r.start ? 'a2' : ''}">${when}</span>${left ? `<span class="time-preview__remain ${over ? 'overdue' : ''}">${left}</span>` : ''}</div>
+      <span class="time-preview__star ${r.imp ? 'on' : ''}">${I.star(!!r.imp, 19)}</span></div>`;
+  }).join('');
+}
+function timeDisplay() {
+  const P = s.prefs, f = s.fmt, isYmd = f.sep === 'ymd';
+  return `<div class="time-display">
+    <div class="settings-row__text"><div class="settings-row__label">시간 표시</div><div class="settings-row__desc">할 일 목록 오른쪽 칸 위에는 기한, 아래에는 남은 시간을 연하게 보여 줘요. 숫자로 쓰는 날짜의 모양도 여기서 정해요.</div></div>
+    <div class="time-display__label">미리 보기</div>
+    <div class="time-display__preview time-preview">${previewRows()}</div>
+    <div class="time-display__label">기한</div>
+    ${choiceGroup(DUE_CHOICES, P.dueFormat, 'pref', 'dueFormat', v => [sampleAt(0, 21, 0), sampleAt(2, 19, 0), sampleAt(9, 18, 0)].map(ms => formatDue(ms, v)).join(' · '))}
+    <div class="time-display__label time-display__label--switch">남은 시간<span class="time-display__switch">${toggleBtn(P.showRemain, 'pref', 'showRemain')}<span>보이기</span></span></div>
+    ${choiceGroup(REMAIN_CHOICES, P.remainFormat, 'pref', 'remainFormat', v => [3 * 36e5 + 30 * 6e4, DAY + 4 * 36e5 + 12 * 6e4 + 8e3].map(ms => remainOf(ms, v)).join(' · '))}
+    <div class="time-display__label">날짜 구분 기호</div>
+    ${choiceGroup(SEPS, f.sep, 'fmt', 'sep', v => dateExamples({ sep: v }), v => v === 'ymd' ? 'is-new a2' : '')}
+    <div class="time-display__label">연도 자릿수<span class="time-display__note">올해가 아닌 날짜에만 붙어요</span></div>
+    ${choiceGroup([[2, '두 자리'], [4, '네 자리']], f.digits, 'fmt', 'digits', v => dateExamples({ digits: v }))}
+    <div class="time-display__label time-display__label--switch ${isYmd ? 'td-dis' : ''}">한 자리 수 앞에 0${isYmd ? '<span class="time-display__note is-new">년 월 일에는 쓰지 않아요</span>' : ''}<span class="time-display__switch">${toggleBtn(f.pad, isYmd ? '' : 'fmt', 'pad', isYmd ? 'dis' : '')}<span>채우기</span></span></div>
+    <div class="time-display__hint">${dateExamples({})}</div>
+  </div>`;
+}
+function generalPage() {
+  const own = s.tfMode === 'picker' && s.pkTf && s.pkTf !== s.tf;
+  return `<div class="settings-page"><header class="settings-page__head"><div><h2>일반</h2><p>앱의 기본 동작을 정합니다.</p></div></header>
+    <div class="settings-card">
+      ${srow('', '시작할 때 보기', '앱을 열면 처음 보여 줄 화면', seg([['l', '목록'], ['c', '캘린더'], ['t', '타임라인']], 'l'))}
+      ${srow('', '주 시작 요일', '캘린더의 첫 번째 열', seg([[0, '일요일'], [1, '월요일']], 0))}
+      ${srow('', '시각 형식', `오후 3시 / 15시${own ? `<span class="is-new"> · 날짜 고르기는 ${s.pkTf}시간 (창에서 따로 정함)</span>` : ''}`, seg([['12', '12시간'], ['24', '24시간']], s.tf, false, 'tf'))}
+      ${timeDisplay()}
+      ${srow('', '테마<span class="settings-soon">준비 중</span>', '다크, 라이트, 시스템 설정 따르기', seg([['d', '다크'], ['l', '라이트'], ['s', '시스템']], 'd', true))}
+      ${srow('', '업데이트 후 변경 내용 보기', '새 버전으로 바뀐 뒤 처음 열 때 바뀐 점을 창으로 보여 줘요.', toggleBtn(true))}
+    </div>
+    <section class="settings-section"><div class="settings-section__head"><h3>알림</h3></div><div class="settings-card">
+      ${srow('', '기한 전에 알림', '기한이 다가오면 미리 Windows 알림으로 알려 줘요.', seg([[5, '5분'], [10, '10분'], [15, '15분'], [30, '30분'], [60, '1시간']], 10) + toggleBtn(true))}
+      ${srow('', '기한 시각에 알림', '기한이 된 순간에 알려 줘요.', toggleBtn(false))}</div></section>
+  </div>`;
+}
+function settingsHtml() {
+  if (!s.settings) return '';
+  const menu = [['일반', I.sGen, '일반'], ['데이터', I.sData, '데이터 및 보안'], ['시스템', I.sSys, '시스템'], ['계정', I.sAcc, '계정'], ['정보', I.sInfo, '정보']];
+  return `<div class="set-wrap"><div class="set-scrim" data-act="setX"></div><div class="set-modal"><button class="set-close" data-act="setX">${I.close(18)}</button>
+    <aside class="settings-sidebar"><div class="settings-sidebar__title">설정</div><nav class="set-menu">${menu.map(([k, ic, l]) => `<button class="set-mi ${k === '일반' ? 'on' : ''}">${ic}<span>${l}</span></button>`).join('')}</nav></aside>
+    <main class="menu-content">${generalPage()}</main></div></div>`;
+}
+const mainWin = () => `<div class="win" style="width:1280px;height:880px">${topBar()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}</div>${viewMenu()}${pickerHtml()}${undoHtml()}${settingsHtml()}</div><div class="win-cap">${esc(s.cap)}</div>`;
+
+// ---------- Notes ----------
+const closePops = () => { s.vmOpen = false; s.picker = null; s.settings = false; s.cap = ''; };
+// Where each item shows: the list (far dues and periods), or the picker of 야간 서버 점검 (start 0:00).
+const showList = () => { s.settings = false; s.vmOpen = false; if (!s.picker) s.scrollTo = 'next'; };
+const showYmd = () => { s.fmt.sep = 'ymd'; s.vmOpen = false; if (!s.settings && !s.picker) s.scrollTo = 'next'; };
+const showPicker = () => {
+  s.settings = false; s.vmOpen = false;
+  if (!s.picker) { s.sel = 'p0'; openPicker('p0', 'start'); }
+  else s.picker.tf = pickerTf();
+};
+const OPTS = [
+  { at: '.a1', key: 'scope', title: '"날짜 표시에도 적용"의 범위', sim: 'sep', show: showList,
+    items: [['old', '숫자 날짜만', '지금처럼 기간 · 캘린더 "~12.03" · 날짜 고르기 칸만 설정을 따름. 목록의 먼 기한 "2027년 3월 1일", 빠른 추가 칩, 캘린더 탭 머리, 날짜 고르기 요약, 상세 날짜는 그대로', 'old'],
+      ['all', '모든 날짜 표시', '목록 기한 · 기간, 빠른 추가 칩, 날짜 고르기 칸 · 요약 · 툴팁, 캘린더 탭 머리, 상세 날짜(연도 늘 붙음) · 만든 날까지. 점이면 "27.03.01", 년 월 일이면 "27년 3월 1일". 사이드바 시계와 달력의 달 제목은 그대로', 'rec'],
+      ['list', '목록 줄만', '목록의 기한 · 기간만 설정을 따르고 칩 · 캘린더 머리 · 요약 · 상세는 "12월 24일"처럼 긴 모양 그대로', '']] },
+  { at: '.a2', key: 'ymdRange', title: '"년 월 일"일 때 기간 모양', show: showYmd,
+    items: [['old', '기간은 숫자로', '년 월 일을 골라도 기간만 지금처럼 "12.07 ~ 12.09"', 'old'],
+      ['full', '양쪽 다 쓰기', '"12월 7일 ~ 12월 9일". 다른 해면 "28년 3월 1일 ~ 28년 3월 3일" (요청 예시와 같음)', 'rec'],
+      ['short', '겹치는 것 줄이기', '같은 달이면 "12월 7일 ~ 9일", 같은 해면 "28년 3월 1일 ~ 3일". 해가 바뀌면 다 씀', '']] },
+  { at: '.dp-row', key: 'tfMode', title: '12h / 24h 토글로 바꾼 값', sim: 'reopen', show: showPicker,
+    items: [['none', '기능 없음', '토글 없이 설정 > 일반 > 시각 형식만 따름', 'old'],
+      ['once', '이 창에서만', '닫고 다시 열면 설정대로 돌아감', ''],
+      ['picker', '날짜 고르기 전용으로 기억', '다음에 열어도 고른 형식. 목록 · 상세 · 캘린더는 설정대로. 설정의 시각 형식 줄에 따로 정한 형식이 보임', 'rec'],
+      ['app', '앱 시각 형식을 바꿈', '설정 > 일반 > 시각 형식이 같이 바뀌어 목록 · 상세 시각도 바뀜', '']] },
+  { at: '.tf-tg', key: 'tfLook', title: '12h / 24h 토글 모양', show: showPicker,
+    items: [['none', '기능 없음', '토글 없음', 'old'],
+      ['seg', '두 칸 "12h | 24h"', '지금 형식이 파랗게 칠해짐. 오전 · 오후 버튼과 같은 모양', 'rec'],
+      ['txt', '글자 하나 "12h"', '지금 형식만 보이고 누르면 바뀜. 더 작지만 무엇으로 바뀌는지 안 보임', '']] },
+  { at: '.dp-tbody', key: 'dayEdge', title: '시간 아래 빠른 버튼', show: showPicker,
+    items: [['old', '프리셋 줄', '지금처럼 시작 "오전 9:00 · 오후 12:00 · 오후 2:00 · 오후 6:00", 끝 "… · 하루 끝"', 'old'],
+      ['one', '"하루 시작" · "하루 끝" 하나씩', '시작에는 "하루 시작", 끝에는 "하루 끝" 버튼만. 누르면 시각 없이 그날 처음 · 끝(칸에 "하루 시작"으로 보임)', 'rec'],
+      ['none', '버튼 없음', '시간 스위치를 끄면 하루 시작 · 하루 끝이므로 버튼을 두지 않음', '']] },
+];
+const comments = {};
+function simHtml(o) {
+  if (o.sim === 'sep') return `<div class="n-sim">구분 기호 바꿔 보기:${SEPS.map(([v, l]) => `<button class="${s.fmt.sep === v ? 'on' : ''}" data-sim="sep:${v}">${l}</button>`).join('')}<button data-sim="settings">설정 열기</button></div>`;
+  if (o.sim === 'reopen') return '<div class="n-sim">해 보기:<button data-sim="reopen">날짜 고르기 닫고 다시 열기</button></div>';
+  return '';
+}
+function notes() {
+  return `<aside class="notes">
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기</p></div>
+    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${simHtml(o)}${o.items.map(([v, nm, dsc, tag]) =>
+      `<div class="n-row ${s[o.key] === v ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${v}"><span class="n-nm">${esc(nm)}${/old/.test(tag) ? '<span class="badge old">기존</span>' : ''}${/rec/.test(tag) ? '<span class="badge rec">추천</span>' : ''}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === v ? `<textarea class="n-cm" rows="1" data-cm="${i}:${v}" data-fk="cm:${i}:${v}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + v] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
+    <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
+  </aside>`;
+}
+const grow = el => { const box = el.closest('.n-scroll'), top = box ? box.scrollTop : 0; el.style.height = 'auto'; el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'; if (box) box.scrollTop = top; };
+let rendering = false;
+function render() {
+  const a = document.activeElement, fk = a && a.dataset && a.dataset.fk ? [a.dataset.fk, a.selectionStart, a.selectionEnd] : null;
+  const keep = ['.n-scroll', '.tc-scroll', '.menu-content', '.rp-body'].map(q => [q, document.querySelector(q)?.scrollTop ?? 0]);
+  rendering = true;
+  document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}`;
+  rendering = false;
+  for (const [q, v] of keep) { const el = document.querySelector(q); if (el) el.scrollTop = v; }
+  if (s.scrollTo) { const box = document.querySelector('.tc-scroll'), g = document.querySelector(`.tl-group[data-g="${s.scrollTo}"]`); if (box && g) box.scrollTop = g.offsetTop - box.offsetTop - 4; s.scrollTo = null; }
+  document.querySelectorAll('.n-cm').forEach(grow);
+  document.body.classList.toggle('show-new', s.showNew);
+  place();
+  markHot();
+  if (fk) { const el = document.querySelector(`[data-fk="${fk[0]}"]`); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fk[1], fk[2]); } catch (e) {} } }
+}
+function place() {
+  const win = document.querySelector('.win'); if (!win) return;
+  const W = win.getBoundingClientRect();
+  if (s.setScroll) { const sec = win.querySelector('.time-display'), mc = win.querySelector('.menu-content'); if (sec && mc) mc.scrollTop = sec.offsetTop + sec.offsetHeight - mc.clientHeight + 20; s.setScroll = false; }
+  const vm = win.querySelector('[data-viewmenu]');
+  if (vm) { const b = win.querySelector('[data-act="vm"]').getBoundingClientRect(), row = win.querySelector('.tc-row1').getBoundingClientRect(); vm.style.left = (row.right - W.left - vm.offsetWidth) + 'px'; vm.style.top = (b.bottom - W.top + 4) + 'px'; }
+  const dp = win.querySelector('[data-picker]');
+  if (dp) {
+    let x, y; const r = dp.getBoundingClientRect();
+    if (s.picker.target === 'qa') { const bar = win.querySelector('.tc-quick').getBoundingClientRect(); x = bar.left - W.left; y = bar.top - W.top - 8 - r.height; }
+    else { const q = (win.querySelector(`.rp-prop.date[data-k="${s.picker.active}"]`) || win.querySelector('.rp-prop.date')); const b = q ? q.getBoundingClientRect() : { left: W.right - 340, bottom: W.top + 120 }; x = b.left - W.left; y = b.bottom - W.top + 6; }
+    dp.style.left = Math.max(6, Math.min(W.width - r.width - 6, x)) + 'px'; dp.style.top = Math.max(48, Math.min(W.height - r.height - 6, y)) + 'px';
+  }
+}
+
+// ---------- Events ----------
+document.addEventListener('click', e => {
+  if (e.target.closest('.opt-pop, .notes') || document.body.classList.contains('shift-on')) return;
+  let dirty = false;
+  if (s.vmOpen && !e.target.closest('[data-viewmenu], [data-act="vm"]')) { s.vmOpen = false; dirty = true; }
+  if (s.picker && !e.target.closest('[data-picker], [data-act="prop"], [data-act="qadate"]')) { s.picker = null; s.cap = ''; dirty = true; }
+  const pa = e.target.closest('.win [data-pa]');
+  if (pa) { pickerAct(pa.dataset.pa); return; }
+  const a = e.target.closest('.pieces [data-act]');
+  if (!a) { if (dirty) render(); return; }
+  const k = a.dataset.act, tid = a.dataset.tid;
+  if (k === 'sel') { s.sel = tid; }
+  else if (k === 'unsel') { s.sel = null; }
+  else if (k === 'ck') { const t = task(tid); t.done = !t.done; }
+  else if (k === 'star') { const t = task(tid); t.imp = !t.imp; }
+  else if (k === 'vm') s.vmOpen = !s.vmOpen;
+  else if (k === 'vmset') { const key = a.dataset.k, v = a.dataset.v; s.prefs[key] = v === 'toggle' ? !s.prefs[key] : v === 'true' ? true : v === 'false' ? false : v; }
+  else if (k === 'prop') { if (s.picker && s.picker.target === s.sel && s.picker.active === a.dataset.k) s.picker = null; else openPicker(s.sel, a.dataset.k); s.cap = ''; }
+  else if (k === 'qadate') { if (e.target.closest('[data-act="qax"]')) { s.qa = { ...s.qa, start: null, end: null }; s.picker = null; } else if (s.picker && s.picker.target === 'qa') s.picker = null; else openPicker('qa', 'end'); s.cap = ''; }
+  else if (k === 'del') deleteTask(s.sel);
+  else if (k === 'undo') undoDelete();
+  else if (k === 'gear') { closePops(); s.settings = true; s.setScroll = true; }
+  else if (k === 'fmt') { const key = a.dataset.k, v = a.dataset.v; s.fmt[key] = key === 'digits' ? +v : key === 'pad' ? !s.fmt.pad : v; }
+  else if (k === 'pref') { const key = a.dataset.k; s.prefs[key] = key === 'showRemain' ? !s.prefs.showRemain : a.dataset.v; }
+  else if (k === 'tf') s.tf = a.dataset.v;
+  else if (k === 'calday') s.calDay = +a.dataset.day;
+  else if (k === 'calnav') { const d = new Date(s.calView.y, s.calView.m + +a.dataset.d, 1); s.calView = { y: d.getFullYear(), m: d.getMonth() }; }
+  else if (k === 'setX') s.settings = false;
+  render();
+});
+document.addEventListener('keydown', e => {
+  if (e.isComposing) return;
+  const pin = e.target.closest && e.target.closest('[data-pin]');
+  if (pin && s.picker) {
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); pinStep(pin, e.key === 'ArrowUp' ? 1 : -1); return; }
+    if (e.key === 'Enter') { s.picker.buf = null; render(); return; }
+  }
+  const typing = e.target.matches && e.target.matches('input, textarea');
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !typing && s.undo) { e.preventDefault(); undoDelete(); render(); }
+  if (e.key === 'Escape' && (s.vmOpen || s.picker || s.settings)) { if (s.picker) { s.picker = null; s.cap = ''; } else if (s.vmOpen) s.vmOpen = false; else s.settings = false; render(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.matches('.n-cm')) { comments[e.target.dataset.cm] = e.target.value; grow(e.target); return; }
+  if (e.target.matches('[data-fk="qa"]')) { s.qa.text = e.target.value; return; }
+  if (e.target.matches('[data-pin]') && s.picker) pinInput(e.target);
+});
+document.addEventListener('focusin', e => { if (!rendering && e.target.matches && e.target.matches('[data-pin]')) e.target.select(); });
+// Leaving a box shows its value again (12h: "0" becomes "12" with 오전).
+document.addEventListener('focusout', e => {
+  if (rendering || !e.target.matches || !e.target.matches('[data-pin]') || !s.picker || !s.picker.buf) return;
+  const p = s.picker, f = p[p.active]; p.buf = null; if (!f) return;
+  const h = Math.floor(f.minutes / 60), m = f.minutes % 60;
+  e.target.value = e.target.dataset.pin === 'm' ? pad(m) : p.tf === '24' ? pad(h) : String(h % 12 || 12);
+});
+
+// App tooltips ([data-tip]).
+const tipEl = document.getElementById('tip');
+let tipTimer = 0, tipAt = null;
+const hideTip = () => { clearTimeout(tipTimer); tipEl.classList.remove('on'); tipAt = null; };
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('.win [data-tip]');
+  if (el === tipAt) return;
+  hideTip();
+  if (!el || document.body.classList.contains('shift-on')) return;
+  tipAt = el;
+  tipTimer = setTimeout(() => {
+    if (!el.isConnected) return;
+    tipEl.textContent = el.dataset.tip; tipEl.classList.add('on');
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth;
+    tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + 'px';
+    tipEl.style.top = (r.bottom + 6) + 'px';
+  }, 350);
+});
+
+// ---------- Shift + hover pickers and the notes ----------
+const choose = (o, v) => { s[o.key] = v; o.show(); render(); };
+let shiftOn = false;
+function markHot() {
+  document.querySelectorAll('.pieces .hot').forEach(el => el.classList.remove('hot'));
+  document.querySelectorAll('.pieces [data-opts]').forEach(el => delete el.dataset.opts);
+  OPTS.forEach((o, i) => document.querySelectorAll(o.at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }));
+  if (!shiftOn) return;
+  document.querySelectorAll('.win *').forEach(el => {
+    if (el.dataset.opts) return;
+    const cs = getComputedStyle(el);
+    if (el.matches('input, button') || cs.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer') el.classList.add('hot');
+  });
+}
+// Shift + hover opens the candidates where the mouse is; it stays open when the mouse moves onto
+// it or Shift is released; a click elsewhere, Esc or another area closes it.
+const optPop = document.getElementById('optpop');
+let optAt = null;
+const hideOpt = () => { optPop.classList.remove('on'); optAt = null; };
+function showOpt(el, x, y) {
+  const i = +el.dataset.opts, o = OPTS[i]; optAt = el;
+  optPop.innerHTML = '<b>' + o.title + '</b>' + o.items.map(([v, nm, , tag]) => '<button class="' + (s[o.key] === v ? 'on' : '') + '" data-v="' + v + '">' + esc(nm) + (/old/.test(tag) ? '<span class="badge old">기존</span>' : '') + (/rec/.test(tag) ? '<span class="badge rec">추천</span>' : '') + '</button>').join('');
+  optPop.dataset.o = i; optPop.classList.add('on');
+  const w = optPop.offsetWidth, h = optPop.offsetHeight;
+  optPop.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - 12)) + 'px';
+  optPop.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - 12)) + 'px';
+}
+(() => {
+  const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); if (on) hideTip(); markHot(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Shift') setShift(true); if (e.key === 'Escape') hideOpt(); });
+  document.addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); });
+  window.addEventListener('blur', () => setShift(false));
+  document.addEventListener('mousemove', e => {
+    if (!e.shiftKey || optPop.contains(e.target)) return;
+    if (!shiftOn) setShift(true);
+    const el = e.target.closest('.pieces [data-opts]');
+    if (el && el !== optAt) showOpt(el, e.clientX, e.clientY);
+  });
+  document.addEventListener('pointerdown', e => { if (optAt && !optPop.contains(e.target)) hideOpt(); }, true);
+  optPop.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation();
+    const i = +optPop.dataset.o, x = parseFloat(optPop.style.left) + 12, y = parseFloat(optPop.style.top) + 12;
+    choose(OPTS[i], b.dataset.v);
+    const el = document.querySelector('.pieces [data-opts="' + i + '"]');
+    if (el) showOpt(el, x, y); else hideOpt();
+  });
+})();
+document.addEventListener('click', e => {
+  const sim = e.target.closest('[data-sim]');
+  if (sim) {
+    const v = sim.dataset.sim;
+    if (v.startsWith('sep:')) s.fmt.sep = v.slice(4);
+    else if (v === 'settings') { closePops(); s.settings = true; s.setScroll = true; }
+    else if (v === 'reopen') reopen();
+    render(); return;
+  }
+  if (e.target.closest('.n-cm')) return;
+  const row = e.target.closest('.n-row');
+  if (!row) return;
+  const o = OPTS[+row.dataset.no];
+  if (row.classList.contains('on')) { o.show(); render(); } else choose(o, row.dataset.v);
+  const f = document.querySelector(`.n-cm[data-cm="${row.dataset.no}:${row.dataset.v}"]`);
+  if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
+});
+function resultText() {
+  return 'PC 2.6.3 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([v]) => v === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+}
+document.addEventListener('click', e => {
+  const copy = e.target.closest('[data-ncopy]');
+  if (!copy) return;
+  const text = resultText();
+  const done = () => { copy.textContent = '복사됨'; copy.classList.add('done'); setTimeout(() => { copy.textContent = '결과 복사'; copy.classList.remove('done'); }, 1400); };
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+});
+document.addEventListener('change', e => { if (e.target.matches('[data-nnew]')) { s.showNew = e.target.checked; render(); } });
+render();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { s.scrollTo = s.picker || s.settings ? null : 'next'; render(); });
+</script>
+</body>
+</html>
