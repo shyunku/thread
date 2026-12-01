@@ -59,6 +59,8 @@ describe("parsePeriod", () => {
     expect(parsePeriod("언젠가~2/30", NOW)).toBe(false);
     expect(read("11/20-25")).toBe("2026-11-20 00:00:00 ~ 2026-11-25 23:59:59");
     expect(parsePeriod("270229", NOW)).toBe(false); // a single date: parseDue says it
+    // Next year's leap day as the end of a period that crosses the year.
+    expect(read("12/30~2/29", new Date(2027, 11, 1, 9).getTime())).toBe("2027-12-30 00:00:00 ~ 2028-2-29 23:59:59");
   });
 
   test("a start after (or at) the end is refused", () => {

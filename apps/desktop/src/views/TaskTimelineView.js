@@ -438,8 +438,9 @@ function chartEngine(redraw) {
     s.anim = { move: { start: performance.now(), dur, c0: s.v.t0 + span() / 2, c1: center, lp0: Math.log(s.v.pph), lp1: Math.log(clamp(pph, MIN_PPH, MAX_PPH)), y0: s.v.y, y1: y == null ? null : clampY(y) } };
     kick();
   }
-  // ‹ ›: a day (a week with Shift) before or after.
-  const step = (dir, week) => s.v && animateTo({ center: s.v.t0 + span() / 2 + dir * (week ? 7 : 1) * DAY }, 380);
+  // ‹ ›: a day (a week with Shift) before or after, from where a glide under way ends (quick
+  // presses add up).
+  const step = (dir, week) => s.v && animateTo({ center: (s.anim.move ? s.anim.move.c1 : s.v.t0 + span() / 2) + dir * (week ? 7 : 1) * DAY }, 380);
   // 오늘: now back where the first range has it, at the current zoom.
   function goToday() {
     if (!s.v) return;
@@ -485,6 +486,8 @@ function chartEngine(redraw) {
     s.anim.move = s.anim.fling = null;
     if (Math.abs(dx) > Math.abs(dy)) {
       s.v.t0 = clampT(s.v.t0 + dx / ppm());
+      // A zoom still easing keeps the time under the mouse: move that time too.
+      if (s.anim.zoom) s.anim.zoom.at += dx / ppm();
       kick();
       return;
     }
@@ -597,15 +600,16 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
   const tips = useMemo(() => new Map(tasks.map((task) => [task.id, taskTip(task, timeFormat, now, dateFormat)])), [tasks, timeFormat, now, dateFormat]);
   const rows = useMemo(() => (width > 0 ? timelineLayout(items, { flow, width, height: bodyHeight }) : []), [items, flow, width, bodyHeight]);
   const order = useMemo(() => rows.flatMap((row) => row.items).sort(byStart), [rows]);
-  // How far the view moves: four months back and a year on, or a week past the tasks.
+  // How far the view moves: four months back and a year on, or a week past the tasks and the
+  // picked day.
   const bounds = useMemo(() => {
-    let lo = addDays(today, -120), hi = addDays(today, 365);
+    let lo = Math.min(addDays(today, -120), addDays(startDay, -7)), hi = Math.max(addDays(today, 365), addDays(startDay, 7));
     for (const item of items) {
       lo = Math.min(lo, item.g.a - 7 * DAY);
       hi = Math.max(hi, item.g.b + 7 * DAY);
     }
     return [lo, hi];
-  }, [items, today]);
+  }, [items, today, startDay]);
 
   // The view starts on the first range (from the day before the picked day, as goToDay puts it); a
   // new plot width keeps the span shown.

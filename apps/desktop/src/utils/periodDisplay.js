@@ -97,6 +97,8 @@ export function periodChipText(start, end, timeFormat = "12", now = Date.now(), 
   const day = numericDate(start, withYear, dateFormat);
   const s = hasStartTime(start) ? `${day} ${formatClockShort(new Date(start), timeFormat)}` : day;
   const sameDay = dayDifference(end, start) === 0;
+  // Inside one day without an end time: the day alone, or the start's clock "~ 하루 끝" (as dayClocks).
+  if (sameDay && !hasDueTime(end)) return hasStartTime(start) ? `${s} ~ 하루 끝` : day;
   const e = hasDueTime(end) ? `${sameDay ? "" : `${endDay} `}${formatClockShort(new Date(end), timeFormat)}` : endDay;
   return `${s} ~ ${e}`;
 }

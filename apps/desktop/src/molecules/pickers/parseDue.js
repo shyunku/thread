@@ -94,13 +94,14 @@ function parseDay(text, today, weekStart, { base = null, roll = true } = {}) {
   if ((m = z.match(/^(?:(\d{4}|\d{2})[년./-])?(\d{1,2})(?:월|[./-])(\d{1,2})일?\.?$/))) {
     const y = m[1] ? (m[1].length === 2 ? 2000 + +m[1] : +m[1]) : today.getFullYear();
     const from = !m[1] && base ? base : today;
-    let d = validDate(m[1] ? y : from.getFullYear(), +m[2] - 1, +m[3]);
-    if (d === INVALID) return d;
+    if (m[1]) return validDate(y, +m[2] - 1, +m[3]);
     // Without a year, a day already past is next year's. A period's end goes to next year only
-    // from an earlier month ("12/30~1/2"); "11/23~11/20" stays before its start.
-    const wrap = base ? d.getMonth() < base.getMonth() : roll && d < from;
-    if (!m[1] && wrap) d = validDate(from.getFullYear() + 1, +m[2] - 1, +m[3]);
-    return d;
+    // from an earlier month ("12/30~1/2"); "11/23~11/20" stays before its start. The year is
+    // chosen from the numbers first, so "2/29" can be next year's leap day.
+    const month = +m[2] - 1, date = +m[3];
+    const wrap = base ? month < base.getMonth()
+      : roll && (month < from.getMonth() || (month === from.getMonth() && new Date(from.getFullYear(), month, date) < from));
+    return validDate(from.getFullYear() + (wrap ? 1 : 0), month, date);
   }
   // 261130 (YYMMDD) and 20261130 (YYYYMMDD), #107.
   if ((m = z.match(/^(\d{2}|\d{4})(\d{2})(\d{2})$/))) {

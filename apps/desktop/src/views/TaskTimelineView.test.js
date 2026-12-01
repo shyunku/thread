@@ -362,6 +362,12 @@ describe("the view", () => {
     fireEvent.click(screen.getByRole("button", { name: "오늘" }));
     frames();
     expect(heading()).toBe("10월 20일 – 26일");
+    // Quick presses add up: the next step starts where the glide under way ends.
+    fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }));
+    frames(100);
+    fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }));
+    frames();
+    expect(heading()).toBe("10월 22일 – 28일");
   });
 
   test("a day picked in the panel or the title's popup: the chart goes there, also for the same day again", () => {
@@ -390,6 +396,13 @@ describe("the view", () => {
     frames();
     expect(picked).toBe(startOfDay(NOW));
     expect(heading()).toBe("10월 20일 – 26일");
+  });
+
+  test("a day picked more than a year on is still reached", () => {
+    setup({ filteredTaskMap: tasks(), categories });
+    act(() => pick(at(500, 0)));
+    frames();
+    expect(heading()).toBe("2028년 3월 3일 – 9일");
   });
 
   test("the view opens on a day picked before; 오늘 picks today again and goes to now", () => {

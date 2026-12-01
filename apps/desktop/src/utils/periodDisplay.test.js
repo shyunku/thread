@@ -58,6 +58,10 @@ test("detail start, weekly repeat of a period, quick-add chip", () => {
   expect(periodChipText(at(11, 30, 14), at(12, 3, 9), "12", NOW, ymd)).toBe("11월 30일 오후 2시 ~ 12월 3일 오전 9시");
   expect(periodChipText(at(11, 20, 14), at(11, 20, 17), "12", NOW, ymd)).toBe("11월 20일 오후 2시 ~ 오후 5시");
   expect(periodChipText(y(2026, 12, 30), y(2027, 1, 2, 18), "12", NOW, ymd)).toBe("26년 12월 30일 ~ 27년 1월 2일 오후 6시");
+  // Inside one day without an end time: the day alone, or "~ 하루 끝" after the start's clock.
+  expect(periodChipText(at(12, 7), end(12, 7), "12", NOW, ymd)).toBe("12월 7일");
+  expect(periodChipText(at(12, 7), end(12, 7), "12", NOW)).toBe("12.07");
+  expect(periodChipText(at(12, 7, 14), end(12, 7), "12", NOW, ymd)).toBe("12월 7일 오후 2시 ~ 하루 끝");
   expect(periodChipText(at(12, 7), end(12, 9), "12", NOW, { ...ymd, dateCompact: false })).toBe("12월 7일 ~ 12월 9일");
 });
 

@@ -30,6 +30,8 @@ describe("empty and not understood", () => {
 
   test("a leap day is a date", () => {
     expect(read("280229")).toBe("2028-2-29");
+    // Without a year, a past day is next year's, so a leap day next year is a date.
+    expect(read("2/29", new Date(2027, 11, 1, 9).getTime())).toBe("2028-2-29");
   });
 });
 
