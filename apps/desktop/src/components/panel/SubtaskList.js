@@ -5,7 +5,7 @@ import { closeAllPopups } from "molecules/pickers";
 import { CheckIcon, CloseIcon, PlusIcon } from "molecules/pickers/icons";
 import { categoryMoveAnchor, sortSubtasks } from "utils/categoryOrder";
 import { useTaskSelection } from "../list/taskSelection";
-import { composing, useAutoHeight, useInPlaceEdit } from "./inPlaceEdit";
+import { composing, oneLine, useAutoHeight, useInPlaceEdit } from "./inPlaceEdit";
 import useSubtaskDrag from "./useSubtaskDrag";
 
 // Whether the synced order has the move: the subtask right after (or before) its anchor.
@@ -100,12 +100,15 @@ function SubtaskRow({ task, subtask, sortable }) {
 }
 
 // 하위 할 일 (#102 mock): the count and a progress bar, the rows, and 하위 할 일 추가 (Enter adds
-// and stays for the next one; Esc leaves). Rows follow the synced order (#106: sort_rank, then
-// created_at); with canSort they can be dragged by the grip.
+// and stays for the next one; Esc leaves). 하위 할 일 추가 wraps and grows while typing (#113);
+// line breaks become spaces. Rows follow the synced order (#106: sort_rank, then created_at); with
+// canSort they can be dragged by the grip.
 export default function SubtaskList({ task, canSort = true }) {
   const { actions } = useTaskSelection();
   const [title, setTitle] = useState("");
   const boxRef = useRef(null);
+  const addRef = useRef(null);
+  useAutoHeight(addRef, title);
   const sortable = canSort;
   const synced = sortSubtasks(Object.values(task.subtasks ?? {}));
   const syncedKey = synced.map((s) => s.id).join("\n");
@@ -174,13 +177,14 @@ export default function SubtaskList({ task, canSort = true }) {
         ))}
         <label className="rp-subt add">
           <i><PlusIcon size={14} /></i>
-          <input
-            type="text"
+          <textarea
+            ref={addRef}
+            rows={1}
             aria-label="하위 할 일 추가"
             placeholder="하위 할 일 추가"
             maxLength={500}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => setTitle(oneLine(e.target.value))}
             onKeyDown={(e) => {
               if (e.key === "Enter" && !composing(e)) {
                 e.preventDefault();

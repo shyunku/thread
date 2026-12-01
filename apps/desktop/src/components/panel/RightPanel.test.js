@@ -472,6 +472,24 @@ test("subtask rename: pasted line breaks become spaces, Shift+Enter saves withou
   expect(IpcSender.req.task.updateSubtaskTitle).toHaveBeenCalledWith("first", "s2", "다시 검토", expect.any(Function));
 });
 
+test("하위 할 일 추가 wraps while typing; Enter and Shift+Enter add without a break, composing Enter waits (#113)", () => {
+  view();
+  select("first");
+  const add = within(panel()).getByRole("textbox", { name: "하위 할 일 추가" });
+  expect(add.tagName).toBe("TEXTAREA");
+  expect(add).toHaveAttribute("rows", "1");
+  expect(add).toHaveAttribute("placeholder", "하위 할 일 추가");
+  expect(add.closest(".rp-subt.add")).not.toBeNull();
+  // Pasted line breaks become spaces: a title stays one paragraph.
+  fireEvent.change(add, { target: { value: "긴 하위 할 일\n이어서\r\n  끝" } });
+  expect(add).toHaveValue("긴 하위 할 일 이어서 끝");
+  expect(fireEvent.keyDown(add, { key: "Enter", keyCode: 229 })).toBe(true);
+  expect(IpcSender.req.task.createSubtask).not.toHaveBeenCalled();
+  expect(fireEvent.keyDown(add, { key: "Enter", shiftKey: true })).toBe(false);
+  expect(IpcSender.req.task.createSubtask).toHaveBeenCalledWith(expect.objectContaining({ title: "긴 하위 할 일 이어서 끝" }), "first", expect.any(Function));
+  expect(add).toHaveValue("");
+});
+
 // Subtask order (#106): a third subtask, ranked, so the synced order is s3 (rank), s1, s2
 // (unranked, by created_at).
 const subRows = () => [...panel().querySelectorAll(".rp-subt[data-subtask-id]")];

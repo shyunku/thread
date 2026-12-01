@@ -379,19 +379,26 @@ $picked: #3d6fe6;
     overflow: hidden;
     outline: none;
   }
+  // A long text wraps and the field grows (#113); the + stays on the first line.
   .rp-subt.add {
     color: var(--muted);
     cursor: text;
-    i { width: var(--ck); display: grid; place-items: center; font-style: normal; flex: none; }
-    input {
+    i { width: var(--ck); height: 35px; align-self: flex-start; display: grid; place-items: center; font-style: normal; flex: none; }
+    textarea {
+      display: block;
       flex: 1;
       min-width: 0;
       height: 34px;
-      padding: 0;
+      // The text sits where the old one-line input had it (measured, #113).
+      padding: 7.5px 0 6.5px;
+      box-sizing: border-box;
       border: 0;
       background: transparent;
       color: var(--text);
       font-size: 13px;
+      line-height: 20px;
+      resize: none;
+      overflow: hidden;
       outline: none;
       &::placeholder { color: var(--muted); }
     }
