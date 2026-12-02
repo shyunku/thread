@@ -992,6 +992,134 @@
   /* New parts (show-new) for pieces placed above other layers. */
   body.show-new .win .qa-aitog.is-new, body.show-new .win .rm.is-new, body.show-new .win .qa-ph.is-new { outline-offset: 2px; }
   .aic-f .dp-btn.pri { display: inline-flex !important; align-items: center; }
+
+  /* ---------- Round 2 (decided picks + new open items) ---------- */
+  .tc-quick { --mode: #a08cff; --mode-ink: #cbbfff; --mode-soft: #a08cff29; }
+  /* Decided: the blue-to-purple border in AI mode. */
+  .tc-quick.ai::before { content: ""; position: absolute; inset: 0; border-radius: 10px; padding: 1px; background: linear-gradient(100deg, #6294ff, #a08cff 55%, #d48cf5); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; pointer-events: none; }
+  .tc-quick.ai { box-shadow: 0 0 20px #8f8cff2e; }
+  .tc-quick.fail::before, .tc-quick.fail::after { display: none; }
+  /* Open item 1: how the glow moves. */
+  .tc-quick.gl-breath { animation: qaBreath 3.2s ease-in-out infinite; }
+  @keyframes qaBreath { 0%, 100% { box-shadow: 0 0 10px #8f8cff1a, 0 0 0 0 #a08cff00; } 50% { box-shadow: 0 0 30px #a08cff60, 0 0 0 3px #a08cff22; } }
+  @property --qa-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+  .tc-quick.gl-run::after { content: ""; position: absolute; inset: 0; border-radius: 10px; padding: 1.5px; background: conic-gradient(from var(--qa-a), transparent 0deg, transparent 270deg, #8f8cff 315deg, #f1edff 340deg, transparent 360deg); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: qaRun 4s linear infinite; pointer-events: none; }
+  @keyframes qaRun { to { --qa-a: 360deg; } }
+  .tc-quick.kick { animation: qaKick 1.1s ease-out both; }
+  @keyframes qaKick { 0% { box-shadow: 0 0 0 0 #a08cff00; } 30% { box-shadow: 0 0 40px #a08cffa0, 0 0 0 4px #a08cff3a; } 100% { box-shadow: 0 0 20px #8f8cff2e; } }
+  /* Decided: the scanning light while the AI reads. */
+  .tc-quick.waiting::after { content: ""; position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(100deg, transparent 35%, color-mix(in srgb, var(--mode) 22%, transparent) 50%, transparent 65%); background-size: 260% 100%; animation: qaSweep 1.5s linear infinite; pointer-events: none; }
+
+  /* Decided: photo chips on the box's first line, above the input; their look is open item 3. */
+  .qa-phline { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 0 0 calc(var(--ck) + var(--ck-gap)); }
+  .qpc { position: relative; cursor: zoom-in; }
+  .qpc .x { display: grid !important; place-items: center; width: 16px; height: 16px; flex: none; border-radius: 4px; color: var(--muted); cursor: pointer; }
+  .qpc .x:hover { background: #3a4252; color: var(--text); }
+  .qpc.sq { width: 32px; height: 32px; flex: none; border-radius: 6px; box-shadow: inset 0 0 0 1px #ffffff1a; }
+  .qpc.sq .x { position: absolute; top: -6px; right: -6px; border-radius: 50%; background: #0e1014; box-shadow: 0 0 0 1px #3a4252; }
+  .qpc.file { display: inline-flex; align-items: center; gap: 6px; max-width: 260px; height: 26px; padding: 0 3px; border: 1px solid #343c4b; border-radius: 7px; background: #161a21; font-size: 12px; }
+  .qpc.file .th { width: 20px; height: 20px; border-radius: 4px; flex: none; box-shadow: inset 0 0 0 1px #ffffff1a; }
+  .qpc.file .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .qpc.file .sz { flex: none; color: var(--muted); font-size: 11px; }
+  .qpc.pill { padding-left: 4px !important; background: var(--accent-soft) !important; color: #a9c3ff !important; }
+  .qpc.pill .th { width: 16px; height: 16px; border-radius: 50%; flex: none; }
+  .qpc.pill .x { margin-right: -4px; color: #a9c3ff; }
+
+  /* List rows: separators after the category (open item 4). */
+  .task-row .meta.sep-dot, .task-row .meta.sep-bar { gap: 7px; }
+  .task-row .meta .msep { flex: none; color: var(--muted); opacity: .5; font-style: normal; }
+  .task-row .meta .msep.bar { width: 1px; height: 10px; background: var(--muted); opacity: .4; }
+
+  /* Decided: the centred confirm window, everything editable; subtasks and memo are open item 2. */
+  .aic-scrim .aic { width: 600px; max-height: 790px; }
+  .aic-row.ed { display: block; padding: 12px 12px 14px; }
+  .aic-eh { display: flex; align-items: center; gap: 10px; }
+  .aic-eh .aic-ti { flex: 1; width: auto; margin: 0; }
+  .aic-eh .st { margin: 0 -4px 0 0; }
+  .aic-up { width: 26px; height: 26px; display: grid !important; place-items: center; flex: none; border-radius: 7px; color: var(--muted); }
+  .aic-up:hover { background: var(--raise); color: var(--text); }
+  .aic-row.ed > .aic-chips { margin-top: 10px; }
+  .aic-row.ed.many > .aic-chips, .aic-row.ed.many > .aic-more, .aic-row.ed.many > .aic-form { margin-left: 26px; }
+  .aic-chips .qa-chip.open { box-shadow: inset 0 0 0 1px #6294ffb0; }
+  .aic-chips .qa-chip .qa-x { color: #a9c3ff; }
+  .aic-bh { display: flex; align-items: center; gap: 6px; height: 22px; margin: 14px 0 6px; color: var(--secondary); font-size: 12px; font-weight: 600; }
+  .aic-bh span { color: var(--muted); font-weight: 400; }
+  .aic-bh .aic-up { margin-left: auto; width: 22px; height: 22px; }
+  .aic-subs { border-radius: 9px; background: var(--surface); }
+  .aic-sub { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 34px; padding: 0 6px 0 12px; }
+  .aic-sub + .aic-sub { border-top: 1px solid var(--line); }
+  .aic-sub .b { width: 14px; height: 14px; flex: none; border: 1.5px solid #5a6475; border-radius: 50%; }
+  .aic-si { flex: 1; min-width: 0; height: 30px; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 13px; }
+  .aic-sx { width: 22px; height: 22px; display: grid !important; place-items: center; border-radius: 6px; color: var(--muted); opacity: 0; }
+  .aic-sub:hover .aic-sx, .aic-sub:focus-within .aic-sx { opacity: 1; }
+  .aic-sx:hover { background: var(--raise); color: var(--text); }
+  button.aic-sub.add { display: flex !important; color: var(--muted); font-size: 12.5px; padding-left: 12px !important; }
+  button.aic-sub.add svg { width: 14px; }
+  button.aic-sub.add:hover { color: var(--text); }
+  .aic-mwrap { position: relative; border-radius: 9px; background: var(--surface); }
+  .aic-mwrap:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+  .aic-memo { display: block; width: 100%; min-height: 76px; margin: 0; padding: 10px 12px 24px; border: 0; border-radius: 9px; background: none; color: var(--text); font-size: 13px; line-height: 1.6; resize: none; outline: none; overflow: hidden; }
+  .aic-memo::placeholder, .aic-si::placeholder { color: var(--faint); }
+  .aic-mn { position: absolute; right: 10px; bottom: 6px; color: var(--muted); font-size: 11px; pointer-events: none; font-variant-numeric: tabular-nums; }
+  /* 기존 모양 (round 1): label + plain text. */
+  .mm-kv .aic-kv { align-items: flex-start; }
+  .mm-kv .aic-kv .k { line-height: 22px; }
+  .mm-kv .aic-sub { min-height: 22px; padding: 0; gap: 7px; }
+  .mm-kv .aic-sub + .aic-sub { border: 0; }
+  .mm-kv .aic-sub .b { width: 12px; height: 12px; }
+  .mm-kv .aic-si { height: 22px; font-size: 12.5px; color: var(--secondary); }
+  .mm-kv button.aic-sub.add { min-height: 22px; padding-left: 0 !important; font-size: 12px; }
+  .mm-kv .aic-memo { min-height: 0; padding: 0; font-size: 12.5px; line-height: 22px; color: var(--secondary); }
+  /* 왼쪽 이름 + 오른쪽 칸. */
+  .aic-form { display: grid; grid-template-columns: 70px minmax(0, 1fr); gap: 8px 12px; align-items: start; margin-top: 12px; }
+  .aic-form .k { color: var(--muted); font-size: 12.5px; line-height: 26px; }
+  .aic-form .v { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+  .aic-form .v.aic-subs { display: block; }
+  .aic-form .aic-mwrap { width: 100%; box-shadow: inset 0 0 0 1px #343c4b; }
+  /* 접어 두기. */
+  .aic-foldchips { display: inline-flex; gap: 6px; }
+  .aic-prev { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding: 7px 10px; border-radius: 8px; background: #ffffff08; color: var(--secondary); font-size: 12.5px; cursor: pointer; }
+  .aic-prev span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .aic-prev:hover { background: #ffffff10; color: var(--text); }
+  .mm-fold > .aic-bh:first-child { margin-top: 10px; }
+  /* The chips' pickers inside the confirm window. */
+  .aic-pk { position: absolute; z-index: 75; }
+  .aic-pk.dp { max-height: none; overflow: visible; }
+  .aic-pk .pk-cbx svg { opacity: 0; } .aic-pk .pk-cbx.on svg { opacity: 1; }
+  .aic-pk.tp-menu { width: 220px; padding: 6px; border-radius: 10px; }
+  .aic-pk .tp-mm-arrow svg { display: block; }
+
+  /* Decided: 설정 > 사진 "모든 사진 보기" (newest first); the window's form is open item 5, captions item 6. */
+  .usage-sub { display: flex; align-items: center; gap: 10px; }
+  .usage-sub > span { flex: 1; }
+  .usage-sub .settings-button { height: 30px; }
+  .gw-scrim { position: absolute; inset: 42px 0 0; z-index: 88; display: grid; place-items: center; background: #05070ab8; }
+  .gw { display: flex; flex-direction: column; background: #151a23; color: var(--text); }
+  .gw.modal { width: 1040px; height: 720px; border: 1px solid #354051; border-radius: 14px; box-shadow: 0 24px 60px #000c; overflow: hidden; }
+  .gw.full { position: absolute; inset: 42px 0 0; z-index: 88; }
+  .gw.os { position: absolute; left: 150px; top: 86px; width: 980px; height: 700px; z-index: 88; border: 1px solid #3a4456; border-radius: 8px; box-shadow: 0 30px 80px #000e, 0 0 0 1px #00000080; overflow: hidden; }
+  .gw-osbar { display: flex; align-items: center; gap: 8px; height: 34px; flex: none; padding-left: 12px; background: #13161b; border-bottom: 1px solid var(--border); color: var(--secondary); font-size: 12px; }
+  .gw-osbar img { width: 16px; height: 16px; }
+  .gw-osbar .wc { margin-left: auto; display: flex; align-self: stretch; }
+  .gw-osbar .wc span { width: 42px; display: grid; place-items: center; cursor: pointer; }
+  .gw-h { display: flex; align-items: center; gap: 10px; height: 60px; flex: none; padding: 0 14px 0 24px; border-bottom: 1px solid #262d39; }
+  .gw-h b { font-size: 17px; font-weight: 700; }
+  .gw-h span { color: var(--muted); font-size: 12.5px; }
+  .gw-x { margin-left: auto; width: 32px; height: 32px; display: grid !important; place-items: center; border-radius: 8px; color: var(--secondary); }
+  .gw-x:hover { background: var(--hover); color: var(--text); }
+  .gw-back { display: inline-flex !important; align-items: center; gap: 4px; height: 30px; margin: 0 4px 0 -10px; padding: 0 10px 0 6px !important; border-radius: 8px; color: var(--secondary); font-size: 13px; }
+  .gw-back:hover { background: var(--hover); color: var(--text); }
+  .gw-body { flex: 1; min-height: 0; overflow-y: auto; padding: 20px 24px 24px; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .gw-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 14px 12px; }
+  .gw.full .gw-grid { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
+  .gw-ph { display: flex !important; flex-direction: column; gap: 6px; min-width: 0; cursor: zoom-in; }
+  .gw-th { position: relative; display: block; aspect-ratio: 1; border-radius: 9px; overflow: hidden; background: #1d2129; box-shadow: inset 0 0 0 1px #ffffff14; }
+  .gw-ph:hover .gw-th { box-shadow: 0 0 0 2px #6294ff99; }
+  .gw-th .img { position: absolute; inset: 0; }
+  .gw-th.exp .img { inset: -6px; filter: blur(2.6px) saturate(.7) brightness(.85); }
+  .gw-cap { display: flex; flex-direction: column; min-width: 0; padding: 0 2px; line-height: 1.35; text-align: left; }
+  .gw-cap b { font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gw-cap small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -1182,37 +1310,44 @@ const CO = {
   claude: { name: 'Claude', corp: 'Anthropic', models: ['claude-haiku-4-5', 'claude-sonnet-4-5', 'claude-opus-4-1'], ph: 'sk-ant-…' },
   gemini: { name: 'Gemini', corp: 'Google', models: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.5-flash-lite'], ph: 'AIza…' },
 };
-const KEYS = { none: '', csn: 'Ctrl Shift N', cj: 'Ctrl J', tab: 'Tab' };
-const KEY_TIP = { none: '', csn: 'AI 모드로 할 일 추가', cj: 'AI 모드 켜고 끄기', tab: '빈 칸에서 AI 모드 켜고 끄기' };
+I.prevS = sv('<path d="M15 6l-6 6 6 6"/>', 14, 2);
+I.nextS = sv('<path d="M9 6l6 6-6 6"/>', 14, 2);
+I.up = sv('<path d="M6 15l6-6 6 6"/>', 14);
+I.back = sv('<path d="M15 6l-6 6 6 6"/>', 16, 2);
 
 // ---------- State ----------
-// Decided (#114 2026-12-02 16:44) is drawn as is; the open items are the keys loc .. gal.
+// Decided (round 1, 2026-12-02): the "AI" chip first in the chips row, Ctrl J turns the mode on and off;
+// a blue-to-purple border with a glow animation; the scanning light with "해석하는 중…"; a centred confirm
+// window where everything is editable (several tasks: each row opens the same editor); photo chips inside
+// the box on their own line above the input; photos at the bottom of the memo box; the row's photo icon
+// without a count, separators after the category; 설정 > 사진 with a "모든 사진 보기" gallery, newest first.
+// Open (round 2): glow, memo, phchip, sep, galwin, galcap.
 const s = {
-  loc: 'end', key: 'csn', look: 'violet', wait: 'spin', confirm: 'pop', strip: 'thumbs', dpos: 'inmemo', rowmark: 'icon', gal: 'month',
-  ai: true, aiSeen: true, phase: 'idle', fail: null, failAt: 0, res: null, never: false, confirmOn: true, notice: false,
+  glow: 'breath', memo: 'box', phchip: 'file', sep: 'dot', galwin: 'modal', galcap: 'both',
+  ai: true, aiSeen: true, phase: 'idle', fail: null, failAt: 0, kickAt: 0, res: null, never: false, confirmOn: true, notice: false, pk: null,
   qa: { text: TEXT1, photos: ['q1'] },
   tasks: TASKS0.map(x => ({ start: null, made: day0(2026, 11, 20), ph: [], ...x })), sel: 't1', dstate: 'normal',
-  viewer: null, settings: null, setDlg: null, modelMenu: false,
+  viewer: null, settings: null, setDlg: null, modelMenu: false, galOpen: false,
   co: 'gpt', model: { gpt: 'gpt-5-mini', claude: 'claude-sonnet-4-5', gemini: 'gemini-2.5-flash' }, custom: { gpt: false, claude: false, gemini: false }, customVal: { gpt: 'gpt-5.1-preview', claude: '', gemini: '' },
   keyState: { gpt: 'ok', claude: 'none', gemini: 'none' }, keyVal: { gpt: 'sk-proj-••••••••••••••••••••7Qx2', claude: '', gemini: '' },
   pcCopy: true, aiAttach: false, undo: null, cap: '', showNew: false, scrollTo: 'today',
 };
 const task = id => s.tasks.find(x => x.id === id);
-const aiOn = () => s.ai && s.loc !== 'none';
 const curModel = () => s.custom[s.co] ? (s.customVal[s.co] || '직접 입력') : s.model[s.co];
-const togTip = on => `${on ? 'AI 모드 끄기' : 'AI 모드 켜기'}${KEYS[s.key] ? ' · ' + KEYS[s.key] : ''}`;
+const togTip = on => `${on ? 'AI 모드 끄기' : 'AI 모드 켜기'} · Ctrl J`;
 
 // ---------- Main window ----------
 const topBar = () => `<div class="top"><div class="brand"><img src="${ICON}" alt=""><span class="ver">Thread 2.7.0</span></div>
   <div class="search">${I.search}<span class="ph">할 일, 메모, 카테고리 검색…</span><kbd>Ctrl K</kbd></div>
   <div class="wc"><span>${I.min}</span><span>${I.max}</span><span>${I.x10}</span></div></div>`;
 const startedByToday = t => isPeriod(t) && !t.done && ds(t.start) <= TODAY && t.end >= NOW;
+const catMark = (c, z = 12) => c.secret ? `<span style="color:${c.color};display:grid">${I.shield(z)}</span>` : `<span class="dot" style="background:${c.color}"></span>`;
 function sidebar() {
   const open = s.tasks.filter(t => !t.done);
   const rows = [['모든 할 일', I.all, open.length], ['오늘', I.sun, open.filter(t => t.end != null && (dayDiff(t.end, NOW) <= 0 || startedByToday(t))).length], ['다음 7일', I.week, open.filter(t => t.end != null && dayDiff(t.end, NOW) < 7).length], ['중요', I.star(false), open.filter(t => t.imp).length]];
   return `<aside class="side"><div class="side-clock"><span class="cd">2026년 12월 2일 수요일</span><b>오후 2:30<small>:00</small></b></div>
     <div class="side-scroll">${rows.map(([l, ic, n], i) => `<div class="side-row ${i === 0 ? 'on' : ''}"><span class="ic">${ic}</span><span class="lbl">${l}</span><span class="n">${n}</span></div>`).join('')}
-      <div class="grp"><span>카테고리</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic">${c.secret ? `<span style="color:${c.color};display:grid">${I.shield(13)}</span>` : `<span class="dot" style="background:${c.color}"></span>`}</span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
+      <div class="grp"><span>카테고리</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic">${catMark(c, 13)}</span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
     <div class="foot"><span class="av-w"><span class="av">김</span><i class="sync-dot"></i></span><span class="who"><span class="name">김하늘</span><small>haneul@example.com</small></span><span class="gear" data-act="gear" data-tip="설정">${I.gear}</span></div></aside>`;
 }
 // Groups as the list (Wed: 이번 주 runs to Saturday).
@@ -1239,19 +1374,21 @@ function rcol(t) {
   const left = !rem ? '' : over ? `<span class="left over">${spanTxt(t.end - NOW)} 지남</span>` : t.start > NOW ? `<span class="left soon">${spanTxt(t.start - NOW)} 뒤 시작</span>` : `<span class="left">${spanTxt(t.end - NOW)} 뒤 종료</span>`;
   return `<div class="rcol"><span class="when ${over ? 'over' : ''}">${md(t.start, y)} ~ ${md(t.end, y)}</span>${left}</div>`;
 }
-// The row's photo mark (open item 8).
-function rowMark(t) {
-  const n = t.ph.length; if (!n) return '';
-  if (s.rowmark === 'icon') return `<span class="rm is-new" data-orm data-tip="사진 ${n}장">${I.photo(12)}<i>${n}</i></span>`;
-  if (s.rowmark === 'thumb') return `<span class="rm rm-th is-new" data-orm data-tip="사진 ${n}장"><span class="th ph-img" style="${bg(t.ph[0])}"></span>${n > 1 ? `<i>+${n - 1}</i>` : ''}</span>`;
-  return '';
+// The meta line: category, then subtasks · memo · photo (decided: the photo icon has no count; the
+// separator is open item 4).
+function metaHtml(t) {
+  const c = CATS[t.cat];
+  const cat = `<span class="cat">${catMark(c)}<b>${c.title}</b></span>`;
+  const items = [];
+  if (t.subs) items.push(`<span>${I.sub}<i>${t.subs.filter(x => x[1]).length}/${t.subs.length}</i></span>`);
+  if (t.memo) items.push(`<span data-tip="메모 있음">${I.memo}</span>`);
+  if (t.ph.length) items.push(`<span class="rm is-new" data-tip="사진 ${t.ph.length}장">${I.photo(12)}</span>`);
+  const sep = s.sep === 'dot' ? '<i class="msep">·</i>' : s.sep === 'bar' ? '<i class="msep bar"></i>' : '';
+  return `<div class="meta sep-${s.sep}" ${items.length ? 'data-osep' : ''}>${cat}${items.map(x => sep + x).join('')}</div>`;
 }
 function taskRow(t) {
-  const c = CATS[t.cat];
-  const cat = c.secret ? `<span class="cat"><span style="color:${c.color};display:grid">${I.shield(12)}</span><b>${c.title}</b></span>` : `<span class="cat"><span class="dot" style="background:${c.color}"></span><b>${c.title}</b></span>`;
-  const subs = t.subs ? `<span>${I.sub}<i>${t.subs.filter(x => x[1]).length}/${t.subs.length}</i></span>` : '';
   return `<div class="task-row ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
-    <div class="tx"><div class="t">${esc(t.t)}</div><div class="meta" ${t.ph.length && s.rowmark === 'none' ? 'data-orm' : ''}>${cat}${subs}${t.memo ? `<span data-tip="메모 있음">${I.memo}</span>` : ''}${rowMark(t)}</div></div>
+    <div class="tx"><div class="t">${esc(t.t)}</div>${metaHtml(t)}</div>
     ${rcol(t)}<button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 19)}</button></div>`;
 }
 const GROUPS = [['over', '기한 지남'], ['today', '오늘'], ['tomorrow', '내일'], ['week', '이번 주'], ['next', '다음 주'], ['later', '나중에'], ['none', '기한 없음']];
@@ -1270,65 +1407,108 @@ function listPane() {
   </div>`;
 }
 
-// ---------- Quick add with the AI mode and photos ----------
+// ---------- Quick add: AI chip, glow, photo chips on the box's first line ----------
+function phChip(id) {
+  const p = PH[id], x = `<button class="x" data-act="qaphx" data-pid="${id}" data-tip="사진 빼기">${I.close(11)}</button>`;
+  if (s.phchip === 'sq') return `<span class="qpc sq ph-img" style="${bg(id)}" data-act="ph" data-pid="${id}" data-list="qa" data-tip="${esc(p.n)}">${x}</span>`;
+  if (s.phchip === 'pill') return `<span class="qa-chip on qpc pill" data-act="ph" data-pid="${id}" data-list="qa"><span class="th ph-img" style="${bg(id)}"></span><span class="qa-lb">${esc(p.n)}</span>${x}</span>`;
+  return `<span class="qpc file" data-act="ph" data-pid="${id}" data-list="qa"><span class="th ph-img" style="${bg(id)}"></span><span class="nm">${esc(p.n)}</span><span class="sz">${sizeTxt(p.kb)}</span>${x}</span>`;
+}
 function quickAdd() {
-  const on = aiOn(), waiting = on && s.phase === 'wait', failing = on && s.phase === 'fail';
-  const photos = s.strip === 'none' ? [] : s.qa.photos;
-  const tray = s.strip === 'tray' && photos.length > 0;
-  const shake = failing && Date.now() - s.failAt < 440;
-  const cls = ['tc-quick', on ? 'ai' : '', 'lk-' + s.look, waiting ? 'waiting wt-' + s.wait : '', failing ? 'fail' : '', shake ? 'shake' : '', tray ? 'has-tray' : ''].join(' ');
-  const thumbs = list => list.map(id => `<span class="qa-ph ph-img" style="${bg(id)}" data-act="ph" data-pid="${id}" data-list="qa" data-tip="${esc(PH[id].n)}"><button class="x" data-act="qaphx" data-pid="${id}" data-tip="사진 빼기">${I.close(12)}</button></span>`).join('');
-  const spin = waiting && s.wait === 'spin' ? '<i class="qa-spin"></i>' : '';
-  const noTog = s.loc === 'none' ? 'data-oloc' : '';
-  let lead;
-  if (s.loc === 'plus') lead = `<button class="qa-plus lead qa-aitog ${on ? 'on' : ''} is-new" data-act="aitog" data-oloc data-tip="${togTip(on)}">${spin || I.spark(17)}</button>`;
-  else if (spin) lead = `<span class="qa-plus">${spin}</span>`;
-  else if (on && s.look !== 'none') lead = `<button class="qa-plus ai" data-act="qaadd" data-tip="AI로 정리해서 추가 · Enter">${I.spark(17)}</button>`;
-  else lead = `<button class="qa-plus" data-act="qaadd" data-tip="할 일 추가" ${noTog}>${I.plus()}</button>`;
-  const ph = on && s.look !== 'none' ? '말하듯 적거나 사진을 붙여 넣으세요' : '할 일 추가';
-  const endTog = s.loc === 'end' ? `<button class="qa-aitog end ${on ? 'on' : ''} is-new" data-act="aitog" data-oloc data-tip="${togTip(on)}">${I.spark(13)}<span>AI</span></button>` : '';
-  const right = waiting && (s.wait === 'spin' || s.wait === 'sweep')
-    ? `<span class="qa-waittx is-new">정리하는 중…<span class="c"><kbd>Esc</kbd> 취소</span></span>`
-    : `<kbd class="qa-kbd" data-okey data-tip="${on && KEYS[s.key] ? KEY_TIP[s.key] : '할 일 추가 칸으로'}">${on && KEYS[s.key] ? KEYS[s.key] : 'Ctrl N'}</kbd>`;
-  const chipAi = s.loc === 'chip' ? `<button class="qa-chip qa-aitog ${on ? 'on' : ''} is-new" data-act="aitog" data-oloc data-tip="${togTip(on)}">${I.spark(13)}<span>AI</span></button>` : '';
-  const phChips = s.strip === 'chips' && photos.length ? `<span class="qa-phchips is-new" data-ostrip>${photos.map(id => `<span class="qa-chip on qa-phchip" data-act="ph" data-pid="${id}" data-list="qa"><span class="th ph-img" style="${bg(id)}"></span><span class="qa-lb">${esc(PH[id].n)}</span><span class="qa-x" data-act="qaphx" data-pid="${id}" data-tip="사진 빼기">${I.close(12)}</span></span>`).join('')}</span>` : '';
+  const on = s.ai, waiting = on && s.phase === 'wait', failing = on && s.phase === 'fail';
+  const photos = s.phchip === 'none' ? [] : s.qa.photos;
+  const shake = failing && Date.now() - s.failAt < 440, kick = on && s.glow === 'once' && Date.now() - s.kickAt < 1100;
+  const cls = ['tc-quick', on ? 'ai' : '', on && !waiting && !failing ? 'gl-' + s.glow : '', waiting ? 'waiting' : '', failing ? 'fail' : '', shake ? 'shake' : '', kick ? 'kick' : ''].join(' ');
+  const lead = on ? `<button class="qa-plus ai" data-act="qaadd" data-tip="AI로 해석해서 추가 · Enter">${I.spark(17)}</button>` : `<button class="qa-plus" data-act="qaadd" data-tip="할 일 추가">${I.plus()}</button>`;
+  const right = waiting ? `<span class="qa-waittx is-new">해석하는 중…<span class="c"><kbd>Esc</kbd> 취소</span></span>` : `<kbd class="qa-kbd" data-tip="${on ? 'AI 모드 켜고 끄기' : '할 일 추가 칸으로'}">${on ? 'Ctrl J' : 'Ctrl N'}</kbd>`;
+  const chipAi = `<button class="qa-chip qa-aitog ${on ? 'on' : ''} is-new" data-act="aitog" data-tip="${togTip(on)}">${I.spark(13)}<span>AI</span></button>`;
+  const line = photos.length ? `<div class="qa-phline is-new" data-ostrip>${photos.map(phChip).join('')}</div>` : '';
   const tip = failing ? `<div class="qa-tip is-new" role="alert">${I.alert(14)}<span>${FAILS[s.fail]}</span>${s.fail === 'key' ? '<span class="lnk" data-act="failset">설정 &gt; AI</span>' : ''}</div>` : '';
-  const bubble = waiting && s.wait === 'bubble' ? `<div class="qa-bubble is-new">${I.spark(13)}<span>할 일로 정리하는 중</span><i class="dots"><b></b><b></b><b></b></i><span class="c"><kbd>Esc</kbd> 취소</span></div>` : '';
-  const strip = s.strip === 'thumbs' && photos.length ? `<div class="qa-photos is-new" data-ostrip>${thumbs(photos)}</div>` : '';
-  return `${tray ? `<div class="qa-tray is-new" data-ostrip>${thumbs(photos)}</div>` : ''}<div class="${cls}" data-qa>${strip}
-    <div class="qa-in">${lead}<input data-fk="qa" placeholder="${ph}" spellcheck="false" autocomplete="off" value="${esc(s.qa.text)}" ${waiting ? 'readonly' : ''}>${endTog}${right}</div>
-    <div class="qa-chips">${chipAi}${phChips}<span class="qa-chip">${I.cal}<span>날짜</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div>${tip}${bubble}</div>`;
+  return `<div class="${cls}" data-qa>${line}
+    <div class="qa-in">${lead}<input data-fk="qa" placeholder="${on ? '말하듯 적거나 사진을 붙여 넣으세요' : '할 일 추가'}" spellcheck="false" autocomplete="off" value="${esc(s.qa.text)}" ${waiting ? 'readonly' : ''}>${right}</div>
+    <div class="qa-chips">${chipAi}<span class="qa-chip">${I.cal}<span>날짜</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div>${tip}</div>`;
 }
 
-// ---------- Confirm before adding (decided; its form is open item 5) ----------
-const dateTxt = x => x.end == null ? '' : `${mdw(x.end)}${hasT(x.end) ? ' ' + clockS(x.end) : ''}`;
+// ---------- Confirm window (decided: centred, everything editable; subtasks and memo are open item 2) ----------
+const REPS = ['안 함', '매일', '매주', '매월', '매년'];
+const repName = x => { if (!x.rep) return ''; const d = new Date(x.end ?? NOW); return x.rep === '매주' ? `매주 ${WD[d.getDay()]}요일` : x.rep === '매월' ? `매월 ${d.getDate()}일` : x.rep === '매년' ? `매년 ${d.getMonth() + 1}월 ${d.getDate()}일` : x.rep; };
+const dateTxt = x => x.end == null ? '' : x.start != null ? `${mdw(x.start)} ~ ${mdw(x.end)}${hasT(x.end) ? ' ' + clockS(x.end) : ''}` : `${mdw(x.end)}${hasT(x.end) ? ' ' + clockS(x.end) : ''}`;
+const qaDot = c => c.secret ? `<span class="qa-shield" style="color:${c.color};display:grid">${I.shield(12)}</span>` : `<span class="qa-dot" style="background:${c.color}"></span>`;
+const pkOn = a => s.pk && s.pk.a === a ? 'open' : '';
+const dateChip = (x, i) => x.end != null
+  ? `<span class="qa-chip on ${pkOn('date:' + i)}" data-act="pkopen" data-k="date" data-i="${i}" data-pka="date:${i}" data-tip="날짜 · 시간 · 기간 고르기">${I.cal}<span>${dateTxt(x)}</span><span class="qa-x" data-act="cfdatex" data-i="${i}" data-tip="날짜 빼기">${I.close(12)}</span></span>`
+  : `<span class="qa-chip ${pkOn('date:' + i)}" data-act="pkopen" data-k="date" data-i="${i}" data-pka="date:${i}">${I.cal}<span>날짜</span></span>`;
+const repChip = (x, i) => `<span class="qa-chip ${x.rep ? 'on' : ''} ${pkOn('rep:' + i)}" data-act="pkopen" data-k="rep" data-i="${i}" data-pka="rep:${i}">${I.repeat}<span>${x.rep ? repName(x) : '반복'}</span></span>`;
+const catChips = (x, i) => x.cats.map(id => { const c = CATS[id]; return `<span class="qa-chip on" data-act="pkopen" data-k="cat" data-i="${i}" data-pka="cat:${i}">${qaDot(c)}<span>${c.title}</span><span class="qa-x" data-act="cfcatx" data-i="${i}" data-c="${id}" data-tip="카테고리 빼기">${I.close(12)}</span></span>`; }).join('')
+  + `<span class="qa-chip ${pkOn('catadd:' + i)}" data-act="pkopen" data-k="cat" data-i="${i}" data-pka="catadd:${i}" data-tip="카테고리 고르기">${x.cats.length ? I.plus(13) : '<span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span>'}</span>`;
+const subsList = (x, i) => x.subs.map((t, j) => `<div class="aic-sub"><i class="b"></i><input class="aic-si" data-fk="cfs:${i}:${j}" value="${esc(t)}" placeholder="하위 할 일" spellcheck="false" autocomplete="off"><button class="aic-sx" data-act="cfsubx" data-i="${i}" data-j="${j}" data-tip="빼기">${I.close(12)}</button></div>`).join('')
+  + `<button class="aic-sub add" data-act="cfsubadd" data-i="${i}">${I.plus(13)}<span>하위 할 일 추가</span></button>`;
+const memoTa = (x, i) => `<textarea class="aic-memo" data-fk="cfm:${i}" rows="1" placeholder="메모를 적어 두세요" spellcheck="false">${esc(x.memo)}</textarea>`;
+function moreHtml(x, i) {
+  const n = x.subs.length;
+  if (s.memo === 'kv') return `<div class="aic-more mm-kv" data-omemo><div class="aic-kv"><span class="k">하위 할 일</span><span class="v">${subsList(x, i)}</span></div><div class="aic-kv"><span class="k">메모</span><span class="v">${memoTa(x, i)}</span></div></div>`;
+  if (s.memo === 'fold') {
+    const f = x.fold || {};
+    const subs = f.subs ? `<div class="aic-bh">하위 할 일<button class="aic-up" data-act="cffold" data-k="subs" data-i="${i}" data-tip="접기">${I.up}</button></div><div class="aic-subs">${subsList(x, i)}</div>`
+      : n ? `<div class="aic-prev" data-act="cffold" data-k="subs" data-i="${i}">${I.sub}<span>${x.subs.map(esc).join(' · ')}</span></div>` : '';
+    const memo = f.memo ? `<div class="aic-bh">메모<button class="aic-up" data-act="cffold" data-k="memo" data-i="${i}" data-tip="접기">${I.up}</button></div><div class="aic-mwrap">${memoTa(x, i)}<span class="aic-mn">${x.memo.length} / 10,000</span></div>`
+      : x.memo ? `<div class="aic-prev" data-act="cffold" data-k="memo" data-i="${i}">${I.memo}<span>${esc(x.memo)}</span></div>` : '';
+    return subs || memo ? `<div class="aic-more mm-fold" data-omemo>${subs}${memo}</div>` : '';
+  }
+  return `<div class="aic-more mm-box" data-omemo><div class="aic-bh">하위 할 일${n ? `<span>${n}</span>` : ''}</div><div class="aic-subs">${subsList(x, i)}</div><div class="aic-bh">메모</div><div class="aic-mwrap">${memoTa(x, i)}<span class="aic-mn">${x.memo.length} / 10,000</span></div></div>`;
+}
+function editor(x, i, many) {
+  const ck = many ? `<span class="pk-cbx ${x.on ? 'on' : ''}" data-act="cfck" data-i="${i}" data-tip="${x.on ? '이 할 일 빼기' : '다시 넣기'}">${I.check}</span>` : '';
+  const head = `<div class="aic-eh">${ck}<input class="aic-ti" data-fk="cf:${i}" value="${esc(x.t)}" placeholder="할 일 이름" spellcheck="false" autocomplete="off"><button class="st ${x.imp ? 'on' : ''}" data-act="cfstar" data-i="${i}" data-tip="중요">${I.star(!!x.imp, 18)}</button>${many ? `<button class="aic-up" data-act="cfcollapse" data-tip="접기">${I.up}</button>` : ''}</div>`;
+  if (s.memo === 'form') return `<div class="aic-row ed ${many ? 'many' : ''} ${x.on ? '' : 'off'}">${head}<div class="aic-form" data-omemo>
+    <span class="k">날짜</span><div class="v">${dateChip(x, i)}</div><span class="k">반복</span><div class="v">${repChip(x, i)}</div><span class="k">카테고리</span><div class="v">${catChips(x, i)}</div>
+    <span class="k">하위 할 일</span><div class="v aic-subs">${subsList(x, i)}</div><span class="k">메모</span><div class="v"><div class="aic-mwrap">${memoTa(x, i)}<span class="aic-mn">${x.memo.length} / 10,000</span></div></div></div></div>`;
+  const fold = s.memo === 'fold' ? `<span class="aic-foldchips" data-omemo><span class="qa-chip ${x.subs.length ? 'on' : ''}" data-act="cffold" data-k="subs" data-i="${i}">${I.sub}<span>하위 할 일${x.subs.length ? ' ' + x.subs.length : ''}</span></span><span class="qa-chip ${x.memo ? 'on' : ''}" data-act="cffold" data-k="memo" data-i="${i}">${I.memo}<span>메모</span></span></span>` : '';
+  return `<div class="aic-row ed ${many ? 'many' : ''} ${x.on ? '' : 'off'}">${head}<div class="aic-chips">${dateChip(x, i)}${repChip(x, i)}${catChips(x, i)}${fold}</div>${moreHtml(x, i)}</div>`;
+}
 function metaOf(x) {
-  const c = CATS[x.cat];
-  return [x.end != null ? `<span>${I.cal}${dateTxt(x)}</span>` : '<span class="mut">날짜 없음</span>', c ? `<span><span class="dot" style="background:${c.color}"></span>${c.title}</span>` : '', x.subs ? `<span>${I.sub}하위 ${x.subs.length}</span>` : '', x.memo ? `<span>${I.memo}메모</span>` : '', x.imp ? `<span style="color:var(--star)">${I.star(true, 12)}중요</span>` : ''].join('');
+  const cs = x.cats.map(id => CATS[id]);
+  return [x.end != null ? `<span>${I.cal}${dateTxt(x)}</span>` : '<span class="mut">날짜 없음</span>', x.rep ? `<span>${I.repeat}${repName(x)}</span>` : '', cs.map(c => `<span>${c.secret ? `<span style="color:${c.color};display:grid">${I.shield(11)}</span>` : `<span class="dot" style="background:${c.color}"></span>`}${c.title}</span>`).join(''), x.subs.length ? `<span>${I.sub}하위 ${x.subs.length}</span>` : '', x.memo ? `<span>${I.memo}메모</span>` : '', x.imp ? `<span style="color:var(--star)">${I.star(true, 12)}중요</span>` : ''].join('');
 }
-function rowCollapsed(x, i) {
-  return `<div class="aic-row ${x.on ? '' : 'off'}" data-act="cfedit" data-i="${i}"><span class="pk-cbx ${x.on ? 'on' : ''}" data-act="cfck" data-i="${i}" data-tip="${x.on ? '이 할 일 빼기' : '다시 넣기'}">${I.check}</span>
-    <div class="aic-tx"><div class="aic-t">${esc(x.t)}</div><div class="aic-meta">${metaOf(x)}</div></div><span class="aic-pen">${I.edit}</span></div>`;
+const rowCollapsed = (x, i) => `<div class="aic-row ${x.on ? '' : 'off'}" data-act="cfedit" data-i="${i}"><span class="pk-cbx ${x.on ? 'on' : ''}" data-act="cfck" data-i="${i}" data-tip="${x.on ? '이 할 일 빼기' : '다시 넣기'}">${I.check}</span>
+    <div class="aic-tx"><div class="aic-t">${esc(x.t)}</div><div class="aic-meta">${metaOf(x)}</div></div><span class="aic-pen" data-tip="고치기">${I.edit}</span></div>`;
+// The pickers the chips open (DatePicker / RepeatPicker / CategoryPicker, simplified).
+function datePk(x) {
+  const per = x.start != null, end = x.end ?? at(2026, 12, 8), sd = per ? ds(x.start) : null, ed = ds(end);
+  const startDay = new Date(2026, 11, 1).getDay(), cells = [];
+  for (let k = 0; k < 42; k++) cells.push(new Date(2026, 11, 1 - startDay + k).getTime());
+  const cell = ms => {
+    const d = new Date(ms), wd = d.getDay(), cls = [d.getMonth() !== 11 ? 'out' : '', wd === 0 ? 'sun' : wd === 6 ? 'sat' : '', ms === TODAY ? 'today' : ''];
+    let band = '';
+    if (per) { if (ms === sd) cls.push('rs', 'picked'); if (ms === ed) cls.push('re', 'picked'); if (ms > sd && ms < ed) cls.push('inr'); if (ms >= sd && ms <= ed && sd !== ed) band = '<span class="band"></span>'; }
+    else if (ms === ed && x.end != null) cls.push('picked');
+    return `<button class="tp-mm-c ${cls.join(' ')}" data-act="pkday" data-day="${ms}">${band}<b>${d.getDate()}</b></button>`;
+  };
+  const e = new Date(end), h = e.getHours(), timed = x.end != null && hasT(end);
+  return `<div class="tp-pop dp aic-pk" data-pk>
+    <div class="dp-h">${per ? '기간' : '기한'}<button class="dp-x" data-act="pkx">${I.close(16)}</button></div>
+    <div class="dp-mode"><button class="${per ? '' : 'on'}" data-act="pkmode" data-v="day">하루</button><button class="${per ? 'on' : ''}" data-act="pkmode" data-v="period">기간</button></div>
+    ${per ? `<p class="dp-hint">${s.pk.step === 'end' ? '끝 날짜를 고르세요' : '시작 날짜를 고르세요'}</p>` : ''}
+    <div class="dp-cal"><div class="tp-mm"><div class="tp-mm-h">2026년 12월<span class="tp-mm-nav"><span class="tp-mm-arrow">${I.prevS}</span><span class="tp-mm-arrow">${I.nextS}</span></span></div><div class="tp-mm-g">${[...WD].map((w, k) => `<span class="tp-mm-w ${k === 0 ? 'sun' : k === 6 ? 'sat' : ''}">${w}</span>`).join('')}${cells.map(cell).join('')}</div></div></div>
+    <div class="dp-time"><div class="dp-row">시간<button class="dp-sw ${timed ? 'on' : ''}" data-act="pktime"><i></i></button></div>${timed ? `<div class="dp-field"><div class="dp-seg"><button class="${h < 12 ? 'on' : ''}">오전</button><button class="${h >= 12 ? 'on' : ''}">오후</button></div><input class="dp-num" value="${h % 12 || 12}" readonly><span class="dp-colon">:</span><input class="dp-num" value="${pad(e.getMinutes())}" readonly></div>` : ''}</div>
+    <div class="dp-foot"><span class="dp-sum">${x.end != null ? dateTxt(x) : '날짜 없음'}</span><button class="dp-btn pri" data-act="pkx">확인</button></div></div>`;
 }
-function rowEdit(x, i, many) {
-  const c = CATS[x.cat];
-  return `<div class="aic-row ed ${x.on ? '' : 'off'}">${many ? `<span class="pk-cbx ${x.on ? 'on' : ''}" data-act="cfck" data-i="${i}" data-tip="${x.on ? '이 할 일 빼기' : '다시 넣기'}">${I.check}</span>` : ''}
-    <div class="aic-tx"><input class="aic-ti" data-fk="cf:${i}" value="${esc(x.t)}" spellcheck="false" autocomplete="off">
-      <div class="aic-chips"><span class="qa-chip ${x.end != null ? 'on' : ''}" data-tip="날짜 고르기">${I.cal}<span>${x.end != null ? dateTxt(x) : '날짜'}</span></span><span class="qa-chip" data-tip="반복 정하기">${I.repeat}<span>반복</span></span><span class="qa-chip ${c ? 'on' : ''}" data-tip="카테고리 고르기"><span class="qa-dot" style="background:${c ? c.color : 'var(--muted)'}"></span><span>${c ? c.title : '카테고리'}</span></span></div>
-      ${x.memo ? `<div class="aic-kv"><span class="k">메모</span><span class="v">${esc(x.memo)}</span></div>` : ''}
-      ${x.subs ? `<div class="aic-kv"><span class="k">하위 할 일</span><span class="v subs">${x.subs.map(t => `<span><i></i>${esc(t)}</span>`).join('')}</span></div>` : ''}
-    </div><button class="st ${x.imp ? 'on' : ''}" data-act="cfstar" data-i="${i}" data-tip="중요">${I.star(!!x.imp, 18)}</button></div>`;
+function pickerHtml() {
+  const p = s.pk; if (!p || !s.res) return '';
+  const x = s.res.list[p.i];
+  if (p.k === 'date') return datePk(x);
+  if (p.k === 'rep') return `<div class="tp-pop tp-menu aic-pk" data-pk>${REPS.map(r => { const on = (x.rep || '안 함') === r; return `<button class="tp-mi ${on ? 'on' : ''}" data-act="pkrep" data-v="${r}"><span class="tp-ok ${on ? '' : 'ph'}">${I.tick(14)}</span><span class="tp-lb">${r === '안 함' ? r : repName({ ...x, rep: r })}</span></button>`; }).join('')}</div>`;
+  return `<div class="tp-pop tp-menu aic-pk" data-pk>${Object.entries(CATS).map(([id, c]) => { const on = x.cats.includes(id); return `<button class="tp-mi ${on ? 'on' : ''}" data-act="pkcat" data-v="${id}"><span class="pk-cbx ${on ? 'on' : ''}">${I.check}</span>${c.secret ? `<span style="color:${c.color};display:grid">${I.shield(12)}</span>` : `<span class="tp-dot" style="background:${c.color}"></span>`}<span class="tp-lb">${c.title}</span></button>`; }).join('')}<div class="tp-sp"></div><button class="tp-mi dis"><span class="tp-mic">${I.plus(14)}</span><span class="tp-lb">새 카테고리</span></button></div>`;
 }
 function confirmHtml() {
-  if (!aiOn() || s.phase !== 'confirm' || !s.res || s.confirm === 'none') return '';
+  if (!s.ai || s.phase !== 'confirm' || !s.res) return '';
   const r = s.res, many = r.list.length > 1, picked = r.list.filter(x => x.on).length;
-  const used = s.strip === 'none' ? [] : r.photos;
+  const used = s.phchip === 'none' ? [] : r.photos;
   const phl = used.length ? `<div class="aic-phl">${used.slice(0, 3).map(id => `<span class="th ph-img" style="${bg(id)}"></span>`).join('')}<span>${s.aiAttach ? `사진 ${used.length}장도 할 일에 붙여요` : `사진 ${used.length}장은 읽기만 하고 붙이지 않아요`}</span><span class="lnk" data-act="phset">설정 &gt; 사진</span></div>` : '';
-  const box = `<div class="aic lk-${s.look} ${many ? '' : 'aic-one'} is-new" data-confirm>
+  return `<div class="aic-scrim" data-act="cfscrim"><div class="aic lk-grad ${many ? '' : 'aic-one'} is-new" data-confirm>
     <div class="aic-h"><span class="ic">${I.spark(16)}</span><b>${many ? `할 일 ${r.list.length}개를 찾았어요` : '이렇게 추가할까요?'}</b><span class="aic-src">${CO[s.co].name} · ${esc(curModel())}</span><button class="aic-x" data-act="cfx" data-tip="취소 · Esc">${I.close(16)}</button></div>
-    <div class="aic-list">${r.list.map((x, i) => many && r.ed !== i ? rowCollapsed(x, i) : rowEdit(x, i, many)).join('')}</div>${phl}
-    <div class="aic-f"><button class="aic-never" data-act="cfnever"><span class="pk-cbx ${s.never ? 'on' : ''}">${I.check}</span>다시 보지 않기</button><span class="sp"></span><button class="dp-btn" data-act="cfx">취소</button><button class="dp-btn pri" data-act="cfadd" ${picked ? '' : 'disabled'}>${many ? `${picked}개 추가` : '추가'}<kbd>Enter</kbd></button></div></div>`;
-  return s.confirm === 'modal' ? `<div class="aic-scrim" data-act="cfscrim">${box}</div>` : box;
+    <div class="aic-list">${r.list.map((x, i) => many && r.ed !== i ? rowCollapsed(x, i) : editor(x, i, many)).join('')}</div>${phl}
+    <div class="aic-f"><button class="aic-never" data-act="cfnever"><span class="pk-cbx ${s.never ? 'on' : ''}">${I.check}</span>다시 보지 않기</button><span class="sp"></span><button class="dp-btn" data-act="cfx">취소</button><button class="dp-btn pri" data-act="cfadd" ${picked ? '' : 'disabled'}>${many ? `${picked}개 추가` : '추가'}<kbd>Ctrl Enter</kbd></button></div>${pickerHtml()}</div></div>`;
 }
 function undoHtml() {
   const u = s.undo; if (!u) return '';
@@ -1347,7 +1527,7 @@ function noticeHtml() {
     <footer class="step-dialog__foot"><button class="settings-button settings-button--link" data-act="notset">설정 &gt; AI 열기</button><span class="r"><button class="settings-button settings-button--ghost" data-act="notx">취소</button><button class="settings-button settings-button--primary" data-act="notok">켜기</button></span></footer></div></div>`;
 }
 
-// ---------- Detail panel with photos (open item 7: where they sit) ----------
+// ---------- Detail panel: photos at the bottom of the memo box (decided) ----------
 const photoIds = t => [...t.ph, ...(t.id === s.sel && s.dstate !== 'normal' ? ['pn'] : [])];
 function rpPh(id, t) {
   const p = PH[id], st = id === 'pn' ? s.dstate : null;
@@ -1356,27 +1536,20 @@ function rpPh(id, t) {
     : st === 'quota' ? `<span class="ov">${I.alert(16)}<span>공간이 모자라<br>이 PC에만 있어요</span></span>` : '';
   return `<div class="rp-ph ${st === 'failed' || st === 'quota' ? 'bad' : ''}" ${ov ? '' : `data-act="ph" data-pid="${id}" data-list="task:${t.id}"`} data-tip="${esc(p.n)}"><div class="img ph-img" style="${bg(id)}"></div>${ov}</div>`;
 }
-function photoGrid(t, ids, cls) {
-  const quota = s.dstate === 'quota' && t.id === s.sel ? `<div class="rp-quota is-new">${I.alert(14)}<span>사진 공간 1GB를 다 써서 올리지 못했어요. <span class="lnk" data-act="phset">설정 &gt; 사진</span>에서 지울 사진을 고를 수 있어요.</span></div>` : '';
-  return `<div class="rp-photos ${cls}" ${cls.includes('in-memo') ? 'data-odpos' : ''}>${ids.map(id => rpPh(id, t)).join('')}</div>${quota}`;
-}
 const detailDate = (ms, isStart) => (isStart ? hasST(ms) : hasT(ms)) ? `${md(ms, true)} ${clockL(ms)}` : `${md(ms, true)} · ${isStart ? '하루 시작' : '하루 끝'}`;
 function detail(t) {
-  const c = CATS[t.cat], ids = photoIds(t), has = ids.length > 0;
+  const c = CATS[t.cat], ids = photoIds(t);
   const dates = isPeriod(t)
     ? `<div class="rp-prop"><span class="k">시작</span><span class="v">${detailDate(t.start, true)}</span></div><div class="rp-prop"><span class="k">끝</span><span class="v">${detailDate(t.end, false)}</span></div>`
     : `<div class="rp-prop"><span class="k">기한</span><span class="v ${!t.done && t.end != null && t.end < NOW ? 'over' : ''}">${t.end == null ? '<span class="sub">없음</span>' : detailDate(t.end, false)}</span></div>`;
-  const catChip = c.secret ? `<span class="rp-chip"><span style="color:${c.color};display:grid">${I.shield(12)}</span>${c.title}</span>` : `<span class="rp-chip"><span class="rp-dot" style="background:${c.color}"></span>${c.title}</span>`;
+  const catChip = `<span class="rp-chip">${c.secret ? `<span style="color:${c.color};display:grid">${I.shield(12)}</span>` : `<span class="rp-dot" style="background:${c.color}"></span>`}${c.title}</span>`;
   const subs = t.subs ? `<div class="rp-block-h">하위 할 일<span>${t.subs.filter(x => x[1]).length}/${t.subs.length}</span></div><div class="rp-box">${t.subs.map(([n, d]) => `<div class="rp-subt ${d ? 'done' : ''}"><span class="ck ${d ? 'done' : ''}">${I.check}</span><span class="nm">${esc(n)}</span></div>`).join('')}<div class="rp-subt add"><i>${I.plus(14)}</i><span>하위 할 일 추가</span></div></div>`
     : `<div class="rp-block-h">하위 할 일</div><div class="rp-box"><div class="rp-subt add"><i>${I.plus(14)}</i><span>하위 할 일 추가</span></div></div>`;
-  const memoTxt = t.memo ? esc(t.memo) : `<span class="ph">${s.dpos === 'none' ? '메모를 적어 두세요' : '메모를 적거나 사진을 붙여 넣으세요'}</span>`;
-  const memo = s.dpos === 'inmemo'
-    ? `<div class="rp-block-h">메모</div><div class="rp-box rp-memo-wrap"><div class="rp-memo-box">${memoTxt}</div>${has ? photoGrid(t, ids, 'in-memo is-new') : ''}</div>`
-    : `<div class="rp-block-h">메모</div><div class="rp-box rp-memo-box" ${s.dpos === 'none' ? 'data-odpos' : ''}>${memoTxt}</div>`;
-  const block = has && (s.dpos === 'above' || s.dpos === 'below') ? `<div class="rp-phblock is-new" data-odpos><div class="rp-block-h">사진<span>${ids.length}장</span></div>${photoGrid(t, ids, '')}</div>` : '';
+  const quota = s.dstate === 'quota' && t.id === s.sel ? `<div class="rp-quota is-new">${I.alert(14)}<span>사진 공간 1GB를 다 써서 올리지 못했어요. <span class="lnk" data-act="phset">설정 &gt; 사진</span>에서 지울 사진을 고를 수 있어요.</span></div>` : '';
+  const grid = ids.length ? `<div class="rp-photos in-memo is-new">${ids.map(id => rpPh(id, t)).join('')}</div>${quota}` : '';
   return `<div class="rp-dt-title"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button><div class="rp-title ${t.done ? 'done' : ''}">${esc(t.t)}</div><button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 20)}</button></div>
     <div class="rp-box">${dates}<div class="rp-prop"><span class="k">반복</span><span class="v"><span class="sub">안 함</span></span></div><div class="rp-prop"><span class="k">카테고리</span><span class="v">${catChip}<span class="rp-chip">${I.plus(14)}</span></span></div></div>
-    ${subs}${s.dpos === 'above' ? block : ''}${memo}<div class="rp-memo-foot"><span class="n">${(t.memo || '').length} / 10,000</span></div>${s.dpos === 'below' ? block : ''}
+    ${subs}<div class="rp-block-h">메모</div><div class="rp-box rp-memo-wrap"><div class="rp-memo-box">${t.memo ? esc(t.memo) : '<span class="ph">메모를 적거나 사진을 붙여 넣으세요</span>'}</div>${grid}</div><div class="rp-memo-foot"><span class="n">${(t.memo || '').length} / 10,000</span></div>
     <div class="rp-stamp">만든 날 ${md(t.made)} · 마지막 수정 오늘 ${clockL(at(2026, 12, 2, 11, 6))}</div>`;
 }
 function agenda() {
@@ -1405,7 +1578,7 @@ function viewerHtml() {
     <div class="pv-cap"><b>${esc(p.n)}</b><span>${md(p.at)} ${clockS(p.at)}</span><span>${sizeTxt(p.kb)}</span>${note}</div></div>`;
 }
 
-// ---------- Settings: AI and 사진 (decided pages; the gallery grouping is open item 9) ----------
+// ---------- Settings: AI, 사진 and the 모든 사진 gallery (its form and captions are open items 5 and 6) ----------
 const srow = (icon, label, desc, ctrl, cls = '') => `<div class="settings-row ${cls}">${icon ? `<div class="settings-row__icon">${icon}</div>` : ''}<div class="settings-row__text"><div class="settings-row__label">${label}</div>${desc ? `<div class="settings-row__desc">${desc}</div>` : ''}</div><div class="settings-row__control">${ctrl}</div></div>`;
 const seg = (opts, cur, act) => `<div class="settings-segmented">${opts.map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" ${act ? `data-act="${act}" data-v="${v}"` : ''}>${l}</button>`).join('')}</div>`;
 const toggleBtn = (on, act) => `<button class="settings-toggle ${on ? 'on' : ''}" ${act ? `data-act="${act}"` : ''}></button>`;
@@ -1435,35 +1608,14 @@ function aiPage() {
   </div>`;
 }
 const allPhotos = () => Object.keys(PH).filter(id => PH[id].task && !PH[id].pending);
-function galPh(id) {
-  const p = PH[id], t = task(p.task), c = CATS[t.cat];
-  const tip = `${t.t} · ${md(p.at)}${c.secret ? ' · 비밀 카테고리라 파일로 두지 않아요' : ''}${p.exp ? (p.local ? ' · 서버에는 미리보기만, 원본은 이 PC에' : ' · 미리보기만 남았어요') : ''}`;
-  return `<button class="gal-ph ${p.exp ? 'exp' : ''}" data-act="ph" data-pid="${id}" data-list="gal" data-tip="${esc(tip)}"><span class="img ph-img" style="${bg(id)}"></span>${c.secret ? `<span class="gal-sh">${I.shield(12)}</span>` : ''}${p.exp ? `<span class="gal-tag ${p.local ? 'here' : ''}">${p.local ? I.tick(10) + '이 PC에 원본' : '미리보기만'}</span>` : ''}</button>`;
-}
 const galSorted = () => allPhotos().sort((a, b) => PH[b].at - PH[a].at);
-function gallery() {
-  if (s.gal === 'none') return '';
-  const list = galSorted();
-  let groups;
-  if (s.gal === 'flat') groups = [[null, list]];
-  else if (s.gal === 'month') {
-    const m = new Map();
-    list.forEach(id => { const d = new Date(PH[id].at), k = `${d.getFullYear()}년 ${d.getMonth() + 1}월`; if (!m.has(k)) m.set(k, []); m.get(k).push(id); });
-    groups = [...m].map(([k, ids]) => [`${k}<small>${ids.length}장</small>`, ids]);
-  } else {
-    const m = new Map();
-    list.forEach(id => { const k = PH[id].task; if (!m.has(k)) m.set(k, []); m.get(k).push(id); });
-    groups = [...m].map(([tid, ids]) => { const t = task(tid), c = CATS[t.cat]; return [`${c.secret ? `<span style="color:${c.color};display:grid">${I.shield(12)}</span>` : `<span class="dot" style="background:${c.color}"></span>`}${esc(t.t)}<small>${ids.length}장${t.done ? ' · 완료' : t.end != null ? ' · ' + dueTxt(t.end) : ''}</small>`, ids]; });
-  }
-  return `<section class="settings-section"><div class="settings-section__head"><h3>모든 사진 ${list.length}</h3></div>
-    <div class="gal is-new" data-ogal>${groups.map(([h, ids]) => `<div class="gal-g">${h ? `<div class="gal-h">${h}</div>` : ''}<div class="gal-grid">${ids.map(galPh).join('')}</div></div>`).join('')}</div></section>`;
-}
 function photoPage() {
   const all = allPhotos(), kb = all.reduce((a, id) => a + PH[id].kb, 0), full = s.dstate === 'quota', expN = all.filter(id => PH[id].exp).length;
   const pct = kb / 1048576 * 100;
+  const btn = s.galwin === 'none' ? '' : `<button class="settings-button is-new" data-act="galopen">${I.photo(14)}모든 사진 보기</button>`;
   return `<div class="settings-page"><header class="settings-page__head"><div><h2>사진</h2><p>할 일에 붙인 사진은 이 기기에서 암호화해서 올려요.</p></div></header>
-    <div class="settings-card usage ${full ? 'full' : ''}" ${s.gal === 'none' ? 'data-ogal' : ''}><div class="usage-h"><b>${full ? '1GB' : sizeTxt(kb)}</b><span>/ 1GB</span><span class="r">${full ? '다 썼어요' : pct.toFixed(1) + '%'}</span></div><div class="usage-bar"><i style="width:${full ? 100 : Math.max(0.6, pct)}%"></i></div>
-      <div class="usage-sub">사진 ${all.length}장 · 원본을 지우고 미리보기만 남은 사진 ${expN}장</div></div>
+    <div class="settings-card usage ${full ? 'full' : ''}" ${s.galwin === 'none' ? 'data-ogalwin' : ''}><div class="usage-h"><b>${full ? '1GB' : sizeTxt(kb)}</b><span>/ 1GB</span><span class="r">${full ? '다 썼어요' : pct.toFixed(1) + '%'}</span></div><div class="usage-bar"><i style="width:${full ? 100 : Math.max(0.6, pct)}%"></i></div>
+      <div class="usage-sub"><span>사진 ${all.length}장 · 원본을 지우고 미리보기만 남은 사진 ${expN}장</span>${btn}</div></div>
     <section class="settings-section"><div class="settings-card">
       <div class="settings-row row-top ${s.pcCopy ? '' : 'off'}"><div class="settings-row__text"><div class="settings-row__label">이 PC에 사본 저장</div><div class="settings-row__desc">사진을 이 PC에 보통 이미지 파일로도 둬요. 백업에는 이 PC에 있는 사진이 들어가요.</div>
         <div class="set-path">${I.folder}<span>C:\\Users\\haneul\\Pictures\\Thread</span><button class="settings-button">폴더 열기</button><button class="settings-button">바꾸기</button></div>
@@ -1471,9 +1623,23 @@ function photoPage() {
         <div class="settings-row__control">${toggleBtn(s.pcCopy, 'pccopy')}</div></div>
       ${srow('', 'AI가 읽은 사진도 붙이기', '할 일 추가 칸의 AI 모드에서 할 일을 찾는 데 쓴 사진을 그 할 일에 붙여요. 메모에 붙여 넣은 사진은 늘 붙어요.', toggleBtn(s.aiAttach, 'aiattach'))}
     </div></section>
-    ${gallery()}
     <p class="settings-note">어떤 할 일에도 쓰이지 않는 사진은 30일 뒤 지워요. 완료한 지 1년이 지난 할 일의 사진은 서버에서 원본을 지우고 저화질 미리보기만 남겨요.</p>
   </div>`;
+}
+function galCell(id) {
+  const p = PH[id], t = task(p.task), c = CATS[t.cat];
+  const tip = `${t.t} · ${md(p.at)}${c.secret ? ' · 비밀 카테고리라 파일로 두지 않아요' : ''}${p.exp ? (p.local ? ' · 서버에는 미리보기만, 원본은 이 PC에' : ' · 미리보기만 남았어요') : ''}`;
+  const cap = s.galcap === 'none' ? '' : `<span class="gw-cap">${s.galcap === 'both' ? `<b>${esc(t.t)}</b>` : ''}<small>${md(p.at)}</small></span>`;
+  return `<button class="gw-ph" data-act="ph" data-pid="${id}" data-list="gal" data-tip="${esc(tip)}"><span class="gw-th ${p.exp ? 'exp' : ''}"><span class="img ph-img" style="${bg(id)}"></span>${c.secret ? `<span class="gal-sh">${I.shield(12)}</span>` : ''}${p.exp ? `<span class="gal-tag ${p.local ? 'here' : ''}">${p.local ? I.tick(10) + '이 PC에 원본' : '미리보기만'}</span>` : ''}</span>${cap}</button>`;
+}
+function galleryHtml() {
+  if (!s.galOpen || s.galwin === 'none') return '';
+  const list = galSorted();
+  const grid = `<div class="gw-grid cap-${s.galcap}" data-ogalcap>${list.map(galCell).join('')}</div>`;
+  const head = `<div class="gw-h">${s.galwin === 'full' ? `<button class="gw-back" data-act="galx">${I.back}설정</button>` : ''}<b>모든 사진</b><span>${list.length}장 · 최신순</span>${s.galwin === 'os' ? '' : `<button class="gw-x" data-act="galx" data-tip="닫기 · Esc">${I.close(18)}</button>`}</div>`;
+  if (s.galwin === 'modal') return `<div class="gw-scrim" data-act="galscrim"><div class="gw modal is-new" data-ogalwin>${head}<div class="gw-body">${grid}</div></div></div>`;
+  if (s.galwin === 'full') return `<div class="gw full is-new" data-ogalwin>${head}<div class="gw-body">${grid}</div></div>`;
+  return `<div class="gw os is-new" data-ogalwin><div class="gw-osbar"><img src="${ICON}" alt=""><span>모든 사진 - Thread</span><span class="wc"><span>${I.min}</span><span>${I.max}</span><span data-act="galx">${I.x10}</span></span></div>${head}<div class="gw-body">${grid}</div></div>`;
 }
 // A QR drawing (not a real code).
 function qrSvg() {
@@ -1513,14 +1679,14 @@ function settingsHtml() {
     <aside class="settings-sidebar"><div class="settings-sidebar__title">설정</div><nav class="set-menu">${menu.map(([k, l, ic]) => { const live = k === 'ai' || k === 'photo'; return `<button class="set-mi ${s.settings === k ? 'on' : ''} ${live ? 'is-new' : 'na'}" ${live ? `data-act="setmenu" data-k="${k}"` : ''}>${ic}<span>${l}</span></button>`; }).join('')}</nav></aside>
     <main class="menu-content">${s.settings === 'ai' ? aiPage() : photoPage()}</main>${setDialog()}</div></div>`;
 }
-const mainWin = () => `<div class="win" style="width:1280px;height:880px">${topBar()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}</div>${confirmHtml()}${undoHtml()}${noticeHtml()}${settingsHtml()}${viewerHtml()}</div><div class="win-cap">${esc(s.cap)}</div>`;
+const mainWin = () => `<div class="win" style="width:1280px;height:880px">${topBar()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}</div>${confirmHtml()}${undoHtml()}${noticeHtml()}${settingsHtml()}${galleryHtml()}${viewerHtml()}</div><div class="win-cap">${esc(s.cap)}</div>`;
 
 // ---------- Flows ----------
-const clone = list => list.map(x => ({ ...x, on: true, subs: x.subs ? [...x.subs] : undefined }));
+const clone = list => list.map(x => ({ ...x, on: true, cats: x.cats ? [...x.cats] : x.cat ? [x.cat] : [], subs: x.subs ? [...x.subs] : [], memo: x.memo || '', rep: x.rep || null, fold: {} }));
 let waitTimer = 0, undoTimer = 0, seq = 0;
 function addTasks(list, photos) {
   const ids = [];
-  list.forEach(x => { const id = 'a' + (++seq); ids.push(id); s.tasks.push({ id, t: x.t, cat: x.cat || 'home', start: x.start ?? null, end: x.end ?? null, memo: x.memo, subs: x.subs ? x.subs.map(n => [n, false]) : null, imp: !!x.imp, ph: photos.slice(), made: NOW, ai: true }); });
+  list.forEach(x => { const id = 'a' + (++seq); ids.push(id); const subs = (x.subs || []).filter(n => n.trim()); s.tasks.push({ id, t: x.t || '새 할 일', cat: (x.cats && x.cats[0]) || x.cat || 'home', start: x.start ?? null, end: x.end ?? null, memo: x.memo || undefined, subs: subs.length ? subs.map(n => [n, false]) : null, imp: !!x.imp, ph: photos.slice(), made: NOW, ai: true }); });
   return ids;
 }
 function showUndo(list, ids, persist) {
@@ -1532,14 +1698,14 @@ function resolveAi(text, photos) {
   if (s.keyState[s.co] !== 'ok') { s.phase = 'fail'; s.fail = 'key'; s.failAt = Date.now(); return; }
   if (!photos.length && (!/[가-힣]{2,}/.test(text) || /ㅋㅋ|ㅎㅎ|날씨/.test(text))) { s.phase = 'fail'; s.fail = 'empty'; s.failAt = Date.now(); return; }
   const list = text === TEXT2 || text.split(/[,\n]/).length >= 4 ? MANY : text === TEXT1 || !text ? ONE : [{ t: text.slice(0, 40), cat: 'home' }];
-  if (s.confirmOn && s.confirm !== 'none') { s.phase = 'confirm'; s.res = { list: clone(list), photos: photos.slice(), ed: list.length > 1 ? null : 0 }; s.never = false; return; }
+  if (s.confirmOn) { s.phase = 'confirm'; s.res = { list: clone(list), photos: photos.slice(), ed: list.length > 1 ? null : 0 }; s.never = false; s.pk = null; return; }
   const ids = addTasks(list, s.aiAttach ? photos : []);
   showUndo(list, ids, false);
   s.qa = { text: '', photos: [] }; s.phase = 'idle'; s.scrollTo = groupOf(task(ids[0]));
 }
 function submit() {
-  const text = s.qa.text.trim(), photos = s.strip === 'none' ? [] : s.qa.photos;
-  if (!aiOn()) { if (!text) return; const ids = addTasks([{ t: text, cat: 'home' }], photos); s.qa = { text: '', photos: [] }; s.scrollTo = groupOf(task(ids[0])); return; }
+  const text = s.qa.text.trim(), photos = s.phchip === 'none' ? [] : s.qa.photos;
+  if (!s.ai) { if (!text) return; const ids = addTasks([{ t: text, cat: 'home' }], photos); s.qa = { text: '', photos: [] }; s.scrollTo = groupOf(task(ids[0])); return; }
   if (s.phase === 'wait' || (!text && !photos.length)) return;
   s.phase = 'wait'; s.fail = null;
   clearTimeout(waitTimer);
@@ -1550,13 +1716,19 @@ function cfAdd() {
   const list = r.list.filter(x => x.on); if (!list.length) return;
   const ids = addTasks(list, s.aiAttach ? r.photos : []);
   if (s.never) s.confirmOn = false;
-  s.phase = 'idle'; s.res = null; s.qa = { text: '', photos: [] }; s.scrollTo = groupOf(task(ids[0]));
+  s.phase = 'idle'; s.res = null; s.pk = null; s.qa = { text: '', photos: [] }; s.scrollTo = groupOf(task(ids[0]));
   s.cap = `할 일 ${list.length}개를 추가했어요${s.never ? ' · 다음부터는 확인 없이 바로 추가 (설정 > AI에서 다시 켜기)' : ''}`;
 }
 function undoAdd() {
   const u = s.undo; if (!u) return;
   clearTimeout(undoTimer);
   s.tasks = s.tasks.filter(t => !u.ids.includes(t.id)); s.undo = null;
+}
+function toggleAi() {
+  if (!s.ai && !s.aiSeen) { s.notice = true; return; }
+  s.ai = !s.ai; s.kickAt = Date.now();
+  if (!s.ai) { clearTimeout(waitTimer); s.phase = 'idle'; s.fail = null; s.res = null; s.pk = null; }
+  else setTimeout(render, 1150);
 }
 function openViewer(pid, listKey) {
   const list = listKey === 'qa' ? s.qa.photos.slice() : listKey === 'gal' ? galSorted() : task(listKey.slice(5)).ph.slice();
@@ -1566,93 +1738,80 @@ function pastePhoto() {
   const next = ['q2', 'q3', 'q4', 'q1'].find(id => !s.qa.photos.includes(id));
   if (next) s.qa.photos.push(next);
 }
+// Keep the clock of the due when another day is picked.
+const onDay = (base, day) => { const b = new Date(base ?? at(2026, 12, 8)), n = new Date(day); n.setHours(b.getHours(), b.getMinutes(), b.getSeconds(), 0); return n.getTime(); };
+const focusLater = sel => setTimeout(() => { const el = document.querySelector(sel); if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } }, 0);
 
 // ---------- Scenes ("해 보기" in the notes) ----------
-const closeAll = () => { s.settings = null; s.setDlg = null; s.viewer = null; s.notice = false; s.modelMenu = false; s.cap = ''; };
-function scAi(text = TEXT1, photos = ['q1']) { closeAll(); clearTimeout(waitTimer); s.ai = true; s.aiSeen = true; s.phase = 'idle'; s.fail = null; s.res = null; s.qa = { text, photos: [...photos] }; }
-const showAiBar = () => { closeAll(); s.ai = true; s.aiSeen = true; if (s.phase === 'confirm' || s.phase === 'wait') { s.phase = 'idle'; s.res = null; clearTimeout(waitTimer); } if (!s.qa.text && !s.qa.photos.length) s.qa = { text: TEXT1, photos: ['q1'] }; };
+const closeAll = () => { s.settings = null; s.setDlg = null; s.viewer = null; s.notice = false; s.modelMenu = false; s.galOpen = false; s.cap = ''; };
+function scAi(text = TEXT1, photos = ['q1']) { closeAll(); clearTimeout(waitTimer); s.ai = true; s.aiSeen = true; s.phase = 'idle'; s.fail = null; s.res = null; s.pk = null; s.qa = { text, photos: [...photos] }; }
+const showAiBar = () => { closeAll(); s.ai = true; s.aiSeen = true; s.kickAt = Date.now(); setTimeout(render, 1150); if (s.phase === 'confirm' || s.phase === 'wait') { s.phase = 'idle'; s.res = null; s.pk = null; clearTimeout(waitTimer); } if (!s.qa.text && !s.qa.photos.length) s.qa = { text: TEXT1, photos: ['q1'] }; };
 function scWait() { scAi(); s.phase = 'wait'; }
 function scFail(r) { r === 'empty' ? scAi('ㅋㅋㅋ 오늘 날씨 좋다', []) : scAi(); s.phase = 'fail'; s.fail = r; s.failAt = Date.now(); setTimeout(render, 460); }
-function scDirect(kind = 'one') {
+function scDirect() {
   closeAll(); clearTimeout(waitTimer);
   s.tasks = s.tasks.filter(t => !t.ai);
-  const list = kind === 'one' ? ONE : MANY;
-  const ids = addTasks(list, s.aiAttach && kind === 'one' ? ['q1'] : []);
-  showUndo(list, ids, true);
-  s.ai = true; s.aiSeen = true; s.phase = 'idle'; s.res = null; s.confirmOn = false; s.qa = { text: '', photos: [] }; s.scrollTo = 'next';
+  const ids = addTasks(ONE, s.aiAttach ? ['q1'] : []);
+  showUndo(ONE, ids, true);
+  s.ai = true; s.aiSeen = true; s.phase = 'idle'; s.res = null; s.pk = null; s.confirmOn = false; s.qa = { text: '', photos: [] }; s.scrollTo = 'next';
 }
 function scConfirm(kind) {
-  if (s.confirm === 'none') { scDirect(kind === 'one' ? 'one' : 'many'); return; }
-  const one = kind === 'one';
+  const one = kind === 'one' || kind === 'date';
   scAi(one ? TEXT1 : TEXT2, one ? ['q1'] : []);
   s.confirmOn = true; s.never = false; s.phase = 'confirm';
   s.res = { list: clone(one ? ONE : MANY), photos: one ? ['q1'] : [], ed: one ? 0 : null };
   if (kind === 'edit') { s.res.ed = 1; s.res.list[2].on = false; }
+  if (kind === 'date') s.pk = { k: 'date', i: 0, a: 'date:0', step: 'end' };
 }
-const showConfirm = () => { if (s.confirm === 'none') scDirect('one'); else if (s.phase !== 'confirm' || !s.res) scConfirm('one'); else closeAll(); };
-const showStrip = () => { closeAll(); if (s.phase === 'confirm' || s.phase === 'wait') { s.phase = 'idle'; s.res = null; } if (!s.qa.photos.length) s.qa.photos = ['q1', 'q2']; };
+const showConfirm = () => { if (s.phase !== 'confirm' || !s.res) scConfirm('one'); else { closeAll(); s.pk = null; } };
+const showStrip = () => { closeAll(); if (s.phase === 'confirm' || s.phase === 'wait') { s.phase = 'idle'; s.res = null; s.pk = null; } s.ai = true; if (!s.qa.photos.length) s.qa.photos = ['q1', 'q2']; };
 const showDetail = () => { closeAll(); s.sel = 't1'; s.scrollTo = 'today'; };
-const showList = () => { closeAll(); s.scrollTo = 'over'; };
-const showGallery = () => { closeAll(); s.settings = 'photo'; };
+const showList = () => { closeAll(); s.scrollTo = 'today'; };
+const showGal = () => { closeAll(); s.settings = 'photo'; s.galOpen = true; };
 const SIMS = {
-  aitog: () => { closeAll(); s.ai = !s.ai; s.aiSeen = true; s.phase = 'idle'; },
+  aitog: () => { closeAll(); s.aiSeen = true; toggleAi(); s.phase = 'idle'; },
   notice: () => { closeAll(); clearTimeout(waitTimer); s.ai = false; s.aiSeen = false; s.phase = 'idle'; s.notice = true; },
   setai: () => { closeAll(); s.settings = 'ai'; },
   qrshow: () => { closeAll(); s.settings = 'ai'; s.setDlg = 'qrShow'; },
   qrload: () => { closeAll(); s.settings = 'ai'; s.setDlg = 'qrLoad'; },
   wait: scWait, failEmpty: () => scFail('empty'), failKey: () => scFail('key'),
-  one: () => scConfirm('one'), many: () => scConfirm('many'), edit: () => scConfirm('edit'), direct: () => scDirect('one'),
+  one: () => scConfirm('one'), many: () => scConfirm('many'), edit: () => scConfirm('edit'), pkdate: () => scConfirm('date'), direct: scDirect,
   paste: () => { showStrip(); pastePhoto(); }, photoOnly: () => scAi('', ['q2']),
-  dNormal: () => { showDetail(); s.dstate = 'normal'; }, dUp: () => { showDetail(); s.dstate = 'uploading'; }, dFail: () => { showDetail(); s.dstate = 'failed'; }, dQuota: () => { showDetail(); s.dstate = 'quota'; },
+  dUp: () => { showDetail(); s.dstate = 'uploading'; }, dFail: () => { showDetail(); s.dstate = 'failed'; }, dQuota: () => { showDetail(); s.dstate = 'quota'; }, dNormal: () => { showDetail(); s.dstate = 'normal'; },
   view: () => { showDetail(); s.dstate = 'normal'; openViewer('p3', 'task:t1'); },
-  setph: () => showGallery(), viewExp: () => { showGallery(); openViewer('p16', 'gal'); },
+  setph: () => { closeAll(); s.settings = 'photo'; }, galopen: showGal, viewExp: () => { showGal(); openViewer('p16', 'gal'); },
 };
 
-// ---------- Notes ----------
+// ---------- Notes (round 2: only the new open choices) ----------
 const OPTS = [
-  { key: 'loc', at: '[data-oloc]', title: 'AI 모드 켜는 곳', show: showAiBar, sim: [['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['setai', '설정 > AI'], ['qrshow', 'QR 보여 주기'], ['qrload', 'QR 불러오기']],
-    items: [['none', '기능 없음', '지금의 할 일 추가 칸 그대로', 'old'],
-      ['plus', '+ 자리를 AI 버튼으로', '칸 왼쪽 + 아이콘이 ✦ 켜고 끄기 버튼이 됨. 추가는 Enter로만', ''],
-      ['chip', '칩 줄 맨 앞 "AI" 칩', '날짜 · 반복 칩과 같은 줄. 할 일의 속성처럼 보일 수 있음', ''],
-      ['end', '칸 오른쪽 끝 "AI" 버튼', '입력 줄 끝, 단축키 표시 옆. 칩 줄은 할 일 내용만 남음', 'rec']] },
-  { key: 'key', at: '[data-okey]', title: 'AI 모드 단축키', show: showAiBar,
-    items: [['none', '기능 없음', '마우스로만 켜고 끔', 'old'],
-      ['csn', 'Ctrl Shift N', 'Ctrl N(칸으로 가기)의 짝. 어디서든 AI 모드로 칸을 열고, 칸에서 누르면 켜고 끔', 'rec'],
-      ['cj', 'Ctrl J', '어디서든 AI 모드만 켜고 끔. 다른 단축키와 이어지는 뜻은 없음', ''],
-      ['tab', 'Tab (칸이 비었을 때)', '빈 칸에서 Tab으로 켜고 끔. 칩으로 가는 Tab 이동과 겹침', '']] },
-  { key: 'look', at: '.tc-quick:not(.waiting)', title: 'AI 모드일 때 칸 모양', show: showAiBar,
-    items: [['none', '기존 모양', '칸은 그대로, 켜진 AI 버튼으로만 구분', 'old'],
-      ['blue', '파란 테두리', '앱 강조색 테두리 + ✦ 아이콘 + "말하듯 적거나 사진을 붙여 넣으세요"', ''],
-      ['violet', '보라 테두리 + 은은한 빛', '선택 · 강조의 파랑과 겹치지 않음. 실패하면 같은 자리가 빨갛게 바뀜', 'rec'],
-      ['grad', '파랑에서 보라로 번지는 테두리', '가장 눈에 띄지만 앱의 다른 곳에는 없는 모양', '']] },
-  { key: 'wait', at: '.tc-quick.waiting', title: 'AI를 기다리는 동안', show: scWait, sim: [['wait', '기다리는 중'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류']],
-    items: [['none', '기능 없음', '칸만 잠기고 따로 표시 없음', 'old'],
-      ['spin', '아이콘 자리 스피너', '✦ 자리에서 돌고, 오른쪽에 "정리하는 중… Esc 취소"', 'rec'],
-      ['sweep', '칸을 훑는 빛', '동기화 막대처럼 빛이 칸을 지나가고, 오른쪽에 같은 글', ''],
-      ['bubble', '칸 위 말풍선', '실패 툴팁 자리에 "할 일로 정리하는 중 ··· Esc 취소"', '']] },
-  { key: 'confirm', at: '[data-confirm], .undo-notice.add', title: '추가 전 확인 창의 모양', show: showConfirm, sim: [['one', '1개'], ['many', '여러 개'], ['edit', '여러 개 고치는 중'], ['direct', '다시 보지 않기 뒤']],
-    items: [['none', '기능 없음', '확인 없이 바로 추가 + 되돌리기 알림 (다시 보지 않기 뒤와 같음)', 'old'],
-      ['pop', '칸 위 팝업', '날짜 고르기처럼 할 일 추가 칸 바로 위. 목록을 보면서 확인', 'rec'],
-      ['modal', '가운데 창', '화면을 어둡게 하고 가운데. 여러 개일 때 집중되지만 목록이 가려짐', '']] },
-  { key: 'strip', at: '[data-ostrip]', title: '할 일 추가 칸에 붙인 사진', show: showStrip, sim: [['paste', '사진 더 붙여 넣기'], ['photoOnly', '사진만']],
+  { key: 'glow', at: '.tc-quick:not(.waiting)', title: 'AI 모드 테두리 빛의 움직임', show: showAiBar, sim: [['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['wait', '해석하는 중'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류'], ['setai', '설정 > AI'], ['qrshow', 'QR 보여 주기'], ['qrload', 'QR 불러오기']],
+    items: [['none', '기존 (멈춘 빛)', '1차 시안처럼 테두리와 바깥 빛이 가만히 있음', 'old'],
+      ['breath', '천천히 숨쉬는 빛', '바깥 빛이 3초쯤마다 은은하게 커졌다 작아짐. 해석하는 중의 훑는 빛과 헷갈리지 않음', 'rec'],
+      ['run', '테두리를 도는 빛', '밝은 점이 테두리를 따라 4초에 한 바퀴. 가장 눈에 띄지만 해석하는 중과 비슷해 보임', ''],
+      ['once', '켤 때 한 번 번짐', 'AI를 켜는 순간 한 번 크게 빛나고 멈춘 빛으로. 가장 조용함', '']] },
+  { key: 'memo', at: '[data-omemo]', title: '확인 창의 하위 할 일 · 메모', show: showConfirm, sim: [['one', '1개'], ['many', '여러 개'], ['edit', '여러 개 고치는 중'], ['pkdate', '날짜 고르기'], ['direct', '다시 보지 않기 뒤']],
+    items: [['kv', '기존 모양', '1차 시안처럼 이름 옆에 글만. 고칠 수는 있지만 칸으로 안 보임', 'old'],
+      ['box', '상세 패널처럼', '"하위 할 일" · "메모" 제목 아래 상세와 같은 상자. 메모는 여러 줄 칸 + 글자 수', 'rec'],
+      ['form', '왼쪽 이름 + 오른쪽 칸', '날짜 · 반복 · 카테고리 · 하위 할 일 · 메모를 표처럼 한 줄씩. 가지런하지만 창이 길어짐', ''],
+      ['fold', '접어 두기', '칩 줄에 "하위 할 일" · "메모" 칩, 평소엔 한 줄 미리보기. 누르면 펼쳐서 고침', '']] },
+  { key: 'phchip', at: '[data-ostrip]', title: '할 일 추가 칸 안 사진 칩', show: showStrip, sim: [['paste', '사진 더 붙여 넣기'], ['photoOnly', '사진만'], ['dUp', '상세: 올리는 중'], ['dFail', '올리지 못함'], ['dQuota', '공간 부족'], ['view', '크게 보기']],
     items: [['none', '기능 없음', '칸에 사진을 붙여 넣을 수 없음', 'old'],
-      ['thumbs', '칸 안 위쪽 썸네일', '56px 사진이 입력 줄 위에 나란히, 모서리에 ×', 'rec'],
-      ['chips', '칩 줄의 사진 칩', '작은 사진 + 파일 이름 칩. 칸 높이는 그대로지만 사진이 잘 안 보임', ''],
-      ['tray', '칸 위에 붙은 띠', '칸 바깥 위쪽에 사진 띠가 붙음. 칸 안은 그대로', '']] },
-  { key: 'dpos', at: '[data-odpos]', title: '상세에서 사진 자리', show: showDetail, sim: [['dNormal', '보통'], ['dUp', '올리는 중'], ['dFail', '올리지 못함'], ['dQuota', '공간 부족'], ['view', '크게 보기']],
-    items: [['none', '기능 없음', '상세에서 사진이 보이지 않음', 'old'],
-      ['above', '메모 위 "사진" 묶음', '하위 할 일과 메모 사이에 따로, 3장씩', ''],
-      ['below', '메모 아래 "사진" 묶음', '메모 칸 아래에 따로. 메모가 길면 아래로 밀림', ''],
-      ['inmemo', '메모 칸 안 아래쪽', '메모에 붙여 넣은 그 칸 안에 바로 붙음', 'rec']] },
-  { key: 'rowmark', at: '[data-orm]', title: '목록 줄의 사진 표시', show: showList,
-    items: [['none', '기능 없음', '목록에서는 사진이 있는지 모름', 'old'],
-      ['icon', '사진 아이콘 + 장 수', '메모 · 하위 할 일 표시와 같은 줄, 같은 모양', 'rec'],
-      ['thumb', '첫 사진 작은 썸네일', '22px 썸네일 + 나머지 장 수. 비밀 카테고리 사진도 목록에 보이고, 줄마다 사진을 풀어야 함', '']] },
-  { key: 'gal', at: '[data-ogal]', title: '설정 > 사진: 모든 사진 묶기', show: showGallery, sim: [['setph', '설정 > 사진'], ['viewExp', '원본 없는 사진 크게 보기']],
-    items: [['none', '기능 없음', '사용량과 설정만, 사진 목록 없음', 'old'],
-      ['flat', '묶지 않고 최신순', '한 판에 촘촘히. 언제 사진인지는 마우스를 올려야 앎', ''],
-      ['month', '달마다', '"2026년 12월" 제목 아래 최신순. 오래된 사진(미리보기만)이 아래로 모임', 'rec'],
-      ['task', '할 일마다', '할 일 이름 아래 그 할 일의 사진. 할 일이 많으면 제목이 많아짐', '']] },
+      ['sq', '작은 정사각 썸네일', '32px 사진만 나란히, 모서리에 ×. 사진은 잘 보이지만 글 한 줄보다 높음', ''],
+      ['file', '썸네일 + 이름', '작은 사진 + 파일 이름 + 크기. 입력 칸 첫 줄처럼 낮고 어떤 사진인지 보임', 'rec'],
+      ['pill', '다른 칩과 같은 모양', '날짜 · 반복 칩과 같은 모양에 동그란 사진. 칩 줄이 위아래 두 줄처럼 보임', '']] },
+  { key: 'sep', at: '[data-osep]', title: '목록 줄 표시 사이 구분자', show: showList,
+    items: [['none', '기존 (간격만)', '카테고리 · 하위 할 일 · 메모 · 사진 표시를 간격으로만 나눔', 'old'],
+      ['dot', '흐린 가운뎃점', '앱의 다른 글("만든 날 · 마지막 수정")과 같은 구분자', 'rec'],
+      ['bar', '흐린 세로선', '얇은 세로선. 아이콘끼리는 깔끔하지만 앱의 다른 곳에는 없는 모양', '']] },
+  { key: 'galwin', at: '[data-ogalwin]', title: '"모든 사진 보기" 창의 모양', show: showGal, sim: [['setph', '설정 > 사진'], ['galopen', '모든 사진 보기'], ['viewExp', '원본 없는 사진 크게 보기']],
+    items: [['none', '기능 없음', '설정 > 사진에 사용량과 설정만', 'old'],
+      ['modal', '설정 위 큰 창', '설정 위에 넓은 창. Esc나 ×로 설정에 돌아감', 'rec'],
+      ['full', '앱 크기로 덮기', '크게 보기처럼 창 전체를 덮음. 한 번에 사진이 가장 많이 보임', ''],
+      ['os', '따로 뜨는 창', 'Windows 창으로 따로 열려 할 일을 보면서 둘 수 있음. 새 창이라 만들 것이 많음', '']] },
+  { key: 'galcap', at: '[data-ogalcap]', title: '모든 사진: 사진 아래 글', show: showGal,
+    items: [['none', '기능 없음', '사진만. 할 일 · 날짜는 마우스를 올려야 보임', 'old'],
+      ['date', '날짜만', '사진 아래 "12.02"', ''],
+      ['both', '할 일 이름 + 날짜', '묶지 않은 대신 어느 할 일의 사진인지 바로 보임', 'rec']] },
 ];
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
@@ -1665,15 +1824,17 @@ function notes() {
   </aside>`;
 }
 const grow = el => { const box = el.closest('.n-scroll'), top = box ? box.scrollTop : 0; el.style.height = 'auto'; el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'; if (box) box.scrollTop = top; };
+const growTa = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'; };
 
 // ---------- Render ----------
 let rendering = false;
 function render() {
   const a = document.activeElement, fk = a && a.dataset && a.dataset.fk ? [a.dataset.fk, a.selectionStart, a.selectionEnd] : null;
-  const keep = ['.n-scroll', '.tc-scroll', '.menu-content', '.rp-body', '.aic-list'].map(q => [q, document.querySelector(q)?.scrollTop ?? 0]);
+  const keep = ['.n-scroll', '.tc-scroll', '.menu-content', '.rp-body', '.aic-list', '.gw-body'].map(q => [q, document.querySelector(q)?.scrollTop ?? 0]);
   rendering = true;
   document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}`;
   rendering = false;
+  document.querySelectorAll('.aic textarea').forEach(growTa);
   for (const [q, v] of keep) { const el = document.querySelector(q); if (el) el.scrollTop = v; }
   if (s.scrollTo) { const box = document.querySelector('.tc-scroll'), g = document.querySelector(`.tl-group[data-g="${s.scrollTo}"]`); if (box && g) box.scrollTop = g.offsetTop - box.offsetTop - 4; s.scrollTo = null; }
   document.querySelectorAll('.n-cm').forEach(grow);
@@ -1682,17 +1843,17 @@ function render() {
   markHot();
   if (fk) { const el = document.querySelector(`[data-fk="${fk[0]}"]`); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fk[1], fk[2]); } catch (e) {} } }
 }
-// The confirm popup sits above the quick add (its photo tray included), as wide as the bar.
+// A chip's picker opens under the chip (above it when there is no room), inside the window.
 function place() {
   const win = document.querySelector('.win'); if (!win) return;
-  const W = win.getBoundingClientRect();
-  const pop = win.querySelector(':scope > .aic');
-  if (pop) {
-    const bar = win.querySelector('.tc-quick').getBoundingClientRect(), top = (win.querySelector('.qa-tray') || win.querySelector('.tc-quick')).getBoundingClientRect().top;
-    pop.style.left = (bar.left - W.left - win.clientLeft) + 'px';
-    pop.style.width = bar.width + 'px';
-    pop.style.bottom = (W.bottom - win.clientTop - top + 8) + 'px';
-    pop.style.maxHeight = Math.min(560, top - W.top - 42 - 16) + 'px';
+  const pk = win.querySelector('[data-pk]'), aic = win.querySelector('.aic');
+  if (pk && aic && s.pk) {
+    const anchor = win.querySelector(`[data-pka="${s.pk.a}"]`) || win.querySelector(`[data-pka^="${s.pk.k}"]`);
+    if (!anchor) return;
+    const A = aic.getBoundingClientRect(), r = anchor.getBoundingClientRect(), W = win.getBoundingClientRect(), h = pk.offsetHeight, w = pk.offsetWidth;
+    let top = r.bottom + 6; if (top + h > W.bottom - 8) top = Math.max(W.top + 48, r.top - 6 - h);
+    pk.style.top = (top - A.top) + 'px';
+    pk.style.left = (Math.max(W.left + 8, Math.min(W.right - w - 8, r.left)) - A.left) + 'px';
   }
 }
 
@@ -1701,41 +1862,51 @@ document.addEventListener('click', e => {
   if (e.target.closest('.opt-pop, .notes') || document.body.classList.contains('shift-on')) return;
   let dirty = false;
   if (s.modelMenu && !e.target.closest('.set-dd')) { s.modelMenu = false; dirty = true; }
+  if (s.pk && !e.target.closest('[data-pk], [data-act="pkopen"]')) { s.pk = null; dirty = true; }
   const a = e.target.closest('.pieces [data-act]');
   if (!a) { if (dirty) render(); return; }
-  const k = a.dataset.act, tid = a.dataset.tid, i = +a.dataset.i;
+  const k = a.dataset.act, tid = a.dataset.tid, i = +a.dataset.i, x = s.res && !isNaN(i) ? s.res.list[i] : null;
   if (k === 'sel') { if (s.sel !== tid) s.dstate = 'normal'; s.sel = tid; }
   else if (k === 'unsel') s.sel = null;
   else if (k === 'ck') { const t = task(tid); t.done = !t.done; }
   else if (k === 'star') { const t = task(tid); t.imp = !t.imp; }
-  else if (k === 'aitog') {
-    if (!s.ai && !s.aiSeen) s.notice = true;
-    else { s.ai = !s.ai; if (!s.ai) { clearTimeout(waitTimer); s.phase = 'idle'; s.fail = null; s.res = null; } }
-    setTimeout(() => document.querySelector('[data-fk="qa"]')?.focus(), 0);
-  }
-  else if (k === 'notok') { s.notice = false; s.aiSeen = true; s.ai = true; }
+  else if (k === 'aitog') { toggleAi(); focusLater('[data-fk="qa"]'); }
+  else if (k === 'notok') { s.notice = false; s.aiSeen = true; s.ai = true; s.kickAt = Date.now(); setTimeout(render, 1150); }
   else if (k === 'notx') s.notice = false;
   else if (k === 'notset') { s.notice = false; s.settings = 'ai'; }
   else if (k === 'qaadd') submit();
-  else if (k === 'qaphx') { s.qa.photos = s.qa.photos.filter(x => x !== a.dataset.pid); }
+  else if (k === 'qaphx') { s.qa.photos = s.qa.photos.filter(p => p !== a.dataset.pid); }
   else if (k === 'ph') openViewer(a.dataset.pid, a.dataset.list);
   else if (k === 'failset') { s.settings = 'ai'; }
-  else if (k === 'cfx') { s.phase = 'idle'; s.res = null; }
-  else if (k === 'cfscrim') { if (e.target !== a) return; s.phase = 'idle'; s.res = null; }
+  else if (k === 'cfx') { s.phase = 'idle'; s.res = null; s.pk = null; }
+  else if (k === 'cfscrim') { if (e.target !== a) { if (dirty) render(); return; } s.phase = 'idle'; s.res = null; s.pk = null; }
   else if (k === 'cfadd') cfAdd();
-  else if (k === 'cfck') { const x = s.res.list[i]; x.on = !x.on; }
-  else if (k === 'cfedit') s.res.ed = i;
-  else if (k === 'cfstar') { const x = s.res.list[i]; x.imp = !x.imp; }
+  else if (k === 'cfck') x.on = !x.on;
+  else if (k === 'cfedit') { s.res.ed = i; s.pk = null; }
+  else if (k === 'cfcollapse') { s.res.ed = null; s.pk = null; }
+  else if (k === 'cfstar') x.imp = !x.imp;
   else if (k === 'cfnever') s.never = !s.never;
+  else if (k === 'cfdatex') { x.end = null; x.start = null; x.rep = null; s.pk = null; }
+  else if (k === 'cfcatx') { x.cats = x.cats.filter(c => c !== a.dataset.c); s.pk = null; }
+  else if (k === 'cfsubx') x.subs.splice(+a.dataset.j, 1);
+  else if (k === 'cfsubadd') { x.subs.push(''); if (s.memo === 'fold') x.fold.subs = true; focusLater(`[data-fk="cfs:${i}:${x.subs.length - 1}"]`); }
+  else if (k === 'cffold') { const f = a.dataset.k; x.fold[f] = !x.fold[f]; if (x.fold[f]) focusLater(f === 'memo' ? `[data-fk="cfm:${i}"]` : `[data-fk="cfs:${i}:0"]`); if (f === 'subs' && x.fold.subs && !x.subs.length) x.subs.push(''); }
+  else if (k === 'pkopen') { const key = a.dataset.pka; s.pk = s.pk && s.pk.a === key ? null : { k: a.dataset.k, i, a: key, step: 'end' }; }
+  else if (k === 'pkx') s.pk = null;
+  else if (k === 'pkday') { const d = +a.dataset.day, y = s.res.list[s.pk.i]; if (y.start != null) { if (s.pk.step === 'end' && d >= ds(y.start)) { y.end = onDay(y.end, d); s.pk.step = 'start'; } else { y.start = d; if (y.end == null || y.end < d) y.end = onDay(y.end, d); s.pk.step = 'end'; } } else y.end = onDay(y.end, d); }
+  else if (k === 'pkmode') { const y = s.res.list[s.pk.i]; if (a.dataset.v === 'period') { if (y.end == null) y.end = at(2026, 12, 8); y.start = ds(y.end) - DAY; s.pk.step = 'end'; } else y.start = null; }
+  else if (k === 'pktime') { const y = s.res.list[s.pk.i]; const d = new Date(y.end ?? at(2026, 12, 8)); y.end = hasT(d.getTime()) && y.end != null ? at(d.getFullYear(), d.getMonth() + 1, d.getDate()) : at(d.getFullYear(), d.getMonth() + 1, d.getDate(), 15, 0); }
+  else if (k === 'pkrep') { const y = s.res.list[s.pk.i]; y.rep = a.dataset.v === '안 함' ? null : a.dataset.v; if (y.rep && y.end == null) y.end = at(2026, 12, 2); s.pk = null; }
+  else if (k === 'pkcat') { const y = s.res.list[s.pk.i], c = a.dataset.v; y.cats = y.cats.includes(c) ? y.cats.filter(v => v !== c) : [...y.cats, c]; }
   else if (k === 'phset') { s.settings = 'photo'; }
   else if (k === 'undoadd') undoAdd();
   else if (k === 'gear') { closeAll(); s.settings = 'ai'; }
   else if (k === 'setmenu') { s.settings = a.dataset.k; s.setDlg = null; s.modelMenu = false; }
-  else if (k === 'setX') { s.settings = null; s.setDlg = null; s.modelMenu = false; }
+  else if (k === 'setX') { s.settings = null; s.setDlg = null; s.modelMenu = false; s.galOpen = false; }
   else if (k === 'co') { s.co = a.dataset.v; s.modelMenu = false; }
   else if (k === 'model') s.modelMenu = !s.modelMenu;
   else if (k === 'modelpick') { s.model[s.co] = a.dataset.v; s.modelMenu = false; }
-  else if (k === 'modelcustom') { s.custom[s.co] = true; s.modelMenu = false; setTimeout(() => document.querySelector('[data-fk="model"]')?.focus(), 0); }
+  else if (k === 'modelcustom') { s.custom[s.co] = true; s.modelMenu = false; focusLater('[data-fk="model"]'); }
   else if (k === 'modellist') s.custom[s.co] = false;
   else if (k === 'keycheck') { const co = s.co; s.keyState[co] = 'checking'; setTimeout(() => { s.keyState[co] = /^(sk-|AIza)/.test(s.keyVal[co]) ? 'ok' : 'bad'; render(); }, 900); }
   else if (k === 'qrshow') s.setDlg = 'qrShow';
@@ -1745,6 +1916,9 @@ document.addEventListener('click', e => {
   else if (k === 'confirmtog') s.confirmOn = !s.confirmOn;
   else if (k === 'pccopy') s.pcCopy = !s.pcCopy;
   else if (k === 'aiattach') s.aiAttach = !s.aiAttach;
+  else if (k === 'galopen') s.galOpen = true;
+  else if (k === 'galx') s.galOpen = false;
+  else if (k === 'galscrim') { if (e.target !== a) { if (dirty) render(); return; } s.galOpen = false; }
   else if (k === 'retry') { s.dstate = 'uploading'; setTimeout(() => { if (s.dstate === 'uploading') { s.dstate = 'normal'; render(); } }, 1400); }
   else if (k === 'pvx') s.viewer = null;
   else if (k === 'pvprev') { if (s.viewer.i > 0) s.viewer.i--; }
@@ -1758,11 +1932,18 @@ document.addEventListener('keydown', e => {
   const inQa = e.target.matches && e.target.matches('[data-fk="qa"]');
   const typing = e.target.matches && e.target.matches('input, textarea');
   const key = e.key.toLowerCase();
-  if (e.key === 'Enter' && s.phase === 'confirm' && s.res && !e.target.matches('button')) { e.preventDefault(); cfAdd(); render(); return; }
+  if (e.key === 'Enter' && s.phase === 'confirm' && s.res) {
+    const fk = e.target.dataset && e.target.dataset.fk || '';
+    if (fk.startsWith('cfs:') && !e.ctrlKey) { e.preventDefault(); const [, i, j] = fk.split(':').map(Number); const x = s.res.list[i]; x.subs.splice(j + 1, 0, ''); render(); focusLater(`[data-fk="cfs:${i}:${j + 1}"]`); return; }
+    if (fk.startsWith('cfm:') && !e.ctrlKey) return;
+    if (!e.target.matches('button')) { e.preventDefault(); cfAdd(); render(); return; }
+  }
   if (inQa && e.key === 'Enter') { e.preventDefault(); submit(); render(); return; }
   if (e.key === 'Escape') {
     if (s.phase === 'wait') { clearTimeout(waitTimer); s.phase = 'idle'; s.cap = 'Esc: 보내기를 멈추고 입력은 그대로 둬요'; }
     else if (s.viewer) s.viewer = null;
+    else if (s.pk) s.pk = null;
+    else if (s.galOpen) s.galOpen = false;
     else if (s.setDlg) s.setDlg = null;
     else if (s.modelMenu) s.modelMenu = false;
     else if (s.notice) s.notice = false;
@@ -1772,15 +1953,12 @@ document.addEventListener('keydown', e => {
     render(); return;
   }
   if (s.viewer && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const v = s.viewer; v.i = Math.max(0, Math.min(v.list.length - 1, v.i + (e.key === 'ArrowLeft' ? -1 : 1))); render(); return; }
-  const focusQa = () => setTimeout(() => { const el = document.querySelector('[data-fk="qa"]'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } }, 0);
-  if (s.key === 'csn' && e.ctrlKey && e.shiftKey && key === 'n') { e.preventDefault(); closeAll(); if (inQa) s.ai = !s.ai; else s.ai = true; s.aiSeen = true; render(); focusQa(); return; }
-  if (s.key === 'cj' && e.ctrlKey && !e.shiftKey && key === 'j') { e.preventDefault(); s.ai = !s.ai; s.aiSeen = true; render(); focusQa(); return; }
-  if (s.key === 'tab' && inQa && e.key === 'Tab' && !e.shiftKey && !s.qa.text) { e.preventDefault(); s.ai = !s.ai; s.aiSeen = true; render(); focusQa(); return; }
-  if (e.ctrlKey && !e.shiftKey && key === 'n') { e.preventDefault(); focusQa(); return; }
+  if (e.ctrlKey && !e.shiftKey && key === 'j') { e.preventDefault(); closeAll(); toggleAi(); render(); focusLater('[data-fk="qa"]'); return; }
+  if (e.ctrlKey && !e.shiftKey && key === 'n') { e.preventDefault(); focusLater('[data-fk="qa"]'); return; }
   if (e.ctrlKey && key === 'z' && !typing && s.undo) { e.preventDefault(); undoAdd(); render(); }
 });
 document.addEventListener('paste', e => {
-  if (!e.target.matches || !e.target.matches('[data-fk="qa"]') || s.strip === 'none') return;
+  if (!e.target.matches || !e.target.matches('[data-fk="qa"]') || s.phchip === 'none') return;
   const img = [...(e.clipboardData?.items || [])].some(it => it.type.startsWith('image/'));
   if (!img) return;
   e.preventDefault(); pastePhoto(); render();
@@ -1790,6 +1968,8 @@ document.addEventListener('input', e => {
   const fk = e.target.dataset && e.target.dataset.fk; if (!fk) return;
   if (fk === 'qa') { s.qa.text = e.target.value; if (s.phase === 'fail') { s.phase = 'idle'; s.fail = null; render(); } return; }
   if (fk.startsWith('cf:') && s.res) { s.res.list[+fk.slice(3)].t = e.target.value; return; }
+  if (fk.startsWith('cfs:') && s.res) { const [, i, j] = fk.split(':').map(Number); s.res.list[i].subs[j] = e.target.value; return; }
+  if (fk.startsWith('cfm:') && s.res) { const x = s.res.list[+fk.slice(4)]; x.memo = e.target.value; growTa(e.target); const n = e.target.parentElement.querySelector('.aic-mn'); if (n) n.textContent = `${x.memo.length} / 10,000`; return; }
   if (fk === 'model') { s.customVal[s.co] = e.target.value; return; }
   if (fk === 'key') { s.keyVal[s.co] = e.target.value; if (s.keyState[s.co] !== 'none') { s.keyState[s.co] = 'none'; render(); } }
 });
@@ -1824,7 +2004,7 @@ function markHot() {
   document.querySelectorAll('.win *').forEach(el => {
     if (el.dataset.opts) return;
     const cs = getComputedStyle(el);
-    if (el.matches('input, button:not(.na)') || cs.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer') el.classList.add('hot');
+    if (el.matches('input, textarea, button:not(.na)') || cs.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer') el.classList.add('hot');
   });
 }
 // Shift + hover opens the candidates where the mouse is; it stays open when the mouse moves onto
@@ -1875,7 +2055,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.7.0 AI · 사진 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.7.0 AI · 사진 시안 선택 (2차)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
