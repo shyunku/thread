@@ -42,7 +42,7 @@
     .gd.soft { background: #1a1e25; top: 26px; }
     .gm { background: #333a47; }
     .gh { top: 26px; background: #171a20; }
-    .gt { top: 46px; width: auto; background: linear-gradient(90deg, #6294ff26 0%, #6294ff00 50%, #6294ff26 100%); }
+    .gt { top: 46px; width: auto; background: rgba(98, 148, 255, 0.03); }
   }
 
   // The axis: dates on top, hours (or day numbers) under them, 지금 at now.
@@ -95,9 +95,10 @@
     white-space: nowrap;
     box-shadow: 0 0 0 3px var(--canvas);
   }
-  // 지금 over the bars: a red line with dark edges. Today's column is the grid's (.gt): #6294ff 15%
-  // at both edges, 0% in the middle, under the bars (#114).
+  // 지금 and today over the bars: a red line with dark edges; today #6294ff 3% under the bars (.gt),
+  // 1.5% over them and 1px lines at 25% on both sides, on whole pixels (#115).
   .wf-nowline { position: absolute; top: 44px; bottom: 0; width: 2px; margin-left: -1px; background: #f0838b; box-shadow: 0 0 0 1px #10121699; pointer-events: none; z-index: 4; }
+  .wf-todayedge { position: absolute; top: 47px; bottom: 0; border-left: 1px solid rgba(98, 148, 255, 0.25); border-right: 1px solid rgba(98, 148, 255, 0.25); background: rgba(98, 148, 255, 0.015); pointer-events: none; z-index: 3; }
 
   // The lanes under the axis.
   .wf-body { position: absolute; top: 47px; left: 0; right: 0; bottom: 0; overflow: clip; cursor: grab; }
@@ -111,8 +112,8 @@
     &:hover { background: #ffffff05; }
     &.sel { background: #6294ff12; }
   }
-  // Bars: 4px round, a due's short bar 2px on its right end only; a side the plot cuts is square.
-  .wf-bar, .wf-tail { position: absolute; top: var(--bt); height: var(--bh); border-radius: 4px; cursor: pointer; }
+  // Bars (a due's too): 4px round; a side the plot cuts is square.
+  .wf-bar { position: absolute; top: var(--bt); height: var(--bh); border-radius: 4px; cursor: pointer; }
   .wf-bar {
     display: flex;
     align-items: center;
@@ -123,12 +124,6 @@
     &.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
     &.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
     .gl { flex: none; height: var(--lh); line-height: var(--lh); color: #8fb0f0; font-size: 11px; position: relative; top: var(--ink, 0px); }
-  }
-  // A due's short bar fades in from the left and ends in a solid edge at the due.
-  .wf-tail {
-    -webkit-mask-image: linear-gradient(90deg, #0000004d 0, #000 85%);
-    mask-image: linear-gradient(90deg, #0000004d 0, #000 85%);
-    border-radius: 0 2px 2px 0;
   }
   .wf-lbl { position: absolute; top: var(--lt); height: var(--lh); display: flex; align-items: center; gap: 4px; overflow: hidden; cursor: pointer; }
   .wf-t {
@@ -146,14 +141,14 @@
     top: var(--ink, 0px);
     &.imp { color: var(--star); }
   }
-  .wf-lbl.over .wf-t { color: var(--danger); }
+  .wf-lbl.over .wf-t, .wf-bar.over .wf-t { color: var(--danger); }
   .wf-lbl:hover .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff55; }
   .wf-ic { flex: none; height: var(--lh); display: grid; place-items: center; color: var(--muted); }
   .wf-day { flex: none; height: 18px; padding: 0 4px; border-radius: 4px; background: #ffffff12; color: var(--secondary); font-size: 11px; font-weight: 500; line-height: 18px; }
-  .wf-bar:hover, .wf-tail:hover { filter: brightness(1.2); }
+  .wf-bar:hover { filter: brightness(1.2); }
   .wf .dim { opacity: .38; }
   .wf-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-  .wf .sel.wf-bar, .wf .sel.wf-tail { outline: 2px solid #6fa0ff; outline-offset: 1px; }
+  .wf .sel.wf-bar { outline: 2px solid #6fa0ff; outline-offset: 1px; }
   .wf .sel.wf-lbl .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #6fa0ff; }
   .wf-fade {
     position: absolute;

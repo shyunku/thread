@@ -50,7 +50,10 @@ const round1 = (n) => Math.round(n * 10) / 10;
 // A new measurer (with an empty cache) is made when fonts finish loading.
 const LABEL_FONT = '500 12.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
 const CHIP_FONT = '500 11px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
-const AXIS_DAY_FONT = '600 13.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+// A day on the axis: its month and weekday, its date, 오늘.
+const AXIS_TEXT_FONT = '400 12.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+const AXIS_DATE_FONT = '600 15px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+const AXIS_PILL_FONT = '600 11px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
 const AXIS_MONTH_FONT = '600 14px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
 export function textMeasure() {
   const cache = new Map();
@@ -71,15 +74,15 @@ export function textMeasure() {
 }
 
 // How a task is drawn (mock geom): a period from its start to its end; a due without a time (the
-// date only) as a soft bar over its day; a due with a time as a short bar ending at it ("tail", an
-// hour long, at least TAIL_MIN). null without a due.
+// date only) as a soft bar over its day; a due with a time as a period (#115) from an hour before
+// it (due: at least TAIL_MIN wide). null without a due.
 export function barOf(task) {
   const due = dueMs(task?.dueDate);
   if (due === null) return null;
   const start = taskStart(task);
   if (start !== null) return { kind: "bar", a: start, b: due, dateOnly: false };
   if (!hasDueTime(due)) return { kind: "bar", a: dayStart(due), b: addDays(due, 1), dateOnly: true };
-  return { kind: "tail", a: due - HOUR, b: due, dateOnly: false };
+  return { kind: "bar", a: due - HOUR, b: due, dateOnly: false, due: true };
 }
 
 // The width of a task's name line (mock labelW): the name, the repeat mark and, for a date-only
@@ -169,71 +172,95 @@ export function timelineLayout(items, { flow = "stair", width, height }) {
 // plot's and `next` the x where the next item on the lane starts (a name outside stops 8px before
 // it). The bar: left, width, clipL / clipR (cut by the plot's edge, square there), inner (the name
 // inside), glyph (◂ before an inner name cut on the left); label: the name outside, GAP after the
-// bar or, without room there, GAP before it (before), or null. null when it is off the plot.
+// bar or, without room there, GAP before it (before), or null. null when it is off the plot. A bar
+// at the right edge keeps its name inside while more than 22px of it shows; less puts the name in
+// front of it. A due's bar is TAIL_MIN wide at least, back from the due.
 export function itemFrame(item, x, width, next = Infinity) {
   const { g, labelW } = item;
   const roomR = Math.min(width - 6, next - 8);
   const label = (left, maxWidth = roomR - left, before = false) => (maxWidth < 26 ? null : { left, maxWidth, before });
-  if (g.kind === "bar") {
-    const L = x(g.a), R = x(g.b);
-    if (R < 0 || L > width + 2) return null;
-    const left = Math.max(L, -1), right = Math.min(Math.max(R, L + BAR_MIN), width + 1);
-    const clipL = L < -1, clipR = R > width + 1;
-    const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 2 * NAME_PAD + (clipL ? 12 : 0);
-    let inner = false, out = null;
-    if (need <= shown || right >= width - 30) inner = shown > 22;
-    else if (shown >= 4) {
-      const lw = labelW + 4;
-      out = right + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(right + GAP);
-    }
-    return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label: out };
+  const R = x(g.b), L = g.due ? Math.min(x(g.a), R - TAIL_MIN) : x(g.a);
+  if (R < 0 || L > width + 2) return null;
+  const left = Math.max(L, -1), right = Math.min(Math.max(R, L + BAR_MIN), width + 1);
+  const clipL = L < -1, clipR = R > width + 1;
+  const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 2 * NAME_PAD + (clipL ? 12 : 0);
+  let inner = false, out = null;
+  if (need <= shown || (right >= width - 30 && shown > 22)) inner = true;
+  else if (shown >= 4) {
+    const lw = labelW + 4;
+    out = right + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(right + GAP);
   }
-  const due = x(g.b), lw = labelW + 4;
-  if (due < 0 || due > width + 10) return null;
-  const left = Math.min(x(g.a), due - TAIL_MIN);
-  const out = due + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(due + GAP);
-  return { left, width: due - left, clipL: false, clipR: false, inner: false, glyph: false, label: out };
+  return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label: out };
 }
 
 // A bar's look (mock paint): a soft fill in the category colour, 1px lines along the top and the
 // bottom (a little stronger near a real end) and a 1px line at each real end (not where the plot
-// cuts it). A date-only due is softer; a due's short bar has its line at the due only, its top and
-// bottom lines fading out to the left.
+// cuts it); a due's bar the same. A date-only due is softer.
 function edgeLine(c, w, l, r, strong = "b3", mid = "59") {
   const k = Math.min(36, w * 0.3), S = c + strong, M = c + mid;
   return `linear-gradient(90deg, ${l ? S : M} 0px, ${M} ${k.toFixed(1)}px, ${M} ${(w - k).toFixed(1)}px, ${r ? S : M} ${w.toFixed(1)}px)`;
 }
 const lined = (g, fill) => `${g} left top/100% 1px no-repeat, ${g} left bottom/100% 1px no-repeat, ${fill}`;
 const ends = (c, l, r) => [l && `inset 1px 0 0 ${c}`, r && `inset -1px 0 0 ${c}`].filter(Boolean).join(", ") || "none";
-export function barPaint(color, kind, dateOnly, width, left = true, right = true) {
+export function barPaint(color, dateOnly, width, left = true, right = true) {
   const c = color;
   if (dateOnly) return { background: lined(edgeLine(c, width, left, right, "99", "40"), `${c}14`), boxShadow: ends(`${c}b3`, left, right) };
-  if (kind === "tail") return { background: lined(`linear-gradient(90deg, ${c}00 0px, ${c}b3 100%)`, `${c}40`), boxShadow: `inset -1px 0 0 ${c}` };
   return { background: lined(edgeLine(c, width, left, right), `${c}38`), boxShadow: ends(c, left, right) };
 }
 
 // Hour ticks at least 54px apart.
 const hourStep = (pph) => [0.25, 0.5, 1, 2, 3, 6, 12].find((h) => h * pph >= 54);
 
-// The axis of a frame (mock axisHtml). From 48px a day: each day's date (its month on the 1st, on
-// the first day shown and from 220px a day; the weekday's full name from 150px; 오늘 as a pill
-// from 90px, else the date filled) and the hours between; below that the months and the day
-// numbers (only Sundays and today under 15px a day). Plus 지금 at now.
+// The label of a day on the axis (#115, mock r270.axis): it starts 8px after the day's start (or
+// the plot's left edge) and ends 8px before the next day at the latest; the first of these that
+// fits is shown, (+ 오늘) on today:
+//   month + date + weekday (+ 오늘)   the month only where it is wanted: the 1st of a month, the
+//                                     first day shown, and every day from 220px a day
+//   date + weekday (+ 오늘)
+//   date + 오늘                        today only
+//   date                              today's date filled (tight)
+// The full weekday ("화요일") is tried before the short one from 150px a day. Widths are measured in
+// the label's fonts (month and weekday 12.5px, date 600 15px, 오늘 600 11px with 6px each side, the
+// tight date 4px each side, 5px between the parts). Only the first day shown can be narrower than
+// the shortest: it then ends 8px before the next day, sliding out with its day. fit: the variant.
+export function dayLabel({ date, L, R, isToday, first, pxDay, year, measure }) {
+  const wantMonth = date.getDate() === 1 || first || pxDay >= 220, wantLong = pxDay >= 150;
+  const month = `${date.getFullYear() !== year && (date.getDate() === 1 || first) ? `${date.getFullYear()}년 ` : ""}${date.getMonth() + 1}월`;
+  const short = WEEKDAYS[date.getDay()], long = `${short}요일`, variants = [];
+  const add = (withMonth, weekday, pill, tight = false) => variants.push({ withMonth, weekday, pill, tight });
+  if (wantMonth && wantLong) add(true, long, isToday);
+  if (wantMonth) add(true, short, isToday);
+  if (wantLong) add(false, long, isToday);
+  add(false, short, isToday);
+  if (isToday) add(false, "", true);
+  add(false, "", false, isToday);
+  const widthOf = (v) => {
+    const parts = [v.withMonth && measure(month, AXIS_TEXT_FONT), measure(String(date.getDate()), AXIS_DATE_FONT) + (v.tight ? 8 : 0),
+      v.weekday && measure(v.weekday, AXIS_TEXT_FONT), v.pill && measure("오늘", AXIS_PILL_FONT) + 12].filter(Boolean);
+    return parts.reduce((a, b) => a + b, 0) + 5 * (parts.length - 1);
+  };
+  const left0 = Math.max(L, 0) + 8;
+  let fit = variants.findIndex((v) => widthOf(v) <= R - 8 - left0), left = left0;
+  if (fit < 0) {
+    fit = variants.length - 1;
+    left = R - 8 - widthOf(variants[fit]);
+  }
+  const v = variants[fit];
+  return { left, fit, month: v.withMonth ? month : "", weekday: v.weekday, pill: v.pill, tight: v.tight };
+}
+
+// The axis of a frame (mock axisHtml). From 48px a day: each day's label (dayLabel) and the hours
+// between; below that the months and the day numbers (only Sundays and today under 15px a day).
+// Plus 지금 at now.
 export function axisMarks({ t0, pph, width, today, now, timeFormat, measure }) {
   const ppm = pph / HOUR, x = (t) => (t - t0) * ppm, t1 = t0 + width / ppm, pxDay = DAY * ppm;
   const year = new Date(today).getFullYear(), d0 = dayStart(t0);
   const marks = { days: [], hours: [], months: [], nums: [], now: null };
   if (pxDay >= 48) {
     for (let d = d0; d < t1; d = addDays(d, 1)) {
-      const L = x(d), R = x(addDays(d, 1)), date = new Date(d), isToday = d === today;
-      const narrow = pxDay < 90, withMonth = date.getDate() === 1 || (d === d0 && !narrow) || pxDay >= 220;
-      const weekday = narrow && date.getDate() === 1 ? "" : pxDay >= 150 ? `${WEEKDAYS[date.getDay()]}요일` : WEEKDAYS[date.getDay()];
-      const pill = isToday && pxDay >= 90;
-      const w = measure(`${withMonth ? `${date.getMonth() + 1}월 ` : ""}${date.getDate()} ${weekday}`, AXIS_DAY_FONT) + (pill ? 40 : 0) + 6;
-      let left = Math.max(L, 0) + 8;
-      if (left + w > R - 4) left = R - 4 - w;
-      const month = withMonth ? `${date.getFullYear() !== year && (date.getDate() === 1 || d === d0) ? `${date.getFullYear()}년 ` : ""}${date.getMonth() + 1}월` : "";
-      marks.days.push({ key: d, left, today: isToday, pill, tight: isToday && !pill, weekdayIndex: date.getDay(), month, date: date.getDate(), weekday });
+      const date = new Date(d), isToday = d === today;
+      const label = dayLabel({ date, L: x(d), R: x(addDays(d, 1)), isToday, first: d === d0, pxDay, year, measure });
+      marks.days.push({ key: d, today: isToday, weekdayIndex: date.getDay(), date: date.getDate(), ...label });
     }
     const step = hourStep(pph);
     if (step) {
@@ -264,14 +291,21 @@ export function axisMarks({ t0, pph, width, today, now, timeFormat, measure }) {
   return marks;
 }
 
-// The grid of a frame (mock gridHtml): today's column tinted; the day lines and, from 48px a day,
-// the hour lines of the axis; below that the 1st of a month stronger and Sundays plain, the other
-// days softer.
+// Today's column in a frame, on whole pixels (so its 1px side lines stay crisp, on the day lines):
+// { left, width }, or null when it is off the plot.
+export function todayColumn({ t0, pph, width, today }) {
+  const ppm = pph / HOUR, tl = (today - t0) * ppm, tr = (addDays(today, 1) - t0) * ppm;
+  return tr > 0 && tl < width ? { left: Math.round(tl), width: Math.max(0, Math.round(tr) - Math.round(tl)) } : null;
+}
+
+// The grid of a frame (mock gridHtml), on whole pixels: today's column tinted; the day lines and,
+// from 48px a day, the hour lines of the axis; below that the 1st of a month stronger and Sundays
+// plain, the other days softer.
 export function gridLines({ t0, pph, width, today }) {
-  const ppm = pph / HOUR, x = (t) => (t - t0) * ppm, t1 = t0 + width / ppm, pxDay = DAY * ppm, d0 = dayStart(t0);
+  const ppm = pph / HOUR, x = (t) => Math.round((t - t0) * ppm), t1 = t0 + width / ppm, pxDay = DAY * ppm, d0 = dayStart(t0);
   const lines = [];
-  const tl = x(today), tr = x(addDays(today, 1));
-  if (tr > 0 && tl < width) lines.push({ key: "today", cls: "gt", left: tl, width: tr - tl });
+  const column = todayColumn({ t0, pph, width, today });
+  if (column) lines.push({ key: "today", cls: "gt", ...column });
   if (pxDay >= 48) {
     const step = hourStep(pph);
     if (step) {
@@ -469,7 +503,7 @@ function chartEngine(redraw) {
     const row = s.rows.find((r) => r.items.some((i) => i.id === id)), item = row?.items.find((i) => i.id === id);
     if (!item || !s.v) return;
     const sp = span(), len = item.g.b - item.g.a;
-    const center = len < sp * 0.7 ? (item.g.a + item.g.b) / 2 + (item.g.kind === "bar" ? 0 : sp * 0.12) : item.g.a + sp * 0.35;
+    const center = len < sp * 0.7 ? (item.g.a + item.g.b) / 2 : item.g.a + sp * 0.35;
     const y = row.y < s.v.y || row.y + ROW > s.v.y + s.bodyH ? row.y - s.bodyH / 2 : null;
     animateTo({ center, y });
   }
@@ -580,7 +614,7 @@ const nameLine = (item) => (
   </>
 );
 
-// The chart (mock .wf): the grid (today's column in it), the axis, the lanes and the 지금 line. Only this
+// The chart (mock .wf): the grid (today's column in it), the axis, the lanes, today's edges and the 지금 line. Only this
 // part renders on every frame. A press without a move on a bar or its name opens the task, a right
 // click its menu; a bar takes focus (Enter opens, Space completes, the arrows go to the next task).
 // apiRef gets { step, goToday, goToDay } for the head; onHead(viewHead) runs when the head changes.
@@ -709,17 +743,19 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
   const frame = ready ? { t0: v.t0, pph: v.pph, width: W, today } : null;
   const marks = ready ? axisMarks({ ...frame, now, timeFormat, measure }) : null;
   const total = s.H + 14, thumb = ready && total > H ? Math.max(28, (H * H) / total) : 0;
-  const nx = ready ? x(now) : 0;
+  const nx = ready ? x(now) : 0, column = ready ? todayColumn(frame) : null;
   const dayClass = (wd) => (wd === 0 ? " sun" : wd === 6 ? " sat" : "");
 
   const drawItem = (item, f) => {
     const { task, g } = item, tip = tips.get(item.id);
     const tone = (task.done ? " dim wf-done" : "") + (item.id === selectedId ? " sel" : "");
+    // An overdue due's name is red, inside its bar or out.
+    const over = g.due && isOverdue(task, now) ? " over" : "";
     return (
       <Fragment key={item.id}>
         <div
-          className={(g.kind === "tail" ? "wf-tail" : "wf-bar" + (f.inner ? "" : " bare") + (g.dateOnly ? " donly" : "") + (f.clipL ? " cl" : "") + (f.clipR ? " cr" : "")) + " wf-item" + tone}
-          style={{ left: round1(f.left), width: round1(f.width), ...barPaint(item.color, g.kind, g.dateOnly, f.width, !f.clipL, !f.clipR) }}
+          className={"wf-bar" + (f.inner ? "" : " bare") + (g.dateOnly ? " donly" : "") + (g.due ? " due" : "") + over + (f.clipL ? " cl" : "") + (f.clipR ? " cr" : "") + " wf-item" + tone}
+          style={{ left: round1(f.left), width: round1(f.width), ...barPaint(item.color, g.dateOnly, f.width, !f.clipL, !f.clipR) }}
           data-task-id={item.id}
           data-tip={dragging ? undefined : tip}
           role="button"
@@ -731,7 +767,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
         </div>
         {f.label && (
           <div
-            className={"wf-lbl" + (f.label.before ? " end" : "") + tone + (g.kind === "tail" && isOverdue(task, now) ? " over" : "")}
+            className={"wf-lbl" + (f.label.before ? " end" : "") + tone + over}
             style={{ left: round1(f.label.left), maxWidth: round1(f.label.maxWidth) }}
             data-task-id={item.id}
             data-tip={dragging ? undefined : tip}
@@ -763,7 +799,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
             <div key={`d${d.key}`} className={"ax-d" + (d.today ? " today" : "") + (d.tight ? " tight" : "") + dayClass(d.weekdayIndex)} style={{ left: round1(d.left) }}>
               {d.month && <span className="m">{d.month}</span>}
               <b>{d.date}</b>
-              <span className="wd">{d.weekday}</span>
+              {d.weekday && <span className="wd">{d.weekday}</span>}
               {d.pill && <em>오늘</em>}
             </div>
           ))}
@@ -795,6 +831,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
             <i style={thumb ? { top: (v.y / (total - H)) * (H - 8 - thumb), height: thumb } : undefined} />
           </div>
         </div>
+        <div className="wf-todayedge" style={column ?? { display: "none" }} />
         <div className="wf-nowline" style={ready && nx >= 0 && nx <= W ? { left: round1(nx) } : { display: "none" }} />
       </div>
     </div>

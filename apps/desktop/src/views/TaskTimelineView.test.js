@@ -6,8 +6,8 @@ import { PickedDayContext, startOfDay } from "components/panel/pickedDay";
 import { TaskSelectionContext } from "components/list/taskSelection";
 import prefsReducer, { setPrefs } from "store/prefsSlice";
 import TaskTimelineView, {
-  AXIS_HEIGHT, BAR_MIN, GAP, ROW, TAIL_MIN, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, headerCentered, itemFrame, spanName, stairCount,
-  stairLanes, taskTip, timelineLayout, viewHead,
+  AXIS_HEIGHT, BAR_MIN, GAP, ROW, TAIL_MIN, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, gridLines, headerCentered, itemFrame, spanName,
+  stairCount, stairLanes, taskTip, timelineLayout, todayColumn, viewHead,
 } from "./TaskTimelineView";
 
 const NOW = new Date(2026, 9, 21, 14, 30); // Wednesday
@@ -69,10 +69,10 @@ beforeEach(() => { jest.useFakeTimers(); jest.setSystemTime(NOW); paneWidth = 11
 afterEach(() => { jest.useRealTimers(); });
 
 describe("bars and lanes", () => {
-  test("a period, a date-only due and a due with a time; nothing without a due", () => {
+  test("a period, a date-only due and a due with a time (a period from an hour before it); nothing without a due", () => {
     expect(barOf(period("p", "", at(0, 9), at(1, 18)))).toEqual({ kind: "bar", a: at(0, 9), b: at(1, 18), dateOnly: false });
     expect(barOf(task("d", "", endOf(2)))).toEqual({ kind: "bar", a: at(2, 0), b: at(3, 0), dateOnly: true });
-    expect(barOf(task("t", "", at(0, 16)))).toEqual({ kind: "tail", a: at(0, 15), b: at(0, 16), dateOnly: false });
+    expect(barOf(task("t", "", at(0, 16)))).toEqual({ kind: "bar", a: at(0, 15), b: at(0, 16), dateOnly: false, due: true });
     expect(barOf(task("n", "", null))).toBeNull();
     // A chosen 0:00 start (stored .001) is a period too.
     expect(barOf(period("z", "", at(1, 0) + 1, at(1, 3))).kind).toBe("bar");
@@ -127,7 +127,7 @@ describe("bars and lanes", () => {
 describe("a bar in a frame", () => {
   const x = (t) => t; // times in px here
   const bar = (a, b, labelW = 50) => ({ g: { kind: "bar", a, b }, labelW });
-  const tail = (a, b, labelW = 50) => ({ g: { kind: "tail", a, b }, labelW });
+  const due = (a, b, labelW = 50) => ({ g: { kind: "bar", a, b, due: true }, labelW });
 
   test("the name inside when it fits, else 9px after the bar, or 9px before it without room after", () => {
     expect(itemFrame(bar(100, 300), x, 800)).toEqual({ left: 100, width: 200, clipL: false, clipR: false, inner: true, glyph: false, label: null });
@@ -148,23 +148,33 @@ describe("a bar in a frame", () => {
     expect(itemFrame(bar(-200, 2), x, 800)).toMatchObject({ inner: false, label: null });
   });
 
-  test("a due: a short bar ending at it (20px at least), its name after it or, at the right edge, before it", () => {
-    expect(itemFrame(tail(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 409, maxWidth: 385, before: false } });
-    expect(itemFrame(tail(395, 400), x, 800)).toMatchObject({ left: 380, width: 20 });
-    expect(itemFrame(tail(720, 780), x, 800)).toMatchObject({ label: { left: 657, maxWidth: 54, before: true } });
-    expect(itemFrame(tail(800, 815), x, 800)).toBeNull();
+  test("#115 a bar cut by the right edge keeps its name inside with more than 22px shown, else has it in front", () => {
+    expect(itemFrame(bar(760, 900), x, 800)).toMatchObject({ left: 760, width: 41, clipR: true, inner: true, label: null });
+    expect(itemFrame(bar(790, 900), x, 800)).toEqual({ left: 790, width: 11, clipL: false, clipR: true, inner: false, glyph: false, label: { left: 727, maxWidth: 54, before: true } });
   });
 
-  test("paint: soft fill, a 1px line at each real end only; a due's line at the due; a date-only due softer", () => {
+  test("#115 a due: a period bar ending at it (20px at least), its name inside, after it or, at the right edge, before it", () => {
+    expect(itemFrame(due(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 409, maxWidth: 385, before: false } });
+    expect(itemFrame(due(395, 400), x, 800)).toMatchObject({ left: 380, width: 20 });
+    expect(itemFrame(due(700, 760), x, 800)).toMatchObject({ inner: false, label: { left: 637, maxWidth: 54, before: true } });
+    // Within 30px of the right edge and more than 22px wide: the name inside (cut), as a period's.
+    expect(itemFrame(due(720, 780), x, 800)).toMatchObject({ inner: true, label: null });
+    // Zoomed in, its name fits inside.
+    expect(itemFrame(due(100, 300), x, 800)).toMatchObject({ left: 100, width: 200, inner: true, label: null });
+    // Mostly cut by the right edge: the name in front of it.
+    expect(itemFrame(due(785, 845), x, 800)).toMatchObject({ left: 785, width: 16, clipR: true, inner: false, label: { left: 722, maxWidth: 54, before: true } });
+    expect(itemFrame(due(800, 815), x, 800)).toMatchObject({ left: 795, width: 6, label: { left: 732, before: true } });
+    expect(itemFrame(due(-80, -1), x, 800)).toBeNull();
+  });
+
+  test("paint: soft fill, a 1px line at each real end only (a due's bar too); a date-only due softer", () => {
     const c = "#4fc3d9";
-    expect(barPaint(c, "bar", false, 200)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}, inset -1px 0 0 ${c}` });
-    expect(barPaint(c, "bar", false, 200).background).toMatch(new RegExp(`left top/100% 1px no-repeat, .* left bottom/100% 1px no-repeat, ${c}38$`));
-    expect(barPaint(c, "bar", false, 200, false, true).boxShadow).toBe(`inset -1px 0 0 ${c}`);
-    expect(barPaint(c, "bar", false, 200, false, false).boxShadow).toBe("none");
-    expect(barPaint(c, "tail", false, 60)).toMatchObject({ boxShadow: `inset -1px 0 0 ${c}` });
-    expect(barPaint(c, "tail", false, 60).background).toContain(`linear-gradient(90deg, ${c}00 0px, ${c}b3 100%)`);
-    expect(barPaint(c, "bar", true, 120)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}b3, inset -1px 0 0 ${c}b3` });
-    expect(barPaint(c, "bar", true, 120).background).toMatch(new RegExp(`${c}14$`));
+    expect(barPaint(c, false, 200)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}, inset -1px 0 0 ${c}` });
+    expect(barPaint(c, false, 200).background).toMatch(new RegExp(`left top/100% 1px no-repeat, .* left bottom/100% 1px no-repeat, ${c}38$`));
+    expect(barPaint(c, false, 200, false, true).boxShadow).toBe(`inset -1px 0 0 ${c}`);
+    expect(barPaint(c, false, 200, false, false).boxShadow).toBe("none");
+    expect(barPaint(c, true, 120)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}b3, inset -1px 0 0 ${c}b3` });
+    expect(barPaint(c, true, 120).background).toMatch(new RegExp(`${c}14$`));
   });
 });
 
@@ -182,6 +192,59 @@ describe("axis and head", () => {
     const h24 = axisMarks({ t0: at(-1, 0), pph: 5, width: 840, today, now: NOW.getTime(), timeFormat: "24", measure });
     expect(h24.hours[0].text).toBe("12:00");
     expect(h24.now.text).toBe("지금 14:30");
+  });
+
+  // #115: a day's label is the first of month + date + weekday (+ 오늘), date + weekday (+ 오늘),
+  // date + 오늘, the date alone (today's filled) that keeps 8px from both ends of its day. Today is
+  // the 1st of December here; 7px a character, 오늘 12px wider, a filled date 8px, 5px between.
+  describe("#115 the day labels fit their days", () => {
+    const dec1 = new Date(2026, 11, 1).getTime();
+    const days = (t0, pxDay) => axisMarks({ t0, pph: pxDay / 24, width: 840, today: dec1, now: dec1, timeFormat: "12", measure }).days;
+    const text = (d) => `${d.month ? `${d.month} ` : ""}${d.date}${d.weekday ? ` ${d.weekday}` : ""}${d.pill ? " 오늘" : ""}${d.tight ? " (filled)" : ""}`;
+    const labels = (t0, pxDay, n = 3) => days(t0, pxDay).slice(0, n).map(text);
+    const nov30 = new Date(2026, 10, 30).getTime(), dec1At = (h) => new Date(2026, 11, 1, h).getTime();
+
+    test("today on the 1st: its month while it fits (110px), dropped first (90px), full weekdays from 150px", () => {
+      expect(labels(nov30, 110, 8)).toEqual(["11월 30 월", "12월 1 화 오늘", "2 수", "3 목", "4 금", "5 토", "6 일", "7 월"]);
+      // 21 + 7 + 7 + 26 + 15 = 76px in 110 − 16: it fits.
+      expect(days(nov30, 110)[1]).toMatchObject({ left: 118, fit: 0 });
+      expect(labels(nov30, 90)).toEqual(["11월 30 월", "1 화 오늘", "2 수"]);
+      expect(days(nov30, 90)[1].fit).toBe(1);
+      expect(labels(nov30, 160)).toEqual(["11월 30 월요일", "12월 1 화요일 오늘", "2 수요일"]);
+      // The month on every day from 220px a day.
+      expect(labels(nov30, 220)).toEqual(["11월 30 월요일", "12월 1 화요일 오늘", "12월 2 수요일"]);
+    });
+
+    test("the 1st partly shown (the first day): shorter labels from 8px in, the filled date last", () => {
+      expect(labels(dec1At(10), 160, 2)).toEqual(["12월 1 화 오늘", "2 수요일"]);
+      expect(labels(dec1At(10), 110, 2)).toEqual(["1 오늘", "2 수"]);
+      expect(days(dec1At(10), 110)[0]).toMatchObject({ left: 8, fit: 2 });
+      expect(labels(dec1At(10), 90, 2)).toEqual(["1 (filled)", "2 수"]);
+      // Even that too wide: it ends 8px before the next day, sliding out with its day.
+      const out = days(dec1At(20), 110);
+      expect(text(out[0])).toBe("1 (filled)");
+      expect(out[0].left).toBeCloseTo(110 / 6 - 8 - 15, 5);
+      expect(out[1].left).toBeCloseTo(110 / 6 + 8, 5);
+    });
+
+    test("a new year: its 1st with the year while it fits", () => {
+      const dec30 = new Date(2026, 11, 30).getTime();
+      expect(labels(dec30, 110)).toEqual(["12월 30 수", "31 목", "2027년 1월 1 금"]);
+      expect(labels(dec30, 90)).toEqual(["12월 30 수", "31 목", "1 금"]);
+    });
+  });
+
+  test("#115 today's column and the grid lines on whole pixels", () => {
+    // 7 minutes past yesterday 0:00 at 5px an hour: today from 119.4px to 239.4px.
+    const frame = { t0: at(-1, 0, 7), pph: 5, width: 840, today };
+    expect(todayColumn(frame)).toEqual({ left: 119, width: 120 });
+    const lines = gridLines(frame);
+    expect(lines.find((l) => l.cls === "gt")).toMatchObject({ left: 119, width: 120 });
+    expect(lines.filter((l) => l.cls === "gd").slice(0, 3).map((l) => l.left)).toEqual([-1, 119, 239]);
+    expect(lines.filter((l) => l.cls === "gh")[0].left).toBe(59);
+    expect(lines.every((l) => Number.isInteger(l.left))).toBe(true);
+    expect(gridLines({ ...frame, pph: 0.6 }).every((l) => Number.isInteger(l.left))).toBe(true);
+    expect(todayColumn({ ...frame, t0: at(1, 0) })).toBeNull();
   });
 
   test("zoomed out (under 15px a day) the axis has months and the Sundays' numbers; in close the hours", () => {
@@ -239,7 +302,7 @@ describe("the view", () => {
     expect(setShownRange).toHaveBeenLastCalledWith([at(-1, 0), at(5, 0)]);
   });
 
-  test("bars: a period, a due's short bar, a date-only day with 하루; 중요 in yellow, done dimmed, no due left out", () => {
+  test("bars: a period, a due drawn as a period, a date-only day with 하루; 중요 in yellow, done dimmed, no due left out", () => {
     setup({ filteredTaskMap: tasks(), categories });
     // 5px an hour from yesterday 0:00.
     expect(bar("p")).toHaveClass("wf-bar");
@@ -247,11 +310,15 @@ describe("the view", () => {
     expect(bar("p").style.width).toBe("165px");
     expect(bar("p")).toHaveTextContent("학회");
     expect(bar("p").style.boxShadow).toBe("inset 1px 0 0 #4fc3d9, inset -1px 0 0 #4fc3d9");
-    expect(bar("d")).toHaveClass("wf-tail");
+    // A due: a period's bar (both end lines, 4px corners) 20px back from it, its name after it.
+    expect(bar("d")).toHaveClass("wf-bar", "due", "bare");
     expect([bar("d").style.left, bar("d").style.width]).toEqual(["180px", "20px"]);
+    expect(bar("d").style.boxShadow).toBe("inset 1px 0 0 #7f8a9c, inset -1px 0 0 #7f8a9c");
     expect(label("d").style.left).toBe("209px");
     expect(label("d").querySelector(".wf-t")).toHaveClass("imp");
+    // An overdue one's name stays red.
     expect(label("late")).toHaveClass("over");
+    expect(bar("late")).toHaveClass("over");
     expect(label("d")).not.toHaveClass("over");
     expect(bar("o")).toHaveClass("wf-bar", "donly");
     expect(bar("o")).toHaveTextContent("세금 납부하루");
@@ -260,7 +327,7 @@ describe("the view", () => {
     expect(bar("p")).toHaveAttribute("data-tip", "학회 · 10.21 ~ 10.22");
   });
 
-  test("#114 sizes: 36px lanes, a 12px repeat mark; today's column is the grid's, nothing over the bars", () => {
+  test("#114 sizes: 36px lanes, a 12px repeat mark; #115 today's column under the bars and its edges over them", () => {
     expect([ROW, GAP, BAR_MIN, TAIL_MIN]).toEqual([36, 9, 9, 20]);
     setup({ filteredTaskMap: { ...tasks(), r: task("r", "분리수거", endOf(1), { repeatPeriod: "week" }) }, categories });
     const rows = [...document.querySelectorAll(".wf-row")];
@@ -270,10 +337,16 @@ describe("the view", () => {
       expect(parseFloat(row.style.top) % 36).toBe(0);
     }
     expect(bar("r").querySelector(".wf-ic svg")).toHaveAttribute("width", "12");
-    // Today (5px an hour from yesterday 0:00): 120px from the left, a day wide; no edges over the bars.
-    const today = document.querySelector(".wf-grid .gt");
+    // Today (5px an hour from yesterday 0:00): 120px from the left, a day wide, the fill under the
+    // bars and the edges (with the lighter fill) over them.
+    const today = document.querySelector(".wf-grid .gt"), edges = document.querySelector(".wf-plot > .wf-todayedge");
     expect([today.style.left, today.style.width]).toEqual(["120px", "120px"]);
-    expect(document.querySelector(".wf-todayedge")).toBeNull();
+    expect([edges.style.left, edges.style.width, edges.style.display]).toEqual(["120px", "120px", ""]);
+    // A week on, today is off the plot.
+    fireEvent.click(screen.getByRole("button", { name: "하루 뒤" }), { shiftKey: true });
+    frames();
+    expect(document.querySelector(".wf-grid .gt")).toBeNull();
+    expect(document.querySelector(".wf-todayedge").style.display).toBe("none");
   });
 
   test("완료한 할 일 숨기기 leaves the done tasks out", () => {
