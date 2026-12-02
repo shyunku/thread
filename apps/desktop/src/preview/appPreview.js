@@ -1,6 +1,6 @@
 // Development-only #/__app-preview: the main window filled with synthetic tasks,
 // used for website screenshots. No account, keys, files or main process involved.
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { MemoryRouter, Outlet, Route, Routes } from "react-router-dom";
 import TopBar from "../components/TopBar";
 import { TooltipLayer } from "../components/Tooltip";
@@ -10,6 +10,9 @@ import { fromSyncV2View } from "../utils/syncV2View";
 import Prompt from "../molecules/Prompt";
 import Toast from "../molecules/Toast";
 import UndoNotice from "../components/UndoNotice";
+import { openSettingsPage } from "../components/photo/photoStore";
+import ModalRouter from "../routers/ModalRouter";
+import { installPhotoPreviewIpc, photoPreviewView } from "./photoPreview";
 
 const DAY = 86400000;
 
@@ -38,7 +41,8 @@ function fillerTasks(count) {
 // its tasks stay out of the counts and lists until it is unlocked.
 // empty=1 keeps only the done tasks (the list's empty state).
 // notime=1 adds a task due today without a chosen time (23:59, "하루 끝").
-function previewView(long = false, count = 0, empty = false, noTime = false, period = false, dates = false, timeline = false) {
+function previewView(long = false, count = 0, empty = false, noTime = false, period = false, dates = false, timeline = false, photos = false) {
+  if (photos) return previewRows(photoPreviewView());
   if (timeline) return previewRows(timelinePreviewView());
   if (dates) return previewRows(datesPreviewView());
   if (period) return previewRows(periodPreviewView());
@@ -91,6 +95,7 @@ function previewRows({ categories, tasks, subtasks }) {
       repeat_period: task.repeat || null, repeat_start_at: task.repeat ? task.due : null,
       created_at: at(-7, 9), updated_at: at(0, 10) + 12 * 60000, next: tasks[index + 1]?.tid || null, important: !!task.important,
       start_offset: task.start && task.due ? task.due - task.start : 0, alert_start: task.alertStart ?? null, alert_end: task.alertEnd ?? null,
+      ...(task.photos ? { photos: task.photos } : {}),
     })),
     subtasks,
     relations: tasks.flatMap((task) => task.cats.map((cid) => ({ tid: task.tid, cid }))),
@@ -270,7 +275,8 @@ function timelinePreviewView() {
 }
 
 // update=<status> (available, downloading, installing, failed, ready) shows a synthetic
-// pending update in the title bar and the update dialog (#100 screenshots).
+// pending update in the title bar and the update dialog (#100 screenshots). Photos (#114) always
+// have the synthetic photo requests from photoPreview.js; photos=1 adds the mock's tasks with photos.
 export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) {
   const ok = (data) => (...args) => args.find((arg) => typeof arg === "function")?.({ success: true, data });
   IpcSender.req = new Proxy({}, { get: () => new Proxy({}, { get: () => ok([]) }) });
@@ -281,6 +287,7 @@ export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) 
   const status = params.get("update");
   const update = status ? { version: "2.0.10", mandatory: params.get("mandatory") === "1", status, autoInstall: ["downloading", "installing"].includes(status) } : null;
   IpcSender.releaseAlerts = { get: ok(update), update: () => {}, cancel: () => {} };
+  installPhotoPreviewIpc(IpcSender, params);
   // 설정 > 알림 as the period mock has it (#109): 끝 10분 전 and 정각, 시작 10분 전.
   IpcSender.appSettings = { get: ok({ reminders: { enabled: true, before: true, minutes: 10, due: true, startBefore: true, startMinutes: 10, startAt: false } }), set: ok(null) };
   // Secret categories (#102): vault=password previews a password-only vault, otherwise OS auth.
@@ -311,21 +318,29 @@ export function previewSyncStatus(state) {
 }
 
 // undo=<done|del> shows the undo notice (#107) for the first task, as after that change (a
-// change made in the preview shows its own). q=<text> starts with that search.
+// change made in the preview shows its own). q=<text> starts with that search. settings=<page>
+// (e.g. photo) opens the settings on that page (the gear opens them too).
 function PreviewRoot() {
-  const [states, syncStatus, undoKind, initialQuery] = useMemo(() => {
+  const [states, syncStatus, undoKind, initialQuery, settingsPage] = useMemo(() => {
     const params = new URLSearchParams(window.location.hash.split("?")[1] || "");
     return [
-      fromSyncV2View(previewView(params.get("long") === "1", Number(params.get("count")) || 0, params.get("empty") === "1", params.get("notime") === "1", params.get("period") === "1", params.get("dates") === "1", params.get("timeline") === "1")),
+      fromSyncV2View(previewView(params.get("long") === "1", Number(params.get("count")) || 0, params.get("empty") === "1", params.get("notime") === "1", params.get("period") === "1", params.get("dates") === "1", params.get("timeline") === "1", params.get("photos") === "1")),
       previewSyncStatus(params.get("sync")),
       ["done", "del"].includes(params.get("undo")) ? params.get("undo") : null,
       params.get("q") || "",
+      params.get("settings"),
     ];
   }, []);
+  useEffect(() => {
+    if (!settingsPage) return undefined;
+    const timer = setTimeout(() => openSettingsPage(settingsPage.toUpperCase()), 300);
+    return () => clearTimeout(timer);
+  }, [settingsPage]);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [notice, setNotice] = useState(() => (undoKind ? { seq: 0, kind: undoKind, name: "분기 회고 자료 정리", canUndo: true, leaving: false } : null));
   return (
     <div className="root-layout">
+      <ModalRouter />
       <TopBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
       <TooltipLayer />
       <Prompt.Prompt />

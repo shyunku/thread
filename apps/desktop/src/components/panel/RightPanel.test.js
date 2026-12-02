@@ -659,7 +659,7 @@ test("memo: saved after a pause and on leaving, with the placeholder when empty"
   view();
   select("loose");
   const memo = inPanel().getByRole("textbox", { name: "메모" });
-  expect(memo).toHaveAttribute("placeholder", "메모를 적어 두세요");
+  expect(memo).toHaveAttribute("placeholder", "메모를 적거나 사진을 붙여 넣으세요");
   fireEvent.focus(memo);
   fireEvent.change(memo, { target: { value: "첫 줄" } });
   expect(IpcSender.req.task.updateTaskMemo).not.toHaveBeenCalled();

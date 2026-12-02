@@ -3,7 +3,10 @@ import { SecretSessionProvider, secretMethodLine, useSecretSession } from "./use
 import IpcSender from "../utils/IpcSender";
 import Toast from "../molecules/Toast";
 
-jest.mock("../utils/IpcSender", () => ({ vault: { verifyUser: jest.fn(), onLocked: jest.fn() } }));
+jest.mock("../utils/IpcSender", () => ({
+  vault: { verifyUser: jest.fn(), onLocked: jest.fn() },
+  photo: { secretSession: jest.fn((unlocked, cb) => cb({ success: true, data: { unlocked } })), states: jest.fn((cb) => cb({ success: true, data: [] })) },
+}));
 jest.mock("../molecules/Toast", () => ({ __esModule: true, default: { error: jest.fn(), warn: jest.fn() } }));
 
 let session;
@@ -249,4 +252,22 @@ test("cancelling the waiting dialog ends the ask; the late answer is ignored", a
   } finally {
     jest.useRealTimers();
   }
+});
+
+test("main hears of the unlock right after the check, and of the lock (#114 photos)", async () => {
+  vault();
+  setup();
+  let result;
+  act(() => {
+    result = session.unlock();
+  });
+  expect(IpcSender.photo.secretSession).not.toHaveBeenCalled();
+  await act(async () => fireEvent.click(within(dialog()).getByText("확인")));
+  await expect(result).resolves.toBe(true);
+  expect(IpcSender.photo.secretSession).toHaveBeenCalledWith(true, expect.any(Function));
+  act(() => session.lock());
+  expect(IpcSender.photo.secretSession).toHaveBeenLastCalledWith(false, expect.any(Function));
+  // Locked already: nothing more to say.
+  act(() => session.lock());
+  expect(IpcSender.photo.secretSession).toHaveBeenCalledTimes(2);
 });

@@ -135,6 +135,31 @@ test("rows: meta line, +N with the names, no-meta centring and compact density",
   expect(c.querySelector(".ic-cat").style.background).toBe("rgb(98, 148, 255)");
 });
 
+test("rows: thin-outline tags in order, the photo one without a count (#114)", () => {
+  const cats = [{ id: "a", title: "업무", color: "#6294ff" }, { id: "s", title: "건강", color: "#c58af9", secret: true }];
+  const photos = [{ id: "p1" }, { id: "p2" }, { id: "p3" }];
+  const tasks = [
+    task("m", "회의록", on(0, 17), { repeatPeriod: "week", memo: "메모", subtasks: { x: { done: true }, y: { done: false }, z: { done: false } }, categories: { a: true }, photos }),
+    task("h", "검진", on(1, 10), { categories: { s: true }, photos: [{ id: "p4" }] }),
+    task("o", "사진만", null, { photos: [{ id: "p5" }] }),
+  ];
+  const row = { catsOf: (t) => cats.filter((c) => t.categories[c.id]) };
+  const { container, unmount } = setup(tasks, null, { row });
+  const m = container.querySelector('[data-task-id="m"] .meta');
+  expect(m).toHaveClass("tags");
+  expect([...m.children].map((el) => el.className)).toEqual(["tg cat", "tg rep", "tg sub", "tg memo", "tg photo"]);
+  expect(m.querySelector(".photo")).toHaveAttribute("data-tip", "사진 3장");
+  expect(m.querySelector(".photo")).toHaveTextContent("");
+  expect(container.querySelector('[data-task-id="h"] .meta .tg.cat.secret .shield')).not.toBeNull();
+  expect(container.querySelector('[data-task-id="h"] .meta .photo')).toHaveAttribute("aria-label", "사진 1장");
+  // Photos alone make a meta line.
+  expect(container.querySelector('[data-task-id="o"]')).not.toHaveClass("no-meta");
+  unmount();
+  // 촘촘: no tags.
+  const compact = setup(tasks, { density: "compact" }, { row });
+  expect(compact.container.querySelector('[data-task-id="m"]')).toHaveClass("compact");
+});
+
 test("empty: the message, and 완료한 할 일 N개 보기 unfolds 완료됨 below it", () => {
   const done = [task("d", "끝난 일", on(0, 9), { done: true })];
   const { store, container } = setup(done, null, { emptyTitle: "오늘 할 일을 모두 끝냈어요" });

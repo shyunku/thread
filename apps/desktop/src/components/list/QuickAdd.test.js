@@ -1,7 +1,9 @@
 import { configureStore } from "@reduxjs/toolkit";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Provider } from "react-redux";
 import prefsReducer from "store/prefsSlice";
+import Toast from "molecules/Toast";
+import IpcSender from "utils/IpcSender";
 import { TODO_MENU_TYPE } from "utils/menuFilters";
 import QuickAdd, { buildQuickTask, quickAddDefaults } from "./QuickAdd";
 
@@ -267,4 +269,89 @@ test("a start not before the end is left out, the end kept (#109 review)", () =>
   const due = new Date(2026, 9, 25, 18).getTime();
   expect(buildQuickTask("x", { due, start: due + 1000 }).toEntity()).toMatchObject({ due_date: due, start_offset: 0 });
   expect(buildQuickTask("x", { due, start: due }).toEntity()).toMatchObject({ due_date: due, start_offset: 0 });
+});
+
+/* ------------------------------ Photos (#114) ------------------------------ */
+const picture = (name) => new File([new Uint8Array([1, 2])], name, { type: "image/png" });
+const clipboard = (files, text = "") => ({
+  items: files.map((file) => ({ kind: "file", type: file.type, getAsFile: () => file })),
+  getData: (type) => (type === "text/plain" || type === "text" ? text : ""),
+});
+const settle = () => act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); });
+
+describe("pasted photos", () => {
+  let prepare, seq;
+  beforeEach(() => {
+    seq = 0;
+    prepare = jest.spyOn(require("utils/photoImage"), "preparePhoto").mockImplementation(async (file) => ({ name: file.name, full: {}, preview: {} }));
+    IpcSender.photo = {
+      stage: jest.fn((images, _options, callback) => callback({ success: true, data: images.map((image) => {
+        const id = `qa${++seq}`;
+        return { photoId: id, stageId: id, state: "ready", photo: { id, name: image.name, size: 210 * 1024, width: 1280, height: 960, added_at: 1 } };
+      }) })),
+      discard: jest.fn((_ids, callback) => callback({ success: true, data: true })),
+      image: jest.fn((id, _options, callback) => callback({ success: true, data: { photoId: id, url: `data:image/jpeg;base64,${id}`, variant: "preview" } })),
+    };
+  });
+  afterEach(() => {
+    prepare.mockRestore();
+    delete IpcSender.photo;
+  });
+
+  test("chips on their own line above the input; × discards one; adding puts the rest into the new task", async () => {
+    const { onAdd, input, container } = setup({ due: null, repeat: null, categoryIds: [], important: false });
+    expect(container.querySelector(".qa-phline")).toBeNull();
+    fireEvent.paste(input, { clipboardData: clipboard([picture("예약 문자.png"), picture("공연 포스터.png")]) });
+    await settle();
+    expect(IpcSender.photo.stage).toHaveBeenCalledWith([expect.objectContaining({ name: "예약 문자.png" }), expect.objectContaining({ name: "공연 포스터.png" })], {}, expect.any(Function));
+    const line = container.querySelector(".tc-quick > .qa-phline");
+    expect(line.nextElementSibling).toHaveClass("qa-in");
+    expect([...line.querySelectorAll(".qpc")].map((chip) => chip.textContent)).toEqual(["예약 문자.png210KB", "공연 포스터.png210KB"]);
+    expect(line.querySelector(".qpc .th img")).toHaveAttribute("src", "data:image/jpeg;base64,qa1");
+    // The chip opens the viewer; the quick add's photos have no task yet.
+    fireEvent.click(screen.getByRole("button", { name: "사진 크게 보기: 공연 포스터.png" }));
+    const viewer = screen.getByRole("dialog", { name: "사진 크게 보기: 공연 포스터.png" });
+    expect(viewer.querySelector(".pv-ttl")).toHaveTextContent("새 할 일에 붙일 사진2 / 2");
+    fireEvent.click(within(viewer).getByRole("button", { name: "닫기" }));
+    fireEvent.click(screen.getByRole("button", { name: "사진 빼기: 예약 문자.png" }));
+    expect(IpcSender.photo.discard).toHaveBeenCalledWith(["qa1"], expect.any(Function));
+    expect(container.querySelectorAll(".qpc")).toHaveLength(1);
+    type(input, "공연 예매");
+    expect(onAdd.mock.calls[0][0].toEntity()).toMatchObject({ title: "공연 예매", photos: [{ stage: "qa2" }] });
+    expect(container.querySelector(".qa-phline")).toBeNull();
+  });
+
+  test("a paste with text stays a text paste; past 8 photos the rest is left out with a word", async () => {
+    const warn = jest.spyOn(Toast, "warn").mockImplementation(() => {});
+    const { input, container } = setup({ due: null, repeat: null, categoryIds: [], important: false });
+    fireEvent.paste(input, { clipboardData: clipboard([picture("표.png")], "이름	값") });
+    await settle();
+    expect(IpcSender.photo.stage).not.toHaveBeenCalled();
+    fireEvent.paste(input, { clipboardData: clipboard(Array.from({ length: 9 }, (_, i) => picture(`${i}.png`))) });
+    await settle();
+    expect(IpcSender.photo.stage.mock.calls[0][0]).toHaveLength(8);
+    expect(warn).toHaveBeenCalledWith("8장이 넘는 1장은 빼고 붙였어요.");
+    expect(container.querySelectorAll(".qpc")).toHaveLength(8);
+    fireEvent.paste(input, { clipboardData: clipboard([picture("more.png")]) });
+    await settle();
+    expect(warn).toHaveBeenLastCalledWith("사진은 할 일 하나에 8장까지 붙일 수 있어요.");
+    expect(IpcSender.photo.stage).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
+  });
+
+  test("a refused picture says why and stages nothing", async () => {
+    prepare.mockImplementation(async () => { throw Error("PHOTO_UNSUPPORTED"); });
+    const error = jest.spyOn(Toast, "error").mockImplementation(() => {});
+    const { input } = setup({ due: null, repeat: null, categoryIds: [], important: false });
+    fireEvent.paste(input, { clipboardData: clipboard([picture("x.png")]) });
+    await settle();
+    expect(error).toHaveBeenCalledWith("붙일 수 없는 형식의 사진이에요.");
+    expect(IpcSender.photo.stage).not.toHaveBeenCalled();
+    error.mockRestore();
+  });
+});
+
+test("staged photos go into the task as stages", () => {
+  expect(buildQuickTask("x", { due: null }, ["a1", "b2"]).toEntity().photos).toEqual([{ stage: "a1" }, { stage: "b2" }]);
+  expect(buildQuickTask("x", { due: null }).toEntity().photos).toEqual([]);
 });

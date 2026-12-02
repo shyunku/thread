@@ -13,6 +13,8 @@ import { endOfDay, normalRepeat } from "utils/repeatRule";
 import { taskAlerts, taskStart } from "utils/taskPeriod";
 import { dueMs, formatClock, formatDueDetail, hasDueTime } from "utils/timeDisplay";
 import { useTaskSelection } from "../list/taskSelection";
+import { pastedPhotoFiles } from "../photo/photoStore";
+import MemoPhotos, { useMemoPhotos } from "./MemoPhotos";
 import { startOfDay } from "./pickedDay";
 import SubtaskList from "./SubtaskList";
 import { composing, useAutoHeight, useInPlaceEdit } from "./inPlaceEdit";
@@ -66,8 +68,11 @@ function TitleField({ task, drafts }) {
 // typing stops at the limit and a paste that goes over keeps what fits and says so until the
 // next edit. A longer memo (an older version, the phone) is never cut: it only takes deletions
 // (maxLength does that) until it is under.
-function MemoField({ task, drafts }) {
+// Photos (#114): a picture pasted here (no text in the paste) is attached to the task; the task's
+// photos show in a grid at the bottom of the memo box (MemoPhotos). color: the category colour.
+function MemoField({ task, drafts, color }) {
   const { actions } = useTaskSelection();
+  const photos = useMemoPhotos(task);
   const ref = useRef(null);
   const [draft, setDraft] = useState(task.memo ?? "");
   const [note, setNote] = useState("");
@@ -106,39 +111,48 @@ function MemoField({ task, drafts }) {
 
   return (
     <>
-      <textarea
-        ref={ref}
-        className="rp-box rp-memo"
-        aria-label="메모"
-        placeholder="메모를 적어 두세요"
-        maxLength={MEMO_MAX}
-        value={draft}
-        onFocus={() => { focused.current = true; }}
-        onBlur={() => { focused.current = false; flush(); }}
-        onPaste={(event) => {
-          // The browser inserts only what fits; the line breaks count once, as in the value.
-          const text = (event.clipboardData?.getData("text") ?? "").replace(/\r\n?/g, "\n");
-          const el = event.currentTarget;
-          const room = Math.max(0, MEMO_MAX - (el.value.length - (el.selectionEnd - el.selectionStart)));
-          const over = text.length - room;
-          // Nothing fits: no change follows, so the note stays without one.
-          pasting.current = over > 0 && room > 0;
-          if (over > 0) setNote(`넘는 ${num(over)}자는 빼고 붙였어요`);
-        }}
-        onChange={(event) => {
-          setDraft(event.target.value);
-          if (pasting.current) pasting.current = false;
-          else setNote("");
-          clearTimeout(timer.current);
-          timer.current = setTimeout(flush, MEMO_SAVE_DELAY);
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "Escape" && !composing(event)) {
-            event.preventDefault();
-            event.currentTarget.blur();
-          }
-        }}
-      />
+      <div className="rp-box rp-memo-wrap">
+        <textarea
+          ref={ref}
+          className="rp-memo"
+          aria-label="메모"
+          placeholder="메모를 적거나 사진을 붙여 넣으세요"
+          maxLength={MEMO_MAX}
+          value={draft}
+          onFocus={() => { focused.current = true; }}
+          onBlur={() => { focused.current = false; flush(); }}
+          onPaste={(event) => {
+            const files = pastedPhotoFiles(event.clipboardData);
+            if (files.length) {
+              event.preventDefault();
+              void photos.paste(files);
+              return;
+            }
+            // The browser inserts only what fits; the line breaks count once, as in the value.
+            const text = (event.clipboardData?.getData("text") ?? "").replace(/\r\n?/g, "\n");
+            const el = event.currentTarget;
+            const room = Math.max(0, MEMO_MAX - (el.value.length - (el.selectionEnd - el.selectionStart)));
+            const over = text.length - room;
+            // Nothing fits: no change follows, so the note stays without one.
+            pasting.current = over > 0 && room > 0;
+            if (over > 0) setNote(`넘는 ${num(over)}자는 빼고 붙였어요`);
+          }}
+          onChange={(event) => {
+            setDraft(event.target.value);
+            if (pasting.current) pasting.current = false;
+            else setNote("");
+            clearTimeout(timer.current);
+            timer.current = setTimeout(flush, MEMO_SAVE_DELAY);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape" && !composing(event)) {
+              event.preventDefault();
+              event.currentTarget.blur();
+            }
+          }}
+        />
+        <MemoPhotos task={task} tiles={photos.tiles} color={color} />
+      </div>
       <div className={"rp-memo-foot" + (draft.length >= MEMO_MAX ? " full" : "")}>
         {note && <span className="note">{note}</span>}
         <span className="n">{num(draft.length)} / {num(MEMO_MAX)}</span>
@@ -331,7 +345,7 @@ export default function DetailPanel({ task, catsOf, prefs, canStar = true, draft
       <SubtaskList task={task} canSort={canStar} />
 
       <div className="rp-block-h">메모</div>
-      <MemoField task={task} drafts={drafts} />
+      <MemoField task={task} drafts={drafts} color={cats[0] ? categoryColor(cats[0]) : null} />
 
       {created && (
         <div className="rp-stamp">만든 날 {created}{updated ? ` · 마지막 수정 ${updated}` : ""}</div>

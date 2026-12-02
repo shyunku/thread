@@ -405,7 +405,11 @@ $picked: #3d6fe6;
   }
 
   // Grows with its text up to 12 lines (#107 memo mock), then scrolls inside (data-capped, set by
-  // useAutoHeight once the text is taller).
+  // useAutoHeight once the text is taller). The box around it also holds the photos (#114), so the
+  // focus line is the box's.
+  .rp-memo-wrap {
+    &:has(.rp-memo:focus) { box-shadow: inset 0 0 0 1px var(--accent); }
+  }
   .rp-memo {
     display: block;
     width: 100%;
@@ -415,15 +419,98 @@ $picked: #3d6fe6;
     padding: 12px var(--in);
     box-sizing: border-box;
     border: 0;
+    border-radius: 10px;
     resize: none;
     overflow: hidden;
+    background: transparent;
     font-size: 13px;
     line-height: 1.6;
     color: var(--secondary);
     outline: none;
     &[data-capped] { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #3a4252 transparent; }
     &::placeholder { color: var(--faint); }
-    &:focus { box-shadow: inset 0 0 0 1px var(--accent); color: var(--text); }
+    &:focus { color: var(--text); }
+  }
+
+  // Photos at the bottom of the memo box (#114 mock .rp-photos.in-memo, .rp-ph): three square
+  // columns; an upload's state over its tile; × on hover.
+  .rp-photos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 0 var(--in) 12px;
+  }
+  .rp-ph {
+    position: relative;
+    aspect-ratio: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    background: var(--raise);
+    box-shadow: inset 0 0 0 1px #ffffff14;
+    transition: box-shadow .12s;
+    &:not(.busy):hover { box-shadow: 0 0 0 2px #6294ff99; }
+    .img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; user-select: none; }
+    .rp-ph-open { position: absolute; inset: 0; width: 100%; height: 100%; border-radius: 8px; cursor: zoom-in; }
+    .rp-ph-open:focus-visible { outline: none; box-shadow: inset 0 0 0 2px #6294ffcc; }
+    .ov {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px;
+      background: #0b0d10b8;
+      color: var(--text);
+      font-size: 11.5px;
+      text-align: center;
+      line-height: 1.35;
+    }
+    .ov .pb { width: 64%; height: 3px; border-radius: 2px; background: #ffffff2e; overflow: hidden; }
+    .ov .pb i { display: block; height: 100%; background: var(--accent); transition: width .2s; }
+    &.bad .ov { background: #2a1a1ed0; color: #ffd6da; }
+    &.bad .ov svg { color: var(--danger); }
+    .retry {
+      height: 22px;
+      padding: 0 8px;
+      border-radius: 6px;
+      background: #ffffff1f;
+      color: var(--text);
+      font-size: 11.5px;
+      &:hover { background: #ffffff33; }
+    }
+    .rp-ph-x {
+      position: absolute;
+      top: 4px;
+      right: 4px;
+      width: 22px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #0b0d10cc;
+      color: var(--secondary);
+      opacity: 0;
+      transition: opacity .12s, background-color .12s, color .12s;
+      &:hover { background: #2a303c; color: var(--text); }
+    }
+    &:hover .rp-ph-x, &:focus-within .rp-ph-x { opacity: 1; }
+  }
+  // Over the 1GB space (#114 mock .rp-quota), inside the memo box under the grid.
+  .rp-quota {
+    display: flex;
+    gap: 8px;
+    margin: 0 var(--in) 12px;
+    padding: 9px 11px;
+    border: 1px solid #5a3238;
+    border-radius: 9px;
+    background: #2a1c20;
+    color: #f3afb5;
+    font-size: 12px;
+    line-height: 1.5;
+    svg { margin-top: 2px; }
+    .lnk { color: #ffc9ce; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
   }
   // The memo's count, always shown (#107 mock .memo-foot); the note of a cut paste on the left.
   .rp-memo-foot {

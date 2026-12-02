@@ -108,6 +108,27 @@ $accent-hover: #7aa5ff;
     }
     &.snip > span { flex: 1; min-width: 0; display: block; overflow: hidden; text-overflow: ellipsis; color: var(--secondary); }
   }
+  // Thin-outline tags (#114 mock .meta.tags-outline): 18px, 4px apart. The paddings are set against
+  // the icons' ink (the 24-unit icons leave 1-2px empty at their sides): category and repeat about
+  // 6px of visible space, the smaller tags (subtasks, memo, photo) about 4.5px.
+  .meta.tags {
+    gap: 4px;
+    .tg {
+      height: 18px;
+      box-sizing: border-box;
+      padding: 0 6px;
+      gap: 4px;
+      border-radius: 5px;
+      box-shadow: inset 0 0 0 1px #ffffff21;
+      font-size: 11.5px;
+    }
+    .tg.cat.secret { padding-left: 4px; gap: 2px; }
+    .tg.rep { padding: 0 6px 0 4.5px; gap: 2.5px; }
+    .tg.sub { padding: 0 5px 0 3px; gap: 3px; }
+    .tg.memo { padding: 0 2.5px; }
+    .tg.photo { padding: 0 3.5px; }
+    .tg .more { line-height: 14px; margin-right: -3px; }
+  }
   // A search hit in a hidden secret category: listed, marked and dimmed (mock .hid-tag, .hidden-hit).
   .hid-tag {
     display: inline-flex;

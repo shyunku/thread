@@ -1,8 +1,14 @@
 import "./QuickAdd.scss";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Task from "objects/Task";
+import Toast from "molecules/Toast";
 import { CategoryPicker, DatePicker, RepeatPicker, openPopupCount } from "molecules/pickers";
 import { CalendarIcon, CloseIcon, PlusIcon, RepeatIcon, ShieldIcon, StarIcon } from "molecules/pickers/icons";
+import PhotoViewer from "../photo/PhotoViewer";
+import {
+  PHOTO_LIMIT, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState, usePhotoPreview,
+  usePhotoStates,
+} from "../photo/photoStore";
 import { categoryColor } from "utils/categoryColors";
 import { TODO_MENU_TYPE } from "utils/menuFilters";
 import { periodChipText } from "utils/periodDisplay";
@@ -30,8 +36,9 @@ export function quickAddDefaults({ menuType, category, secretUnlocked = false, d
 
 // The new task. Everything goes in the one addTask entity (task/addTask takes the due, the repeat
 // with its anchor, the period's start (#109), the categories and the star together); a repeat
-// and a start need a due.
-export function buildQuickTask(title, draft) {
+// and a start need a due. stageIds: the pasted photos (#114), staged in main; main puts them into
+// the new row ({ stage }), the ones still uploading once they are up.
+export function buildQuickTask(title, draft, stageIds = []) {
   const due = dueMs(draft.due);
   const task = new Task(title, due === null ? null : new Date(due));
   const start = due === null ? null : dueMs(draft.start);
@@ -42,7 +49,43 @@ export function buildQuickTask(title, draft) {
   task.repeatPeriod = due === null ? null : normalRepeat(draft.repeat);
   for (const cid of draft.categoryIds ?? []) task.categories[cid] = true;
   task.important = !!draft.important;
+  if (stageIds.length) task.photos = stageIds.map((stage) => ({ stage }));
   return task;
+}
+
+// A pasted photo above the input (#114 mock .qpc.file): 20px thumbnail, the file name, its size and
+// × (사진 빼기). Pressing it opens the viewer.
+function PhotoChip({ id, onOpen, onRemove }) {
+  const view = photoState(id);
+  const url = usePhotoPreview(id, view?.state);
+  const name = view?.photo?.name ?? "사진";
+  return (
+    <span
+      className="qpc"
+      role="button"
+      tabIndex={0}
+      aria-label={`사진 크게 보기: ${name}`}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+        event.preventDefault();
+        onOpen();
+      }}
+    >
+      <span className="th">{url && <img src={url} alt="" draggable={false} />}</span>
+      <span className="nm">{name}</span>
+      {view?.photo?.size > 0 && <span className="sz">{photoSize(view.photo.size)}</span>}
+      <button
+        type="button"
+        className="x"
+        aria-label={`사진 빼기: ${name}`}
+        data-tip="사진 빼기"
+        onClick={(event) => { event.stopPropagation(); onRemove(); }}
+      >
+        <CloseIcon size={11} />
+      </button>
+    </span>
+  );
 }
 
 const composing = (event) => event.nativeEvent?.isComposing || event.keyCode === 229;
@@ -85,12 +128,17 @@ const reconcile = (state, screenKey, defaults) => {
 // categories: the ones that can be chosen [{ id, title, color, secret }];
 // onAdd(task); onCreateCategory(name, color) → Promise<id> (the picker's 새 카테고리).
 // canStar false hides 중요 (the star would be dropped).
+// Photos (#114): a picture pasted into the field (Ctrl V; a paste with text stays a text paste) is
+// staged in main and shows as a chip on the box's first line, above the input; up to PHOTO_LIMIT.
+// × discards it; adding puts the staged ones into the new task. They stay with the title in the
+// store (state.photos: stage ids) across views and screens.
 export default function QuickAdd({ defaults, contextKey, categories = [], onAdd, onCreateCategory, timeFormat, canStar = true, store }) {
   const prefTf = useTimeFormat(), df = useDateFormat();
   const tf = timeFormat === "24" || timeFormat === "12" ? timeFormat : prefTf;
   const own = useState(null);
   const [stored, setStored] = store ?? own;
   const [open, setOpen] = useState(null); // { kind: "date" | "repeat" | "cat", el }
+  const [viewing, setViewing] = useState(null); // the chip whose photo the viewer shows
   const barRef = useRef(null);
   const inputRef = useRef(null);
   const screenKey = contextKey ?? JSON.stringify(defaults);
@@ -100,9 +148,52 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     if (state !== stored) setStored(state);
   });
   const { title, draft } = state;
+  const photos = state.photos ?? [];
   const update = (change) => setStored((s) => change(reconcile(s, screenKey, defaults)));
   const setTitle = (text) => update((s) => ({ ...s, title: text }));
   const setDraft = (next) => update((s) => ({ ...s, draft: typeof next === "function" ? next(s.draft) : next }));
+  // Photo changes leave the screen's chips alone (a paste may finish after a screen change).
+  const setPhotos = (change) => setStored((s) => {
+    const base = s ?? reconcile(null, screenKey, defaults);
+    return { ...base, photos: change(base.photos ?? []) };
+  });
+  usePhotoStates();
+  const photosRef = useRef(photos);
+  photosRef.current = photos;
+  const preparing = useRef(0);
+
+  // Pasted pictures: decoded here (utils/photoImage), staged in main, then shown as chips.
+  const pastePhotos = async (files) => {
+    const room = PHOTO_LIMIT - photosRef.current.length - preparing.current;
+    if (room <= 0) {
+      Toast.warn(photoErrorText("PHOTO_LIMIT"));
+      return;
+    }
+    const take = files.slice(0, room);
+    if (files.length > room) Toast.warn(`${PHOTO_LIMIT}장이 넘는 ${files.length - room}장은 빼고 붙였어요.`);
+    preparing.current += take.length;
+    try {
+      const { images, refused } = await prepareImages(take);
+      if (refused) Toast.error(photoErrorText(refused));
+      if (!images.length) return;
+      const views = await photoCall("stage", images, {});
+      const ids = [];
+      for (const view of Array.isArray(views) ? views : []) {
+        putPhotoState(view);
+        ids.push(view.stageId ?? view.photoId);
+      }
+      setPhotos((list) => [...list, ...ids.filter((id) => !list.includes(id))]);
+    } catch (error) {
+      Toast.error(photoErrorText(error?.message));
+    } finally {
+      preparing.current -= take.length;
+    }
+  };
+  const dropPhoto = (id) => {
+    setPhotos((list) => list.filter((x) => x !== id));
+    photoCall("discard", [id]).catch(() => {});
+    inputRef.current?.focus();
+  };
 
   useEffect(() => {
     const onKey = (event) => {
@@ -127,9 +218,8 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   const add = () => {
     const text = title.trim();
     if (!text) return;
-    onAdd?.(buildQuickTask(text, { ...draft, important: canStar && draft.important, categoryIds: chosen.map((c) => c.id) }));
-    setTitle("");
-    setDraft(defaults);
+    onAdd?.(buildQuickTask(text, { ...draft, important: canStar && draft.important, categoryIds: chosen.map((c) => c.id) }, photos));
+    update((s) => ({ ...s, title: "", draft: defaults, photos: [] }));
   };
 
   // el: the chip's button (focus returns to it); box: the chip as drawn (with its ×).
@@ -177,8 +267,19 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   const pickerProps = open && { anchor, placement: "top-start", gap: 8, ignoreOutside: [open.box], returnFocus: open.el };
 
   const chip = (on) => "qa-chip" + (on ? " on" : "");
+  const viewerItems = viewing === null ? [] : photos.map((id) => {
+    const photo = photoState(id)?.photo ?? {};
+    return { photoId: id, name: photo.name ?? "사진", size: photo.size, width: photo.width, height: photo.height, addedAt: photo.added_at };
+  });
   return (
     <div className="tc-quick" ref={barRef}>
+      {photos.length > 0 && (
+        <div className="qa-phline" aria-label="붙인 사진">
+          {photos.map((id) => (
+            <PhotoChip key={id} id={id} onOpen={() => setViewing(id)} onRemove={() => dropPhoto(id)} />
+          ))}
+        </div>
+      )}
       <div className="qa-in">
         <button type="button" className="qa-plus" aria-label="할 일 추가" data-tip="할 일 추가" onClick={() => (title.trim() ? add() : inputRef.current?.focus())}>
           <PlusIcon />
@@ -191,6 +292,12 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           value={title}
           maxLength={500}
           onChange={(e) => setTitle(e.target.value)}
+          onPaste={(e) => {
+            const files = pastedPhotoFiles(e.clipboardData);
+            if (!files.length) return;
+            e.preventDefault();
+            void pastePhotos(files);
+          }}
           onKeyDown={(e) => {
             if (e.key !== "Enter" || composing(e)) return;
             e.preventDefault();
@@ -269,6 +376,9 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           onCreate={onCreateCategory}
           onClose={close}
         />
+      )}
+      {viewing !== null && photos.includes(viewing) && (
+        <PhotoViewer items={viewerItems} index={photos.indexOf(viewing)} onClose={() => setViewing(null)} />
       )}
     </div>
   );

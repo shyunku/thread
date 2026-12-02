@@ -66,6 +66,14 @@ export const RepeatIcon = (p) => (
 );
 export const SubtaskIcon = (p) => <Svg size={12} {...p}><path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01" /></Svg>;
 export const MemoIcon = (p) => <Svg size={12} {...p}><path d="M5 4h14v16H5zM9 9h6M9 13h6" /></Svg>;
+// Photos (#114 mock I.photo / download / alert / folder): the list tag and the buttons. The small
+// photo icon draws a little heavier, as the mock's.
+export const PhotoIcon = ({ size = 12, ...p }) => (
+  <Svg size={size} strokeWidth={size < 14 ? 2 : 1.8} {...p}><rect x="3" y="5" width="18" height="14" rx="2.5" /><circle cx="8.5" cy="10" r="1.6" /><path d="M21 16l-5.5-5.5L6 19" /></Svg>
+);
+export const DownloadIcon = (p) => <Svg size={15} {...p}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Svg>;
+export const AlertIcon = (p) => <Svg size={14} strokeWidth={2} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></Svg>;
+export const FolderIcon = (p) => <Svg size={14} {...p}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Svg>;
 export const SlidersIcon = (p) => (
   <Svg size={15} {...p}><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></Svg>
 );

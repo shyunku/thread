@@ -113,6 +113,8 @@ export function installSettingsPreviewIpc(IpcSender, { recovery = "confirmed", l
   } } };
   let identity = { phase: recovery === "confirmed" ? "RECOVERY_CONFIRMED" : "RECOVERY_UNCONFIRMED", fingerprint: FINGERPRINT };
   IpcSender.syncV2 = { ...(IpcSender.syncV2 || {}), retry: (cb) => reply(cb, { ready: true }) };
+  // 설정 > 사진 (#114): the mock's photos (tab=photo; full=1 for a full space).
+  require("./photoPreview").installPhotoPreviewIpc(IpcSender, new URLSearchParams(window.location.hash.split("?")[1] || ""));
   // No Electron bridge in the browser preview: event subscriptions are no-ops.
   IpcSender.onAll = () => () => {};
   IpcSender.off = () => {};

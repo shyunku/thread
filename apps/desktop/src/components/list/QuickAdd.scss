@@ -119,4 +119,56 @@
   .qa-lb { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .qa-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
   .qa-shield { display: grid; place-items: center; }
+
+  // Pasted photos (#114 mock .qa-phline / .qpc.file): their own line at the top of the box, above
+  // the input, lined up with the title.
+  .qa-phline {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 10px 0 0 calc(var(--ck) + var(--ck-gap));
+  }
+  .qpc {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 260px;
+    height: 26px;
+    padding: 0 3px;
+    box-sizing: border-box;
+    border: 1px solid #343c4b;
+    border-radius: 7px;
+    background: #161a21;
+    font-size: 12px;
+    line-height: 1;
+    cursor: zoom-in;
+    outline: none;
+    transition: border-color .12s;
+    &:hover { border-color: #414a5b; }
+    &:focus-visible { box-shadow: 0 0 0 2px #6294ff80; }
+    .th {
+      width: 20px;
+      height: 20px;
+      flex: none;
+      overflow: hidden;
+      border-radius: 4px;
+      background: var(--raise);
+      box-shadow: inset 0 0 0 1px #ffffff1a;
+      img { display: block; width: 100%; height: 100%; object-fit: cover; }
+    }
+    .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+    .sz { flex: none; color: var(--muted); font-size: 11px; }
+    .x {
+      width: 16px;
+      height: 16px;
+      flex: none;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      color: var(--muted);
+      background: transparent;
+      cursor: pointer;
+      &:hover { background: #3a4252; color: var(--text); }
+    }
+  }
 }

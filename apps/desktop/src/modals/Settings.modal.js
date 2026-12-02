@@ -2,27 +2,32 @@ import Modal from "../molecules/Modal";
 import "./Settings.modal.scss";
 import {
   IoDesktopOutline,
+  IoImageOutline,
   IoInformationCircleOutline,
   IoPersonOutline,
   IoSettingsOutline,
   IoShieldOutline,
 } from "react-icons/io5";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { SETTINGS_PAGE_EVENT } from "../components/photo/photoStore";
 import SettingInfo from "./settings/Info.settings";
 import SettingCommon from "./settings/Common.settings";
 import SettingData from "./settings/Data.settings";
 import SettingAccount from "./settings/Account.settings";
+import SettingPhoto from "./settings/Photo.settings";
 import SettingSystem from "./settings/System.settings";
 
-// Each page renders its own heading (SettingsPage) so it can add page actions.
+// Each page renders its own heading (SettingsPage) so it can add page actions. 사진 (#114) comes
+// after 일반; the AI page (#114.5) goes between them.
 const SETTING_MENU = {
   GENERAL: { label: "일반", icon: <IoSettingsOutline />, page: (props) => <SettingCommon {...props} /> },
+  PHOTO: { label: "사진", icon: <IoImageOutline />, page: (props) => <SettingPhoto {...props} /> },
   DATA: { label: "데이터 및 보안", icon: <IoShieldOutline />, page: (props) => <SettingData {...props} /> },
   SYSTEM: { label: "시스템", icon: <IoDesktopOutline />, page: (props) => <SettingSystem {...props} /> },
   ACCOUNT: { label: "계정", icon: <IoPersonOutline />, page: (props) => <SettingAccount {...props} /> },
   ABOUT: { label: "정보", icon: <IoInformationCircleOutline />, page: (props) => <SettingInfo {...props} /> },
 };
-const PREVIEW_MENU = { general: "GENERAL", data: "DATA", account: "ACCOUNT", system: "SYSTEM", about: "ABOUT" };
+const PREVIEW_MENU = { general: "GENERAL", photo: "PHOTO", data: "DATA", account: "ACCOUNT", system: "SYSTEM", about: "ABOUT" };
 
 const SettingsModal = ({ preview = false, previewTab, previewPanel, ...props }) => {
   const [activeMenu, setActiveMenu] = useState(preview ? PREVIEW_MENU[previewTab] || "GENERAL" : "GENERAL");
@@ -30,6 +35,15 @@ const SettingsModal = ({ preview = false, previewTab, previewPanel, ...props }) 
   const [panel, setPanel] = useState(null);
   const openPage = (menuKey, nextPanel = null) => { setPanel(nextPanel); setActiveMenu(menuKey); };
   const modalRef = useRef(null);
+  // A link elsewhere opens the settings on a page ("설정 > 사진", photoStore.openSettingsPage).
+  useEffect(() => {
+    const onPage = (event) => {
+      const page = event?.detail?.page;
+      if (SETTING_MENU[page]) openPage(page);
+    };
+    window.addEventListener(SETTINGS_PAGE_EVENT, onPage);
+    return () => window.removeEventListener(SETTINGS_PAGE_EVENT, onPage);
+  }, []);
 
   const onClose = () => {
     return 1234;

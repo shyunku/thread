@@ -28,6 +28,7 @@ import ListHeader from "./list/ListHeader";
 import RightPanel, { PanelOpenButton } from "./panel/RightPanel";
 import { PickedDayContext, startOfDay } from "./panel/pickedDay";
 import QuickAdd, { quickAddDefaults } from "./list/QuickAdd";
+import { OPEN_TASK_EVENT, photoCall, refreshPhotoStates, setPhotoTaskLookup, startPhotoStates } from "./photo/photoStore";
 import { searchSections, storedOrder } from "./list/listModel";
 import { TaskSelectionContext } from "./list/taskSelection";
 import useTaskCompletion, { forgetRolled, markRolled, restoreRow, riseAway } from "./list/useTaskCompletion";
@@ -311,6 +312,9 @@ const TodoContent = ({ children }) => {
     (async () => {
       await fetchAll();
     })();
+    // Photo upload states (#114): followed for the whole window, loaded again with the lists.
+    startPhotoStates();
+    void refreshPhotoStates();
 
     return () => {
       (async () => {
@@ -506,6 +510,27 @@ const TodoContent = ({ children }) => {
     else if (selectedTodoMenuType !== TODO_MENU_TYPE.ALL) props.setSelectedTodoMenuType?.(TODO_MENU_TYPE.ALL);
     else setReminderTask(null);
   }, [reminderTask, visibleIds, taskMap, selectedTodoMenuType, openTask, props]);
+  // 할 일로 가기 from a photo (#114 viewer, 설정 > 사진): the same way as a reminder, and its row
+  // scrolls into view once it is selected.
+  const scrollToTask = useRef(null);
+  useEffect(() => {
+    const onOpen = (event) => {
+      const tid = event?.detail?.tid;
+      if (typeof tid !== "string" || !tid) return;
+      scrollToTask.current = tid;
+      setReminderTask(tid);
+    };
+    window.addEventListener(OPEN_TASK_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TASK_EVENT, onOpen);
+  }, []);
+  useEffect(() => {
+    if (!selectedTaskId || scrollToTask.current !== selectedTaskId) return undefined;
+    scrollToTask.current = null;
+    const timer = setTimeout(() => {
+      document.querySelector(`.todo-content [data-task-id="${CSS.escape(selectedTaskId)}"]`)?.scrollIntoView?.({ block: "nearest" });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [selectedTaskId]);
   // The clock format for the notification text.
   useEffect(() => {
     try { IpcSender.reminders?.setTimeFormat(prefs.timeFormat); } catch {}
@@ -722,6 +747,13 @@ const TodoContent = ({ children }) => {
   const quickKey = `${selectedTodoMenuType}|${customCategory?.id ?? ""}|${secretUnlocked}|${canStar}`;
   // One quick add for every view (#107): what was typed and chosen stays when the view changes.
   const [quickState, setQuickState] = useState(null);
+  // Photos pasted into it and never added go when the main screen does (#114; main also drops
+  // them at the next start).
+  const quickPhotos = useRef([]);
+  quickPhotos.current = quickState?.photos ?? [];
+  useEffect(() => () => {
+    if (quickPhotos.current.length) photoCall("discard", quickPhotos.current).catch(() => {});
+  }, []);
   // The calendar and timeline's quick add, preselected to their picked day (null: none, e.g. in
   // search or on a locked category). The day is not part of the key: another day moves only an
   // untouched date chip and keeps the chips the user chose.
@@ -745,6 +777,18 @@ const TodoContent = ({ children }) => {
   // In search they show the results, and their summary says so.
   const searchNote = searching ? `검색 결과 ${Object.keys(shownTaskMap).length}개` : null;
   const otherViewProps = { header, catsOf: rowHandlers.catsOf, renderQuickAdd, onTaskContextMenu, onOpenTask, onToggleDone: complete, searchNote };
+
+  // Who a photo belongs to, for the viewer opened from 설정 > 사진: the task's name and its first
+  // shown category's colour.
+  useEffect(() => {
+    setPhotoTaskLookup((tid) => {
+      const task = taskMap?.[tid];
+      if (!task) return null;
+      const first = catsOf(task)[0];
+      return { title: task.title, color: first ? categoryColor(first) : null };
+    });
+  }, [taskMap, catsOf]);
+  useEffect(() => () => setPhotoTaskLookup(null), []);
 
   const selection = useMemo(
     () => ({ selectedTaskId: selectedVisible ? selectedTaskId : null, setSelectedTaskId, openTask, detailRequest, selectedTask, actions, complete: completeTask, categories: categoryList, pickable }),

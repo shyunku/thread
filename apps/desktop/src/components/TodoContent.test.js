@@ -12,6 +12,7 @@ import { SecretSessionProvider, useSecretSession } from "../hooks/useSecretSessi
 import { useTaskSelection } from "./list/taskSelection";
 import Toast from "../molecules/Toast";
 import { HomeLayoutContext, layoutForWidth } from "../layouts/homeLayoutContext";
+import { OPEN_TASK_EVENT, photoTaskInfo } from "./photo/photoStore";
 
 let mockContext;
 jest.mock("react-router-dom", () => ({ useOutletContext: () => mockContext }));
@@ -1051,4 +1052,32 @@ test("refused repeating completion, then folding/unfolding its group, does not f
   expect(container.querySelector('.task-row[data-task-id="repeat"]')).not.toBeNull();
   expect(container.querySelector('.task-row[data-task-id="repeat"]')).not.toHaveClass("rolled");
   errors.mockRestore();
+});
+
+/* ------------------------------ Photos (#114) ------------------------------ */
+test("할 일로 가기 from a photo opens its task; the viewer learns a task's name and colour", () => {
+  view();
+  expect(photoTaskInfo("first")).toEqual({ title: "리뷰 준비", color: "#44c98b" });
+  expect(photoTaskInfo("nope")).toBeNull();
+  act(() => { window.dispatchEvent(new CustomEvent(OPEN_TASK_EVENT, { detail: { tid: "first" } })); });
+  expect(selectionProbe.selectedTaskId).toBe("first");
+});
+
+test("photos pasted into the quick add and never added are discarded when the main screen goes", async () => {
+  const prepare = jest.spyOn(require("../utils/photoImage"), "preparePhoto").mockImplementation(async (file) => ({ name: file.name }));
+  IpcSender.photo = {
+    stage: jest.fn((images, _o, cb) => cb({ success: true, data: images.map((image, i) => ({ photoId: `tq${i}`, stageId: `tq${i}`, state: "ready", photo: { id: `tq${i}`, name: image.name } })) })),
+    discard: jest.fn((_ids, cb) => cb({ success: true, data: true })),
+  };
+  const { container, unmount } = view();
+  const file = new File([new Uint8Array([1])], "a.png", { type: "image/png" });
+  fireEvent.paste(container.querySelector(".tc-quick input"), {
+    clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => file }], getData: () => "" },
+  });
+  await act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); });
+  expect(container.querySelectorAll(".tc-quick .qpc")).toHaveLength(1);
+  unmount();
+  expect(IpcSender.photo.discard).toHaveBeenCalledWith(["tq0"], expect.any(Function));
+  delete IpcSender.photo;
+  prepare.mockRestore();
 });

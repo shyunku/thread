@@ -1,12 +1,13 @@
 import "./TaskRow.scss";
 import { memo, useEffect, useRef, useState } from "react";
 import useClock from "hooks/UseClock";
-import { CheckIcon, MemoIcon, RepeatIcon, ShieldIcon, StarIcon, SubtaskIcon } from "molecules/pickers/icons";
+import { CheckIcon, MemoIcon, PhotoIcon, RepeatIcon, ShieldIcon, StarIcon, SubtaskIcon } from "molecules/pickers/icons";
 import { categoryColor } from "utils/categoryColors";
 import { periodLeft, periodText } from "utils/periodDisplay";
 import { normalRepeat, repeatShortName } from "utils/repeatRule";
 import { taskStart } from "utils/taskPeriod";
 import { dueMs, formatTaskTimes, timeDisplayOptions } from "utils/timeDisplay";
+import { usePhotoCount } from "../photo/photoStore";
 import { highlightParts } from "./listModel";
 import { restoreRow, takeRolled } from "./useTaskCompletion";
 
@@ -46,7 +47,8 @@ function TimeColumn({ due, done, options, task, start }) {
 }
 
 // A row of the list (#102 mock taskRow): check, title, meta line (category, repeat, subtasks,
-// memo), the right time column (always there, so titles line up) and the star. No hover buttons;
+// memo, photos; thin-outline tags since #114, the photo one without a count, "사진 N장" on hover),
+// the right time column (always there, so titles line up) and the star. No hover buttons;
 // the rest is in the task menu. An option of the group's listbox: Enter opens (onSelect), Space
 // completes. catsOf(task) gives the categories to show ([{ id, title, color, secret }], hidden
 // secret ones already left out); `cats` is the fixed list for callers without it. Completing
@@ -73,7 +75,9 @@ function TaskRow({
   const subtasks = Object.values(task.subtasks ?? {});
   const subDone = subtasks.filter((s) => s.done).length;
   const hasMemo = !!String(task.memo ?? "").trim();
-  const hasMeta = !!(first || repeat || subtasks.length || hasMemo || snippet);
+  // Listed photos and the ones still uploading for it (#114).
+  const photoCount = usePhotoCount(task.id, task.photos);
+  const hasMeta = !!(first || repeat || subtasks.length || hasMemo || photoCount || snippet);
   const checked = (done && !unpop) || pop;
 
   // An uncheck that was refused (or never answered) shows the check again.
@@ -184,9 +188,9 @@ function TaskRow({
         {snippet !== null ? (
           <div className="meta snip"><span><Highlighted text={snippet} query={query} /></span></div>
         ) : hasMeta && (
-          <div className="meta">
+          <div className="meta tags">
             {first && (
-              <span className="cat">
+              <span className={"tg cat" + (first.secret ? " secret" : "")}>
                 {first.secret
                   ? <span className="shield" style={{ color: categoryColor(first) }} role="img" aria-label="비밀 카테고리"><ShieldIcon size={12} /></span>
                   : <span className="dot" style={{ background: categoryColor(first) }} />}
@@ -194,9 +198,10 @@ function TaskRow({
                 {cats.length > 1 && <b className="more" data-tip={cats.map((c) => c.title).join(", ")}>+{cats.length - 1}</b>}
               </span>
             )}
-            {repeat && <span className="rep"><RepeatIcon /><i>{repeat}</i></span>}
-            {subtasks.length > 0 && <span className="sub" aria-label={`하위 할 일 ${subDone}/${subtasks.length}`}><SubtaskIcon /><i>{subDone}/{subtasks.length}</i></span>}
-            {hasMemo && <span className="memo" data-tip="메모 있음" aria-label="메모 있음"><MemoIcon /></span>}
+            {repeat && <span className="tg rep"><RepeatIcon /><i>{repeat}</i></span>}
+            {subtasks.length > 0 && <span className="tg sub" aria-label={`하위 할 일 ${subDone}/${subtasks.length}`}><SubtaskIcon /><i>{subDone}/{subtasks.length}</i></span>}
+            {hasMemo && <span className="tg memo" data-tip="메모 있음" aria-label="메모 있음"><MemoIcon /></span>}
+            {photoCount > 0 && <span className="tg photo" data-tip={`사진 ${photoCount}장`} aria-label={`사진 ${photoCount}장`}><PhotoIcon /></span>}
           </div>
         )}
       </div>

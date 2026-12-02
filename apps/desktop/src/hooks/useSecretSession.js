@@ -1,4 +1,5 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { setPhotoSecretSession } from "../components/photo/photoStore";
 import ConfirmDialog from "../molecules/pickers/ConfirmDialog";
 import Toast from "../molecules/Toast";
 import IpcSender from "../utils/IpcSender";
@@ -59,6 +60,8 @@ export function SecretSessionProvider({ uid, children }) {
 
   const lock = useCallback(() => {
     generationRef.current++;
+    // Main stops giving out the secret tasks' photos (#114); a vault lock resets it there too.
+    if (unlockedRef.current) setPhotoSecretSession(false);
     unlockedRef.current = false;
     // An ask still open ends as "not unlocked".
     finishRef.current?.(false);
@@ -159,6 +162,8 @@ export function SecretSessionProvider({ uid, children }) {
       if (ok) {
         unlockedRef.current = true;
         setUnlocked(true);
+        // Right after the verified check: main gives out the secret tasks' photos (#114).
+        setPhotoSecretSession(true);
       }
       return ok;
     });
