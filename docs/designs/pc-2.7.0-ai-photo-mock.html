@@ -1120,6 +1120,45 @@
   .gw-cap { display: flex; flex-direction: column; min-width: 0; padding: 0 2px; line-height: 1.35; text-align: left; }
   .gw-cap b { font-size: 12.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gw-cap small { font-size: 11.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+  /* ---------- Round 3 ---------- */
+  /* Decided: the border light travels slowly around the box (7 s a lap) and the outer glow follows it
+     with the same colours; the glow breathes a little. Round-2 border, glows and sweep are off. */
+  .tc-quick.ai::before, .tc-quick.ai::after, .tc-quick.waiting::after { display: none !important; }
+  .tc-quick.ai:not(.fail) { box-shadow: none; }
+  .qa-ring, .qa-glow, .qa-scan { position: absolute; pointer-events: none; }
+  .qa-ring { inset: 0; border-radius: 10px; padding: 1px; background: conic-gradient(from var(--qa-a), #6294ff5c 0deg, #6294ff 70deg, #a08cff 130deg, #d48cf5 170deg, #a08cff5c 235deg, #6294ff5c 360deg); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: qaRun 7s linear infinite; animation-delay: var(--qa-d, 0s); }
+  .qa-glow { inset: -22px; padding: 22px; border-radius: 30px; -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude; animation: qaGlowBreath 3.6s ease-in-out infinite; }
+  .qa-glow b { position: absolute; inset: 22px; border-radius: 10px; background: conic-gradient(from var(--qa-a), transparent 0deg, #6294ff 70deg, #a08cff 130deg, #d48cf5 170deg, transparent 235deg); filter: blur(11px); animation: qaRun 7s linear infinite; animation-delay: var(--qa-d, 0s); }
+  @keyframes qaGlowBreath { 0%, 100% { opacity: .42; } 50% { opacity: .66; } }
+  /* Open item 1: the waiting state. */
+  .qa-scan { inset: 0; border-radius: 10px; background: linear-gradient(100deg, transparent 35%, #a08cff38 50%, transparent 65%); background-size: 260% 100%; animation: qaSweep 1.5s linear infinite; }
+  .tc-quick.w-fast .qa-ring, .tc-quick.w-fast .qa-glow b { animation-duration: 1.4s; }
+  .tc-quick.w-fast .qa-glow { animation: none; opacity: .72; }
+  .tc-quick.w-stop .qa-ring, .tc-quick.w-pulse .qa-ring { animation: none; background: linear-gradient(100deg, #6294ff, #a08cff 55%, #d48cf5); }
+  .tc-quick.w-stop .qa-glow { display: none; }
+  .tc-quick.w-pulse .qa-glow b { animation: none; background: linear-gradient(100deg, #6294ff, #a08cff 55%, #d48cf5); }
+  .tc-quick.w-pulse .qa-glow { animation: qaPulse .9s ease-in-out infinite; }
+  @keyframes qaPulse { 0%, 100% { opacity: .15; } 50% { opacity: .7; } }
+  .tc-quick .qa-in, .tc-quick .qa-chips, .tc-quick .qa-phline { position: relative; }
+
+  /* Decided: the row indicators as small tags with tighter spacing; their look is open item 2. */
+  .task-row .meta.tags-fill, .task-row .meta.tags-outline { gap: 4px; }
+  .task-row .meta.tags-cat { gap: 8px; }
+  .task-row .meta .tg { gap: 4px; }
+  .task-row .meta.tags-fill .tg, .task-row .meta.tags-outline .tg { height: 18px; padding: 0 6px; border-radius: 5px; font-size: 11.5px; }
+  .task-row .meta.tags-fill .tg { background: #ffffff10; }
+  .task-row .meta.tags-outline .tg { box-shadow: inset 0 0 0 1px #ffffff21; }
+  .task-row .meta.tags-cat .tg.cat { height: 18px; padding: 0 7px 0 6px; border-radius: 9px; background: color-mix(in srgb, var(--cc) 17%, transparent); color: color-mix(in srgb, var(--cc) 62%, #ffffff); font-size: 11.5px; }
+  .task-row .meta.tags-cat .tg.cat .dot { display: none; }
+  .task-row .meta .tg svg { flex: none; }
+  /* 촘촘 (한 줄), as TaskRow.scss: no meta line, the category dot before the title. */
+  .task-row .ic-cat { display: none; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; }
+  .task-row.compact { min-height: 44px; }
+  .task-row.compact .meta { display: none; }
+  .task-row.compact .ic-cat { display: inline-block; }
+  .task-row.compact .rcol .left { display: none; }
+  .task-row.compact > .tx, .task-row.compact > .rcol { align-self: center; }
 </style>
 </head>
 <body>
@@ -1316,14 +1355,16 @@ I.up = sv('<path d="M6 15l6-6 6 6"/>', 14);
 I.back = sv('<path d="M15 6l-6 6 6 6"/>', 16, 2);
 
 // ---------- State ----------
-// Decided (round 1, 2026-12-02): the "AI" chip first in the chips row, Ctrl J turns the mode on and off;
-// a blue-to-purple border with a glow animation; the scanning light with "해석하는 중…"; a centred confirm
-// window where everything is editable (several tasks: each row opens the same editor); photo chips inside
-// the box on their own line above the input; photos at the bottom of the memo box; the row's photo icon
-// without a count, separators after the category; 설정 > 사진 with a "모든 사진 보기" gallery, newest first.
-// Open (round 2): glow, memo, phchip, sep, galwin, galcap.
+// Decided (rounds 1-2, 2026-12-02): the "AI" chip first in the chips row, Ctrl J turns the mode on
+// and off; the blue-to-purple border light travels slowly around the border with the outer glow
+// following it (subtle breathing); a centred confirm window where everything is editable, subtasks
+// and memo folded as chips with a one-line preview, the category chip opens the category menu (no
+// separate +); photo chips (thumbnail + name) on the box's first line; photos at the bottom of the
+// memo box; the row indicators as small tags with tighter spacing, the photo icon without a count;
+// 설정 > 사진 "모든 사진 보기" as a large window over settings, newest first, task name + date under
+// each photo. Open (round 3): wait (how the waiting state differs), tag (the tags' look).
 const s = {
-  glow: 'breath', memo: 'box', phchip: 'file', sep: 'dot', galwin: 'modal', galcap: 'both',
+  wait: 'stop', tag: 'fill', density: 'normal', memo: 'fold', phchip: 'file', galwin: 'modal', galcap: 'both',
   ai: true, aiSeen: true, phase: 'idle', fail: null, failAt: 0, kickAt: 0, res: null, never: false, confirmOn: true, notice: false, pk: null,
   qa: { text: TEXT1, photos: ['q1'] },
   tasks: TASKS0.map(x => ({ start: null, made: day0(2026, 11, 20), ph: [], ...x })), sel: 't1', dstate: 'normal',
@@ -1333,6 +1374,7 @@ const s = {
   pcCopy: true, aiAttach: false, undo: null, cap: '', showNew: false, scrollTo: 'today',
 };
 const task = id => s.tasks.find(x => x.id === id);
+task('t2').rep = '매주';
 const curModel = () => s.custom[s.co] ? (s.customVal[s.co] || '직접 입력') : s.model[s.co];
 const togTip = on => `${on ? 'AI 모드 끄기' : 'AI 모드 켜기'} · Ctrl J`;
 
@@ -1374,21 +1416,20 @@ function rcol(t) {
   const left = !rem ? '' : over ? `<span class="left over">${spanTxt(t.end - NOW)} 지남</span>` : t.start > NOW ? `<span class="left soon">${spanTxt(t.start - NOW)} 뒤 시작</span>` : `<span class="left">${spanTxt(t.end - NOW)} 뒤 종료</span>`;
   return `<div class="rcol"><span class="when ${over ? 'over' : ''}">${md(t.start, y)} ~ ${md(t.end, y)}</span>${left}</div>`;
 }
-// The meta line: category, then subtasks · memo · photo (decided: the photo icon has no count; the
-// separator is open item 4).
+// The meta line as tags (decided): category, repeat, subtasks, memo, photo (no count). Their look is open
+// item 2. 촘촘 (한 줄) hides the line and shows the category dot before the title, as the app.
 function metaHtml(t) {
   const c = CATS[t.cat];
-  const cat = `<span class="cat">${catMark(c)}<b>${c.title}</b></span>`;
-  const items = [];
-  if (t.subs) items.push(`<span>${I.sub}<i>${t.subs.filter(x => x[1]).length}/${t.subs.length}</i></span>`);
-  if (t.memo) items.push(`<span data-tip="메모 있음">${I.memo}</span>`);
-  if (t.ph.length) items.push(`<span class="rm is-new" data-tip="사진 ${t.ph.length}장">${I.photo(12)}</span>`);
-  const sep = s.sep === 'dot' ? '<i class="msep">·</i>' : s.sep === 'bar' ? '<i class="msep bar"></i>' : '';
-  return `<div class="meta sep-${s.sep}" ${items.length ? 'data-osep' : ''}>${cat}${items.map(x => sep + x).join('')}</div>`;
+  const tags = [`<span class="tg cat" style="--cc:${c.color}">${catMark(c)}<b>${c.title}</b></span>`];
+  if (t.rep) tags.push(`<span class="tg">${I.repeat}<i>${t.rep}</i></span>`);
+  if (t.subs) tags.push(`<span class="tg">${I.sub}<i>${t.subs.filter(x => x[1]).length}/${t.subs.length}</i></span>`);
+  if (t.memo) tags.push(`<span class="tg" data-tip="메모 있음">${I.memo}</span>`);
+  if (t.ph.length) tags.push(`<span class="tg rm is-new" data-tip="사진 ${t.ph.length}장">${I.photo(12)}</span>`);
+  return `<div class="meta tags-${s.tag}" data-otag>${tags.join('')}</div>`;
 }
 function taskRow(t) {
-  return `<div class="task-row ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
-    <div class="tx"><div class="t">${esc(t.t)}</div>${metaHtml(t)}</div>
+  return `<div class="task-row ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''} ${s.density === 'compact' ? 'compact' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
+    <div class="tx"><div class="t"><i class="ic-cat" style="background:${CATS[t.cat].color}"></i>${esc(t.t)}</div>${metaHtml(t)}</div>
     ${rcol(t)}<button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 19)}</button></div>`;
 }
 const GROUPS = [['over', '기한 지남'], ['today', '오늘'], ['tomorrow', '내일'], ['week', '이번 주'], ['next', '다음 주'], ['later', '나중에'], ['none', '기한 없음']];
@@ -1417,14 +1458,16 @@ function phChip(id) {
 function quickAdd() {
   const on = s.ai, waiting = on && s.phase === 'wait', failing = on && s.phase === 'fail';
   const photos = s.phchip === 'none' ? [] : s.qa.photos;
-  const shake = failing && Date.now() - s.failAt < 440, kick = on && s.glow === 'once' && Date.now() - s.kickAt < 1100;
-  const cls = ['tc-quick', on ? 'ai' : '', on && !waiting && !failing ? 'gl-' + s.glow : '', waiting ? 'waiting' : '', failing ? 'fail' : '', shake ? 'shake' : '', kick ? 'kick' : ''].join(' ');
+  const shake = failing && Date.now() - s.failAt < 440;
+  const cls = ['tc-quick', on ? 'ai' : '', waiting ? 'waiting w-' + s.wait : '', failing ? 'fail' : '', shake ? 'shake' : ''].join(' ');
+  // The light keeps its place across re-renders (one lap = 7 s).
+  const lights = on && !failing ? `<i class="qa-glow"><b></b></i><i class="qa-ring"></i>${waiting && (s.wait === 'scan' || s.wait === 'stop') ? '<i class="qa-scan"></i>' : ''}` : '';
   const lead = on ? `<button class="qa-plus ai" data-act="qaadd" data-tip="AI로 해석해서 추가 · Enter">${I.spark(17)}</button>` : `<button class="qa-plus" data-act="qaadd" data-tip="할 일 추가">${I.plus()}</button>`;
   const right = waiting ? `<span class="qa-waittx is-new">해석하는 중…<span class="c"><kbd>Esc</kbd> 취소</span></span>` : `<kbd class="qa-kbd" data-tip="${on ? 'AI 모드 켜고 끄기' : '할 일 추가 칸으로'}">${on ? 'Ctrl J' : 'Ctrl N'}</kbd>`;
   const chipAi = `<button class="qa-chip qa-aitog ${on ? 'on' : ''} is-new" data-act="aitog" data-tip="${togTip(on)}">${I.spark(13)}<span>AI</span></button>`;
   const line = photos.length ? `<div class="qa-phline is-new" data-ostrip>${photos.map(phChip).join('')}</div>` : '';
   const tip = failing ? `<div class="qa-tip is-new" role="alert">${I.alert(14)}<span>${FAILS[s.fail]}</span>${s.fail === 'key' ? '<span class="lnk" data-act="failset">설정 &gt; AI</span>' : ''}</div>` : '';
-  return `<div class="${cls}" data-qa>${line}
+  return `<div class="${cls}" data-qa style="--qa-d:${-Math.round(performance.now() % 7000)}ms">${lights}${line}
     <div class="qa-in">${lead}<input data-fk="qa" placeholder="${on ? '말하듯 적거나 사진을 붙여 넣으세요' : '할 일 추가'}" spellcheck="false" autocomplete="off" value="${esc(s.qa.text)}" ${waiting ? 'readonly' : ''}>${right}</div>
     <div class="qa-chips">${chipAi}<span class="qa-chip">${I.cal}<span>날짜</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div>${tip}</div>`;
 }
@@ -1439,8 +1482,9 @@ const dateChip = (x, i) => x.end != null
   ? `<span class="qa-chip on ${pkOn('date:' + i)}" data-act="pkopen" data-k="date" data-i="${i}" data-pka="date:${i}" data-tip="날짜 · 시간 · 기간 고르기">${I.cal}<span>${dateTxt(x)}</span><span class="qa-x" data-act="cfdatex" data-i="${i}" data-tip="날짜 빼기">${I.close(12)}</span></span>`
   : `<span class="qa-chip ${pkOn('date:' + i)}" data-act="pkopen" data-k="date" data-i="${i}" data-pka="date:${i}">${I.cal}<span>날짜</span></span>`;
 const repChip = (x, i) => `<span class="qa-chip ${x.rep ? 'on' : ''} ${pkOn('rep:' + i)}" data-act="pkopen" data-k="rep" data-i="${i}" data-pka="rep:${i}">${I.repeat}<span>${x.rep ? repName(x) : '반복'}</span></span>`;
-const catChips = (x, i) => x.cats.map(id => { const c = CATS[id]; return `<span class="qa-chip on" data-act="pkopen" data-k="cat" data-i="${i}" data-pka="cat:${i}">${qaDot(c)}<span>${c.title}</span><span class="qa-x" data-act="cfcatx" data-i="${i}" data-c="${id}" data-tip="카테고리 빼기">${I.close(12)}</span></span>`; }).join('')
-  + `<span class="qa-chip ${pkOn('catadd:' + i)}" data-act="pkopen" data-k="cat" data-i="${i}" data-pka="catadd:${i}" data-tip="카테고리 고르기">${x.cats.length ? I.plus(13) : '<span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span>'}</span>`;
+const catChips = (x, i) => x.cats.length
+  ? x.cats.map(id => { const c = CATS[id]; return `<span class="qa-chip on ${pkOn('cat:' + i)}" data-act="pkopen" data-k="cat" data-i="${i}" data-pka="cat:${i}" data-tip="카테고리 고르기 · 더하거나 빼기">${qaDot(c)}<span>${c.title}</span><span class="qa-x" data-act="cfcatx" data-i="${i}" data-c="${id}" data-tip="카테고리 빼기">${I.close(12)}</span></span>`; }).join('')
+  : `<span class="qa-chip ${pkOn('cat:' + i)}" data-act="pkopen" data-k="cat" data-i="${i}" data-pka="cat:${i}"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span>`;
 const subsList = (x, i) => x.subs.map((t, j) => `<div class="aic-sub"><i class="b"></i><input class="aic-si" data-fk="cfs:${i}:${j}" value="${esc(t)}" placeholder="하위 할 일" spellcheck="false" autocomplete="off"><button class="aic-sx" data-act="cfsubx" data-i="${i}" data-j="${j}" data-tip="빼기">${I.close(12)}</button></div>`).join('')
   + `<button class="aic-sub add" data-act="cfsubadd" data-i="${i}">${I.plus(13)}<span>하위 할 일 추가</span></button>`;
 const memoTa = (x, i) => `<textarea class="aic-memo" data-fk="cfm:${i}" rows="1" placeholder="메모를 적어 두세요" spellcheck="false">${esc(x.memo)}</textarea>`;
@@ -1779,39 +1823,25 @@ const SIMS = {
   paste: () => { showStrip(); pastePhoto(); }, photoOnly: () => scAi('', ['q2']),
   dUp: () => { showDetail(); s.dstate = 'uploading'; }, dFail: () => { showDetail(); s.dstate = 'failed'; }, dQuota: () => { showDetail(); s.dstate = 'quota'; }, dNormal: () => { showDetail(); s.dstate = 'normal'; },
   view: () => { showDetail(); s.dstate = 'normal'; openViewer('p3', 'task:t1'); },
-  setph: () => { closeAll(); s.settings = 'photo'; }, galopen: showGal, viewExp: () => { showGal(); openViewer('p16', 'gal'); },
+  setph: () => { closeAll(); s.settings = 'photo'; }, galopen: showGal,
+  dense0: () => { showList(); s.density = 'normal'; }, dense1: () => { showList(); s.density = 'compact'; }, viewExp: () => { showGal(); openViewer('p16', 'gal'); },
 };
 
-// ---------- Notes (round 2: only the new open choices) ----------
+// ---------- Notes (round 3: only the new open choices) ----------
+const showTags = () => { closeAll(); s.scrollTo = 'over'; };
 const OPTS = [
-  { key: 'glow', at: '.tc-quick:not(.waiting)', title: 'AI 모드 테두리 빛의 움직임', show: showAiBar, sim: [['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['wait', '해석하는 중'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류'], ['setai', '설정 > AI'], ['qrshow', 'QR 보여 주기'], ['qrload', 'QR 불러오기']],
-    items: [['none', '기존 (멈춘 빛)', '1차 시안처럼 테두리와 바깥 빛이 가만히 있음', 'old'],
-      ['breath', '천천히 숨쉬는 빛', '바깥 빛이 3초쯤마다 은은하게 커졌다 작아짐. 해석하는 중의 훑는 빛과 헷갈리지 않음', 'rec'],
-      ['run', '테두리를 도는 빛', '밝은 점이 테두리를 따라 4초에 한 바퀴. 가장 눈에 띄지만 해석하는 중과 비슷해 보임', ''],
-      ['once', '켤 때 한 번 번짐', 'AI를 켜는 순간 한 번 크게 빛나고 멈춘 빛으로. 가장 조용함', '']] },
-  { key: 'memo', at: '[data-omemo]', title: '확인 창의 하위 할 일 · 메모', show: showConfirm, sim: [['one', '1개'], ['many', '여러 개'], ['edit', '여러 개 고치는 중'], ['pkdate', '날짜 고르기'], ['direct', '다시 보지 않기 뒤']],
-    items: [['kv', '기존 모양', '1차 시안처럼 이름 옆에 글만. 고칠 수는 있지만 칸으로 안 보임', 'old'],
-      ['box', '상세 패널처럼', '"하위 할 일" · "메모" 제목 아래 상세와 같은 상자. 메모는 여러 줄 칸 + 글자 수', 'rec'],
-      ['form', '왼쪽 이름 + 오른쪽 칸', '날짜 · 반복 · 카테고리 · 하위 할 일 · 메모를 표처럼 한 줄씩. 가지런하지만 창이 길어짐', ''],
-      ['fold', '접어 두기', '칩 줄에 "하위 할 일" · "메모" 칩, 평소엔 한 줄 미리보기. 누르면 펼쳐서 고침', '']] },
-  { key: 'phchip', at: '[data-ostrip]', title: '할 일 추가 칸 안 사진 칩', show: showStrip, sim: [['paste', '사진 더 붙여 넣기'], ['photoOnly', '사진만'], ['dUp', '상세: 올리는 중'], ['dFail', '올리지 못함'], ['dQuota', '공간 부족'], ['view', '크게 보기']],
-    items: [['none', '기능 없음', '칸에 사진을 붙여 넣을 수 없음', 'old'],
-      ['sq', '작은 정사각 썸네일', '32px 사진만 나란히, 모서리에 ×. 사진은 잘 보이지만 글 한 줄보다 높음', ''],
-      ['file', '썸네일 + 이름', '작은 사진 + 파일 이름 + 크기. 입력 칸 첫 줄처럼 낮고 어떤 사진인지 보임', 'rec'],
-      ['pill', '다른 칩과 같은 모양', '날짜 · 반복 칩과 같은 모양에 동그란 사진. 칩 줄이 위아래 두 줄처럼 보임', '']] },
-  { key: 'sep', at: '[data-osep]', title: '목록 줄 표시 사이 구분자', show: showList,
-    items: [['none', '기존 (간격만)', '카테고리 · 하위 할 일 · 메모 · 사진 표시를 간격으로만 나눔', 'old'],
-      ['dot', '흐린 가운뎃점', '앱의 다른 글("만든 날 · 마지막 수정")과 같은 구분자', 'rec'],
-      ['bar', '흐린 세로선', '얇은 세로선. 아이콘끼리는 깔끔하지만 앱의 다른 곳에는 없는 모양', '']] },
-  { key: 'galwin', at: '[data-ogalwin]', title: '"모든 사진 보기" 창의 모양', show: showGal, sim: [['setph', '설정 > 사진'], ['galopen', '모든 사진 보기'], ['viewExp', '원본 없는 사진 크게 보기']],
-    items: [['none', '기능 없음', '설정 > 사진에 사용량과 설정만', 'old'],
-      ['modal', '설정 위 큰 창', '설정 위에 넓은 창. Esc나 ×로 설정에 돌아감', 'rec'],
-      ['full', '앱 크기로 덮기', '크게 보기처럼 창 전체를 덮음. 한 번에 사진이 가장 많이 보임', ''],
-      ['os', '따로 뜨는 창', 'Windows 창으로 따로 열려 할 일을 보면서 둘 수 있음. 새 창이라 만들 것이 많음', '']] },
-  { key: 'galcap', at: '[data-ogalcap]', title: '모든 사진: 사진 아래 글', show: showGal,
-    items: [['none', '기능 없음', '사진만. 할 일 · 날짜는 마우스를 올려야 보임', 'old'],
-      ['date', '날짜만', '사진 아래 "12.02"', ''],
-      ['both', '할 일 이름 + 날짜', '묶지 않은 대신 어느 할 일의 사진인지 바로 보임', 'rec']] },
+  { key: 'wait', at: '.tc-quick.waiting', title: '"해석하는 중"을 평소 AI 모드와 구분하기', show: scWait,
+    sim: [['wait', '해석하는 중'], ['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류'], ['one', '확인 1개'], ['many', '확인 여러 개'], ['pkdate', '날짜 고르기'], ['direct', '다시 보지 않기 뒤'], ['setai', '설정 > AI'], ['qrshow', 'QR 보여 주기'], ['qrload', 'QR 불러오기']],
+    items: [['scan', '기존 (훑는 빛만 더함)', '2차처럼 칸 안을 빛이 훑고, 테두리 빛은 평소처럼 계속 돎', 'old'],
+      ['fast', '테두리 빛이 빨라짐', '훑는 빛 없이 테두리 빛과 바깥 빛이 1.4초에 한 바퀴로 빨라짐', ''],
+      ['stop', '테두리 빛이 멈추고 칸을 훑음', '도는 빛이 멈춰 테두리 전체가 고르게 빛나고, 칸 안을 빛이 훑음. 평소(도는 빛)와 가장 다름', 'rec'],
+      ['pulse', '테두리 전체가 깜빡임', '도는 빛이 멈추고 테두리와 바깥 빛이 한꺼번에 빠르게 밝아졌다 어두워짐', '']] },
+  { key: 'tag', at: '[data-otag]', title: '목록 줄 표시를 태그로 보일 때 모양', show: showTags,
+    sim: [['dense0', '보통 두 줄'], ['dense1', '촘촘 한 줄'], ['paste', '사진 더 붙여 넣기'], ['photoOnly', '사진만'], ['dUp', '상세: 올리는 중'], ['dFail', '올리지 못함'], ['dQuota', '공간 부족'], ['view', '크게 보기'], ['setph', '설정 > 사진'], ['galopen', '모든 사진 보기'], ['viewExp', '원본 없는 사진 크게 보기']],
+    items: [['none', '기존 (태그 없이 간격만)', '지금 앱처럼 아이콘과 글을 12px 간격으로만 나눔', 'old'],
+      ['fill', '흐린 채움', '모두 같은 흐린 바탕의 작은 태그. 비밀 카테고리 검색 결과의 "숨김" 태그와 같은 모양', 'rec'],
+      ['outline', '얇은 테두리', '바탕 없이 얇은 선만. 가볍지만 작은 글씨 옆에서 선이 많아 보임', ''],
+      ['cat', '카테고리만 색 태그', '카테고리는 제 색으로 옅게 채우고, 나머지는 바탕 없는 태그. 카테고리가 가장 눈에 띔', '']] },
 ];
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
@@ -2055,7 +2085,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.7.0 AI · 사진 시안 선택 (2차)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.7.0 AI · 사진 시안 선택 (3차)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
