@@ -1,7 +1,7 @@
 import "./Photo.settings.scss";
 import { useEffect, useRef, useState } from "react";
 import PhotoGallery from "../../components/photo/PhotoGallery";
-import { photoCall, photoSize, requestOpenTask } from "../../components/photo/photoStore";
+import { photoCall, photoSize, requestOpenTask, usePhotoChangeVersion } from "../../components/photo/photoStore";
 import { AlertIcon, FolderIcon, PhotoIcon, ShieldIcon } from "../../molecules/pickers/icons";
 import Toast from "../../molecules/Toast";
 import { SettingsButton, SettingsCard, SettingsPage, SettingsRow, SettingsSection, Skeleton, Toggle } from "./SettingsUI";
@@ -55,6 +55,7 @@ const SettingPhoto = ({ modalRef }) => {
   const [usage, setUsage] = useState(null); // null while loading, or { error }
   const [settings, setSettings] = useState(null);
   const [gallery, setGallery] = useState(false);
+  const changed = usePhotoChangeVersion();
 
   useEffect(() => {
     if (!open) {
@@ -66,6 +67,13 @@ const SettingPhoto = ({ modalRef }) => {
     photoCall("settings").then((data) => live && setSettings(data ?? {}), () => live && setSettings((old) => old ?? { error: true }));
     return () => { live = false; };
   }, [open]);
+  // Photos deleted (모든 사진) or put back: the numbers again.
+  useEffect(() => {
+    if (!changed) return undefined;
+    let live = true;
+    photoCall("usage").then((data) => live && setUsage(data ?? {}), () => {});
+    return () => { live = false; };
+  }, [changed]);
 
   const reload = () => photoCall("settings").then(setSettings).catch(() => {});
   const save = (patch) => {

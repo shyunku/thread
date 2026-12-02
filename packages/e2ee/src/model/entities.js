@@ -22,6 +22,8 @@ const mutationTopics = new Set([
   // written by the desktop main process after the encrypted upload (it holds the photo keys).
   "task/removeTaskPhoto",
   "task/addTaskPhotos",
+  // The undo of a delete: photos this device took off put back where they were (main only).
+  "task/restoreTaskPhotos",
   "task/expireTaskPhotos",
   "task/replaceTaskPhotoBlob",
   "task/createSubtask",
@@ -161,6 +163,30 @@ function command(topic, args, view) {
       if (typeof b !== "string") throw Error("INVALID_PHOTO");
       if (!list.some((p) => p.id === b)) throw Error("PHOTO_NOT_FOUND");
       return make("task", a, "patch", { photos: list.filter((p) => p.id !== b) });
+    }
+    // (task id, [{ photo, after, before, index }]): photos taken off this task put back, in the
+    // order given (the latest removal first). Each goes after the photo it followed, else before
+    // the one it preceded, else at its old place; one the task lists again is skipped. Up to
+    // PHOTO_ROW_MAX, like restores.
+    case "task/restoreTaskPhotos": {
+      const row = findRow(view, "task", a);
+      if (!liveRow(row)) throw Error("ENTITY_DELETED");
+      if (!Array.isArray(b) || !b.length || b.length > photos.PHOTO_ROW_MAX) throw Error("INVALID_PHOTO");
+      const list = photos.rowPhotos(row.fields).slice(), ids = new Set(list.map((p) => p.id));
+      let added = 0;
+      for (const item of b) {
+        if (!item || typeof item !== "object") throw Error("INVALID_PHOTO");
+        const photo = photos.checkPhoto(item.photo);
+        if (ids.has(photo.id)) continue;
+        const after = list.findIndex((p) => p.id === item.after), before = list.findIndex((p) => p.id === item.before);
+        const old = Number.isSafeInteger(item.index) && item.index >= 0 ? item.index : list.length;
+        list.splice(after >= 0 ? after + 1 : before >= 0 ? before : Math.min(old, list.length), 0, photo);
+        ids.add(photo.id);
+        added++;
+      }
+      if (!added) throw Error("PHOTO_EXISTS");
+      if (list.length > photos.PHOTO_ROW_MAX) throw Error("PHOTO_LIMIT");
+      return make("task", a, "patch", { photos: list });
     }
     // (task id, [photo ids], time): the full images were removed from the server (done over a
     // year); only the previews stay.

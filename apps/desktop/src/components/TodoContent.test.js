@@ -12,7 +12,7 @@ import { SecretSessionProvider, useSecretSession } from "../hooks/useSecretSessi
 import { useTaskSelection } from "./list/taskSelection";
 import Toast from "../molecules/Toast";
 import { HomeLayoutContext, layoutForWidth } from "../layouts/homeLayoutContext";
-import { OPEN_TASK_EVENT, photoTaskInfo } from "./photo/photoStore";
+import { OPEN_TASK_EVENT, deletePhotos, photoTaskInfo } from "./photo/photoStore";
 
 let mockContext;
 jest.mock("react-router-dom", () => ({ useOutletContext: () => mockContext }));
@@ -1137,4 +1137,37 @@ describe("AI mode: adding without the confirm window", () => {
     // No photo was pasted: nothing to put in.
     expect(IpcSender.req.task.addTask.mock.calls[0][0].photos).toEqual([]);
   });
+});
+
+test("a deleted photo: the notice '사진을 삭제했습니다' with 되돌리기 and Ctrl Z, also over the settings; a secret one goes with the lock", async () => {
+  IpcSender.photo = {
+    remove: jest.fn((_t, _p, cb) => cb({ success: true, data: true })),
+    restore: jest.fn((items, cb) => cb({ success: true, data: { restored: items, failed: [] } })),
+  };
+  view();
+  await act(async () => { await deletePhotos([{ taskId: "first", photoId: "pd1" }]); });
+  expect(notice()).toHaveTextContent("사진을 삭제했습니다되돌리기Ctrl Z");
+  expect(notice()).toHaveClass("over");
+  expect(notice().querySelector(".un-i.photo")).not.toBeNull();
+  // Ctrl Z works while the settings window is open (a photo deleted in 모든 사진).
+  const modal = document.createElement("div");
+  modal.className = "modal active";
+  document.body.appendChild(modal);
+  ctrlZ();
+  modal.remove();
+  await act(async () => {});
+  expect(IpcSender.photo.restore).toHaveBeenCalledWith([{ taskId: "first", photoId: "pd1" }], expect.any(Function));
+  // Several at once.
+  await act(async () => { await deletePhotos([{ taskId: "first", photoId: "pd2" }, { taskId: "repeat", photoId: "pd3" }]); });
+  expect(notice()).toHaveTextContent("사진 2장을 삭제했습니다");
+  fireEvent.click(undoButton());
+  await act(async () => {});
+  expect(IpcSender.photo.restore).toHaveBeenLastCalledWith([{ taskId: "first", photoId: "pd2" }, { taskId: "repeat", photoId: "pd3" }], expect.any(Function));
+  // A secret task's photo: the notice goes when the lock closes.
+  await unlockSecrets();
+  await act(async () => { await deletePhotos([{ taskId: "secret-task", photoId: "pd4", secret: true }]); });
+  expect(notice()).toHaveTextContent("사진을 삭제했습니다");
+  act(() => secretProbe.lock());
+  expect(notice()).toBeNull();
+  delete IpcSender.photo;
 });

@@ -32,7 +32,9 @@
   }
 
   .un-i { display: grid; place-items: center; width: 16px; flex: none; color: var(--success); }
-  .un-i.del { color: var(--muted); }
+  .un-i.del, .un-i.photo { color: var(--muted); }
+  // A photo deleted in the viewer or in 모든 사진 (#114): over those windows and the settings.
+  &.over { z-index: 950; }
   .un-i.add { color: #cbbfff; }
   .un-msg { display: flex; min-width: 0; }
   .un-nm { font-weight: 600; }

@@ -143,6 +143,8 @@ export function installPhotoPreviewIpc(IpcSender, params = new URLSearchParams()
   const pasted = new Map(); // id → { name, size, width, height, preview, full, added_at }
   const queue = new Map(); // photoId → state view
   let seq = 0, secretOpen = false;
+  // Photos deleted in the preview (its task rows stay as they are; the gallery leaves them out).
+  const removed = new Set();
   const settings = { copy: true, folder: "C:\\Users\\haneul\\Pictures\\Thread", defaultFolder: "C:\\Users\\haneul\\Pictures\\Thread", customFolder: false, attachAi: false, copyError: null };
   const dstate = params.get("dstate");
   if (["uploading", "failed", "quota", "limit"].includes(dstate)) {
@@ -187,7 +189,12 @@ export function installPhotoPreviewIpc(IpcSender, params = new URLSearchParams()
     discard: (ids, callback) => { ids.forEach((id) => pasted.delete(id)); answer(callback, true); },
     remove: (_taskId, id, callback) => {
       if (queue.delete(id)) emit({ photoId: id, state: "removed" });
+      removed.add(id);
       answer(callback, true);
+    },
+    restore: (items, callback) => {
+      const restored = (items ?? []).filter((it) => removed.delete(it.photoId)).map(({ taskId, photoId }) => ({ taskId, photoId }));
+      answer(callback, { restored, failed: [] });
     },
     retry: (id, callback) => {
       const view = queue.get(id);
@@ -211,15 +218,17 @@ export function installPhotoPreviewIpc(IpcSender, params = new URLSearchParams()
     },
     download: (_id, _options, callback) => answer(callback, { saved: false }),
     gallery: (callback) => {
-      const photos = Object.keys(PH).filter((id) => PH[id].task && !PH[id].pending && (secretOpen || !isSecret(PH[id].task))).map((id) => {
+      const photos = Object.keys(PH).filter((id) => PH[id].task && !PH[id].pending && !removed.has(id)).map((id) => {
         const p = PH[id], t = taskOf(p.task);
+        // Locked: a secret photo's place only.
+        if (isSecret(t.tid) && !secretOpen) return { photoId: id, secret: true, locked: true, addedAt: p.at, size: p.kb * KB, expired: !!p.exp };
         return { photoId: id, taskId: t.tid, title: t.title, done: !!t.done, addedAt: p.at, mime: "image/jpeg", width: 2560, height: 1920, size: p.kb * KB,
-          name: p.n, expired: !!p.exp, secret: isSecret(t.tid), hasLocalOriginal: p.exp ? p.local !== false : true, state: "synced", tasks: 1 };
+          name: p.n, expired: !!p.exp, secret: isSecret(t.tid), hasLocalOriginal: p.exp ? p.local !== false : true, state: "synced", tasks: 1, taskIds: [t.tid] };
       }).sort((a, b) => b.addedAt - a.addedAt);
       answer(callback, { photos });
     },
     usage: (callback) => {
-      const listed = Object.keys(PH).filter((id) => PH[id].task && !PH[id].pending);
+      const listed = Object.keys(PH).filter((id) => PH[id].task && !PH[id].pending && !removed.has(id));
       const used = params.get("full") === "1" ? GB : listed.reduce((sum, id) => sum + PH[id].kb * KB, 0);
       answer(callback, { used, limit: GB, blobCount: listed.length * 2, count: listed.length, expiredCount: listed.filter((id) => PH[id].exp).length, localOnly: 0, offline: false });
     },

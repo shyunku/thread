@@ -15,10 +15,11 @@ const isUndoKey = (event) =>
   (event.code === "KeyZ" || event.key?.toLowerCase() === "z");
 
 // Returns { notice, show, undo, dismissDone, clear }.
-// - show({ kind: "done" | "del" | "add", name, count, target: { tid, sid }, secret, undo }) shows it for
+// - show({ kind: "done" | "del" | "add" | "photo", name, count, target: { tid, sid }, secret, over, undo }) shows it for
 //   a change just sent and returns settle(ok) for that change's answer: a refused change takes
 //   the notice away, and an undo pressed before the answer waits for it (it runs only once the
-//   change went through). Without `undo` the notice has no 되돌리기.
+//   change went through). Without `undo` the notice has no 되돌리기. `over`: it shows over the photo
+//   windows and the settings (a photo deleted there), and Ctrl+Z works over them too.
 // - undo() takes the shown change back, once.
 // - dismissDone(tid, sid) lets it go when that task (or subtask) is unchecked by hand.
 // - clear(which, { cancel }) drops it at once, without the way out (the lock closed, another
@@ -48,11 +49,11 @@ export default function useUndoNotice() {
     timer.current = setTimeout(() => entry.current === e && drop(), LEAVE_TIME);
   }, [drop]);
 
-  const show = useCallback(({ kind, name, count = 1, target = {}, secret = false, undo = null }) => {
+  const show = useCallback(({ kind, name, count = 1, target = {}, secret = false, over = false, undo = null }) => {
     clearTimeout(timer.current);
     const e = { seq: ++seq.current, kind, target, secret, undo, ok: false, wanted: false, used: false, leaving: false };
     entry.current = e;
-    setNotice({ seq: e.seq, kind, name: name ?? "", count, canUndo: !!undo, leaving: false });
+    setNotice({ seq: e.seq, kind, name: name ?? "", count, over, canUndo: !!undo, leaving: false });
     timer.current = setTimeout(() => leave(e), NOTICE_TIME);
     return (ok) => {
       waiting.current.delete(e);
@@ -98,20 +99,23 @@ export default function useUndoNotice() {
   }, [cancelWaiting]);
 
   // Ctrl+Z while it can be undone; text fields keep their own undo, and an open popup, dialog or
-  // modal keeps the keys.
+  // modal keeps the keys (an `over` notice: only popups other than the photo windows).
   const armed = !!notice && notice.canUndo && !notice.leaving;
+  const over = !!notice?.over;
   useEffect(() => {
     if (!armed) return undefined;
     const onKey = (event) => {
       if (event.defaultPrevented || event.isComposing || event.repeat || !isUndoKey(event)) return;
       if (isEditable(event.target) || isEditable(document.activeElement)) return;
-      if (openPopupCount() > 0 || document.querySelector(".modal.active")) return;
+      if (over) {
+        if (openPopupCount() > document.querySelectorAll("[data-photo-layer]").length) return;
+      } else if (openPopupCount() > 0 || document.querySelector(".modal.active")) return;
       event.preventDefault();
       undo();
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [armed, undo]);
+  }, [armed, over, undo]);
 
   return useMemo(() => ({ notice, show, undo, dismissDone, clear }), [notice, show, undo, dismissDone, clear]);
 }

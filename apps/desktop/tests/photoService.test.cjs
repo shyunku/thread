@@ -46,7 +46,7 @@ test("the IPC contract: preload, main and the service name the same photo action
  assert.deepEqual(REQUEST_TOPICS.filter(t=>t.startsWith("photo/")),ACTIONS.map(a=>"photo/"+a));
  assert.equal(EVENT_TOPICS.includes("photo/state"),true);
  assert.equal(REQUEST_TOPICS.includes("task/removeTaskPhoto"),true);
- for(const internal of ["task/addTaskPhotos","task/expireTaskPhotos","task/replaceTaskPhotoBlob"])assert.equal(REQUEST_TOPICS.includes(internal),false);
+ for(const internal of ["task/addTaskPhotos","task/restoreTaskPhotos","task/expireTaskPhotos","task/replaceTaskPhotoBlob"])assert.equal(REQUEST_TOPICS.includes(internal),false);
 });
 
 test("main checks prepared images by their headers; add queues them encrypted with the key kept in main",async t=>{
@@ -88,7 +88,10 @@ test("the renderer's lists carry no key or blob id; a secret task's photos only 
  assert.deepEqual(view.tasks.find(x=>x.tid==="s").photos,[{id:s.id}]);
  assert.equal((await f.ask("image",s.id,{})).data.code,"SECRET_LOCKED");
  assert.equal((await f.ask("download",s.id,{})).data.code,"SECRET_LOCKED");
- assert.deepEqual((await f.ask("gallery")).data.photos.map(p=>p.photoId),[a.id]);
+ // Locked, the gallery has only the secret photo's place: no task, name or image.
+ assert.deepEqual((await f.ask("gallery")).data.photos,[{photoId:s.id,secret:true,locked:true,addedAt:s.added_at,size:s.size,expired:false},
+  {photoId:a.id,taskId:"a",title:"A",done:false,addedAt:a.added_at,mime:"image/jpeg",width:2000,height:1500,size:a.size,name:a.name,expired:false,
+   secret:false,hasLocalOriginal:true,state:"synced",tasks:1,taskIds:["a"]}]);
  // A locked renderer cannot copy a secret task's photo into another task by its id.
  f.s.observe(f.entry,f.lists());
  assert.deepEqual(f.s.prepare(f.entry,"task/addTask",[{tid:"leak",title:"L",photos:[{id:s.id},{id:a.id}]}]).args[0].photos,[a]);
@@ -98,7 +101,7 @@ test("the renderer's lists carry no key or blob id; a secret task's photos only 
  assert.deepEqual((await f.ask("secretSession",true)).data,{unlocked:true});
  assert.equal(f.s.rendererLists(f.entry,f.lists()).tasks.find(x=>x.tid==="s").photos[0].name,s.name);
  assert.equal((await f.ask("image",s.id,{})).success,true);
- assert.equal((await f.ask("gallery")).data.photos.length,2);
+ assert.equal((await f.ask("gallery")).data.photos.filter(p=>!p.locked).length,2);
  f.s.locked(f.entry);
  assert.equal((await f.ask("image",s.id,{})).data.code,"SECRET_LOCKED");
 });
@@ -215,4 +218,106 @@ test("the copy pass downloads what it needs: plain files for normal tasks, only 
  const swept=await f.ask("sweep");
  assert.equal(swept.success,true);assert.equal(typeof swept.data.cacheRemoved,"number");
  assert.equal(f.store.meta().lastSweepAt>0,true);
+});
+
+test("delete and undo: a photo back where it was, several across tasks in one undo, after the task changed meanwhile",async t=>{
+ const f=service(t),p1=await sealedPhoto(f,1),p2=await sealedPhoto(f,2),p3=await sealedPhoto(f,3),q1=await sealedPhoto(f,4);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p1,p2,p3]}]);
+ f.app.mutate("task/addTask",[{tid:"b",title:"B",photos:[q1]}]);
+ const ids=tid=>(f.task(tid).photos||[]).map(p=>p.id);
+ assert.equal((await f.ask("remove","a",p2.id)).success,true);
+ assert.deepEqual(ids("a"),[p1.id,p3.id]);
+ assert.deepEqual((await f.ask("restore",[{taskId:"a",photoId:p2.id}])).data,{restored:[{taskId:"a",photoId:p2.id}],failed:[]});
+ assert.deepEqual(f.task("a").photos,[p1,p2,p3]);
+ // Once only.
+ assert.equal((await f.ask("restore",[{taskId:"a",photoId:p2.id}])).data.code,"PHOTO_NOT_FOUND");
+ // Several from several tasks (the gallery's 삭제), back in their old order.
+ for(const [tid,id] of [["a",p1.id],["a",p3.id],["b",q1.id]])assert.equal((await f.ask("remove",tid,id)).success,true);
+ assert.deepEqual(ids("a"),[p2.id]);assert.deepEqual(ids("b"),[]);
+ const many=(await f.ask("restore",[{taskId:"a",photoId:p1.id},{taskId:"a",photoId:p3.id},{taskId:"b",photoId:q1.id}])).data;
+ assert.equal(many.restored.length,3);assert.deepEqual(many.failed,[]);
+ assert.deepEqual(f.task("a").photos,[p1,p2,p3]);assert.deepEqual(f.task("b").photos,[q1]);
+ // The task changed meanwhile (renamed, a photo added, the one before it gone): it goes before
+ // the photo it preceded.
+ await f.ask("remove","a",p2.id);
+ f.app.mutate("task/updateTaskTitle",["a","A2"]);
+ const p5=await sealedPhoto(f,5);f.app.mutate("task/addTaskPhotos",["a",[p5]]);
+ f.app.mutate("task/removeTaskPhoto",["a",p1.id]);
+ await f.ask("restore",[{taskId:"a",photoId:p2.id}]);
+ assert.deepEqual(ids("a"),[p2.id,p3.id,p5.id]);
+ assert.equal(f.task("a").title,"A2");
+ // Only what this run took off, only into the task it came from; a deleted task cannot take it back.
+ assert.equal((await f.ask("restore",[{taskId:"a",photoId:q1.id}])).data.code,"PHOTO_NOT_FOUND");
+ await f.ask("remove","b",q1.id);f.app.mutate("task/deleteTask",["b"]);
+ assert.equal((await f.ask("restore",[{taskId:"b",photoId:q1.id}])).data.code,"ENTITY_DELETED");
+ await f.ask("remove","a",p3.id);
+ const part=(await f.ask("restore",[{taskId:"b",photoId:q1.id},{taskId:"a",photoId:p3.id}])).data;
+ assert.deepEqual(part.restored,[{taskId:"a",photoId:p3.id}]);assert.deepEqual(part.failed,[{taskId:"b",photoId:q1.id,code:"ENTITY_DELETED"}]);
+ assert.equal((await f.ask("restore",[])).data.code,"INVALID_PHOTO");
+ // The blobs stayed on the server all along.
+ for(const p of [p1,p2,p3,q1])assert.equal(f.server.blobs.has(p.full),true);
+});
+
+test("an upload deleted before it finished is parked, goes back to its queue on undo and is dropped at the next start",async t=>{
+ const f=service(t);f.app.mutate("task/addTask",[{tid:"a",title:"A"}]);
+ const [up]=(await f.ask("add","a",[prepared(1)])).data;
+ assert.equal((await f.ask("remove","a",up.photoId)).success,true);
+ assert.equal(f.store.getQueue(up.photoId).state,"parked");
+ assert.equal(f.events.at(-1)[1].state,"removed");
+ assert.deepEqual((await f.ask("states")).data,[]);
+ assert.deepEqual((await f.ask("gallery")).data.photos,[]);
+ await f.s.runQueue(f.entry);
+ assert.equal((f.task("a").photos||[]).length,0);
+ assert.equal((await f.ask("restore",[{taskId:"a",photoId:up.photoId}])).success,true);
+ assert.equal(f.store.getQueue(up.photoId).state,"queued");
+ await f.s.runQueue(f.entry);
+ assert.deepEqual(f.task("a").photos.map(p=>p.id),[up.photoId]);
+ // Deleted while its upload runs: the upload stops there; the undo uploads it again.
+ const [mid]=(await f.ask("add","a",[prepared(2)])).data;
+ const put=f.client.put;
+ f.client.put=async(id,bytes,progress)=>{f.client.put=put;const answer=await put(id,bytes,progress);await f.ask("remove","a",mid.photoId);return answer;};
+ await f.s.runQueue(f.entry);
+ assert.equal(f.store.getQueue(mid.photoId).state,"parked");
+ assert.equal(f.task("a").photos.length,1);
+ await f.ask("restore",[{taskId:"a",photoId:mid.photoId}]);await f.s.runQueue(f.entry);
+ assert.deepEqual(f.task("a").photos.map(p=>p.id),[up.photoId,mid.photoId]);
+ // One left parked by an earlier run of the app goes at the next start.
+ const [left]=(await f.ask("add","a",[prepared(3)])).data;
+ await f.ask("remove","a",left.photoId);
+ const item=f.store.getQueue(left.photoId);
+ f.store.putQueue({...item,owner:{...item.owner,session:"old-run"}});
+ const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};f.entry.photos=null;
+ next.observe(f.entry,f.lists());
+ assert.equal(f.store.getQueue(left.photoId),null);
+});
+
+test("a secret task's photo is deleted and put back only while the secret categories are open",async t=>{
+ const f=service(t),s1=await sealedPhoto(f,1);
+ f.app.mutate("category/createCategory",[{cid:"sec",title:"S",secret:true}]);
+ f.app.mutate("task/addTask",[{tid:"s",title:"S",photos:[s1],categories:["sec"]}]);
+ assert.equal((await f.ask("remove","s",s1.id)).data.code,"SECRET_LOCKED");
+ f.entry.verifiedAt=Date.now();
+ await f.ask("secretSession",true);
+ assert.equal((await f.ask("remove","s",s1.id)).success,true);
+ await f.ask("secretSession",false);
+ assert.equal((await f.ask("restore",[{taskId:"s",photoId:s1.id}])).data.code,"SECRET_LOCKED");
+ assert.deepEqual(f.task("s").photos,[]);
+ await f.ask("secretSession",true);
+ assert.equal((await f.ask("restore",[{taskId:"s",photoId:s1.id}])).success,true);
+ assert.deepEqual(f.task("s").photos,[s1]);
+});
+
+test("the plain copy goes with a deleted photo and comes back with its undo",async t=>{
+ const f=service(t),plain=await sealedPhoto(f,1);
+ f.app.mutate("task/addTask",[{tid:"a",title:"영수증",photos:[plain]}]);
+ f.settings.photoCopy=true;
+ const folder=path.join(f.dir,"Pictures","Thread");
+ await f.s.runCopies(f.entry);
+ assert.equal(fs.readdirSync(folder).length,1);
+ await f.ask("remove","a",plain.id);
+ assert.deepEqual(await f.s.runCopies(f.entry),{written:0,removed:1});
+ assert.equal(fs.readdirSync(folder).length,0);
+ await f.ask("restore",[{taskId:"a",photoId:plain.id}]);
+ assert.deepEqual(await f.s.runCopies(f.entry),{written:1,removed:0});
+ assert.deepEqual(fs.readFileSync(path.join(folder,fs.readdirSync(folder)[0])),image(1));
 });

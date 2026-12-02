@@ -91,3 +91,32 @@ test("the secret session goes to main", async () => {
   setPhotoSecretSession(false);
   expect(secretSession.mock.calls.map((c) => c[0])).toEqual([true, false]);
 });
+
+test("deletePhotos hides at once, sends each, and its undo puts back only what went; a refused undo hides again and says so", async () => {
+  const Toast = require("molecules/Toast").default;
+  const error = jest.spyOn(Toast, "error").mockImplementation(() => {});
+  const { deletePhotos, isPhotoHidden, setPhotoNoticeHandler } = require("./photoStore");
+  const settle = jest.fn();
+  let info = null;
+  setPhotoNoticeHandler((value) => { info = value; return settle; });
+  IpcSender.photo = {
+    remove: jest.fn((taskId, _p, callback) => callback(taskId === "locked" ? { success: false, data: { code: "SECRET_LOCKED" } } : { success: true, data: true })),
+    restore: jest.fn((items, callback) => callback({ success: true, data: { restored: [items[0]], failed: [{ ...items[1], code: "ENTITY_DELETED" }] } })),
+  };
+  const pending = deletePhotos([{ taskId: "da", photoId: "d1" }, { taskId: "db", photoId: "d2" }, { taskId: "locked", photoId: "d3" }], { count: 3 });
+  expect(isPhotoHidden("da", "d1")).toBe(true);
+  expect(info).toMatchObject({ count: 3, taskId: "da", secret: false });
+  const deleted = await pending;
+  expect(deleted).toEqual([{ taskId: "da", photoId: "d1" }, { taskId: "db", photoId: "d2" }]);
+  expect(isPhotoHidden("locked", "d3")).toBe(false);
+  expect(error).toHaveBeenCalledWith("비밀 카테고리 잠금을 풀어야 해요.");
+  expect(settle).toHaveBeenCalledWith(true);
+  info.undo();
+  await Promise.resolve(); await Promise.resolve();
+  expect(IpcSender.photo.restore).toHaveBeenCalledWith(deleted, expect.any(Function));
+  expect(isPhotoHidden("da", "d1")).toBe(false);
+  expect(isPhotoHidden("db", "d2")).toBe(true);
+  expect(error).toHaveBeenLastCalledWith("지워진 할 일이에요.");
+  setPhotoNoticeHandler(null);
+  error.mockRestore();
+});

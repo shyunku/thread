@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { openModal } from "molecules/Modal";
+import Toast from "molecules/Toast";
 import IpcSender from "utils/IpcSender";
 import { pastedImages, preparePhoto } from "utils/photoImage";
 
@@ -208,6 +209,113 @@ export const SETTINGS_PAGE_EVENT = "thread:settings-page";
 export function openSettingsPage(page) {
   window.dispatchEvent(new CustomEvent(SETTINGS_PAGE_EVENT, { detail: { page } }));
   openModal("SETTINGS");
+}
+
+/* ------------------------------ Deleting ------------------------------ */
+// A photo deleted from a task (#114 photo deletion): it leaves the screens at once (a hidden
+// task/photo pair, until the lists drop it), the main screen's undo notice says "사진을 삭제했습니다"
+// with 되돌리기 (Ctrl Z), and the undo puts it back where it was (photo/restore). Main keeps what it
+// took off for this run; the blobs stay on the server until no task has listed them for 30 days.
+const HIDE_MS = 20000;
+const hidden = new Map(); // "taskId/photoId" → timer
+let hiddenVersion = 0;
+const hiddenListeners = new Set();
+const hiddenChanged = () => {
+  hiddenVersion++;
+  hiddenListeners.forEach((fn) => fn());
+};
+const pairKey = (taskId, photoId) => `${taskId}/${photoId}`;
+function hidePair(taskId, photoId) {
+  const key = pairKey(taskId, photoId);
+  clearTimeout(hidden.get(key));
+  hidden.set(key, setTimeout(() => { hidden.delete(key); hiddenChanged(); }, HIDE_MS));
+}
+function showPair(taskId, photoId) {
+  const key = pairKey(taskId, photoId);
+  clearTimeout(hidden.get(key));
+  hidden.delete(key);
+}
+export const isPhotoHidden = (taskId, photoId) => hidden.has(pairKey(taskId, photoId));
+// Re-renders when a deleted photo is hidden or shown again.
+export function usePhotoHidden() {
+  return useSyncExternalStore((fn) => {
+    hiddenListeners.add(fn);
+    return () => hiddenListeners.delete(fn);
+  }, () => hiddenVersion);
+}
+
+// Bumped after deletes and undos: 설정 > 사진's numbers and 모든 사진 load again.
+let changeVersion = 0;
+const changeListeners = new Set();
+const photosChanged = () => {
+  changeVersion++;
+  changeListeners.forEach((fn) => fn());
+};
+export function usePhotoChangeVersion() {
+  return useSyncExternalStore((fn) => {
+    changeListeners.add(fn);
+    return () => changeListeners.delete(fn);
+  }, () => changeVersion);
+}
+
+// The main screen's undo notice (TodoContent sets it): fn({ count, secret, taskId, undo }) shows it
+// and returns settle(ok) for the change's answer, as useUndoNotice's show does.
+let noticeHandler = null;
+export function setPhotoNoticeHandler(fn) {
+  noticeHandler = typeof fn === "function" ? fn : null;
+}
+export function showPhotoNotice(info) {
+  return noticeHandler ? noticeHandler(info) : null;
+}
+
+// Puts deleted photos back ([{ taskId, photoId }]).
+export function restorePhotos(items) {
+  const list = (items ?? []).filter((it) => it && it.taskId && it.photoId);
+  if (!list.length) return Promise.resolve(null);
+  for (const it of list) showPair(it.taskId, it.photoId);
+  hiddenChanged();
+  return photoCall("restore", list.map(({ taskId, photoId }) => ({ taskId, photoId }))).then((result) => {
+    for (const it of result?.failed ?? []) hidePair(it.taskId, it.photoId);
+    if (result?.failed?.length) Toast.error(photoErrorText(result.failed[0].code, "사진을 되돌리지 못했어요."));
+    hiddenChanged();
+    photosChanged();
+    return result;
+  }, (error) => {
+    Toast.error(photoErrorText(error?.message, "사진을 되돌리지 못했어요."));
+    photosChanged();
+    return null;
+  });
+}
+
+// Deletes photos from their tasks ([{ taskId, photoId, secret? }]) at once, with the undo notice.
+// count: how many photos the notice names (a photo several tasks list is one). Resolves to the
+// task/photo pairs deleted.
+export async function deletePhotos(items, { count } = {}) {
+  const list = (items ?? []).filter((it) => it && it.taskId && it.photoId);
+  if (!list.length) return [];
+  for (const it of list) hidePair(it.taskId, it.photoId);
+  hiddenChanged();
+  const deleted = [];
+  const settle = showPhotoNotice({
+    count: count ?? list.length, taskId: list[0].taskId, secret: list.some((it) => it.secret), undo: () => { void restorePhotos(deleted); },
+  });
+  let refused = null;
+  for (const it of list) {
+    try {
+      await photoCall("remove", it.taskId, it.photoId);
+      deleted.push({ taskId: it.taskId, photoId: it.photoId });
+    } catch (error) {
+      showPair(it.taskId, it.photoId);
+      refused = refused ?? error?.message ?? "PHOTO_ACTION_FAILED";
+    }
+  }
+  if (refused) {
+    hiddenChanged();
+    Toast.error(photoErrorText(refused, "사진을 삭제하지 못했어요."));
+  }
+  settle?.(deleted.length > 0);
+  photosChanged();
+  return deleted;
 }
 
 /* ------------------------------ Text ------------------------------ */

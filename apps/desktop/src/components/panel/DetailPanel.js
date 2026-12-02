@@ -69,8 +69,9 @@ function TitleField({ task, drafts }) {
 // next edit. A longer memo (an older version, the phone) is never cut: it only takes deletions
 // (maxLength does that) until it is under.
 // Photos (#114): a picture pasted here (no text in the paste) is attached to the task; the task's
-// photos show in a grid at the bottom of the memo box (MemoPhotos). color: the category colour.
-function MemoField({ task, drafts, color }) {
+// photos show in a grid at the bottom of the memo box (MemoPhotos). color: the category colour;
+// secret: the task is in a secret category.
+function MemoField({ task, drafts, color, secret }) {
   const { actions } = useTaskSelection();
   const photos = useMemoPhotos(task);
   const ref = useRef(null);
@@ -151,7 +152,7 @@ function MemoField({ task, drafts, color }) {
             }
           }}
         />
-        <MemoPhotos task={task} tiles={photos.tiles} color={color} />
+        <MemoPhotos task={task} tiles={photos.tiles} color={color} secret={secret} />
       </div>
       <div className={"rp-memo-foot" + (draft.length >= MEMO_MAX ? " full" : "")}>
         {note && <span className="note">{note}</span>}
@@ -345,7 +346,7 @@ export default function DetailPanel({ task, catsOf, prefs, canStar = true, draft
       <SubtaskList task={task} canSort={canStar} />
 
       <div className="rp-block-h">메모</div>
-      <MemoField task={task} drafts={drafts} color={cats[0] ? categoryColor(cats[0]) : null} />
+      <MemoField task={task} drafts={drafts} color={cats[0] ? categoryColor(cats[0]) : null} secret={cats.some((c) => c.secret)} />
 
       {created && (
         <div className="rp-stamp">만든 날 {created}{updated ? ` · 마지막 수정 ${updated}` : ""}</div>

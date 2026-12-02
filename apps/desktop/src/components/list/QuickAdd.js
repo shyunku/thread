@@ -10,9 +10,10 @@ import AiNotice from "../ai/AiNotice";
 import { aiCall, aiFailure, aiView, loadAiSettings, nameOf, openAiSettings, PROVIDER_NAMES, saveAiSettings, useAiSettings } from "../ai/aiStore";
 import { aiDrafts, entriesOf } from "../ai/aiTasks";
 import {
-  PHOTO_LIMIT, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState, usePhotoPreview,
-  usePhotoStates,
+  PHOTO_LIMIT, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState, showPhotoNotice,
+  usePhotoPreview, usePhotoStates,
 } from "../photo/photoStore";
+import { NOTICE_TIME } from "../useUndoNotice";
 import { categoryColor } from "utils/categoryColors";
 import { TODO_MENU_TYPE } from "utils/menuFilters";
 import { periodChipText } from "utils/periodDisplay";
@@ -223,6 +224,34 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     } finally {
       preparing.current -= take.length;
     }
+  };
+  // 사진 삭제 in the viewer (#114): the chip goes with the undo notice ("사진을 삭제했습니다"), which
+  // can put it back where it was; the staged photo is discarded once it no longer can.
+  const deleteChip = (id) => {
+    const index = photosRef.current.indexOf(id);
+    if (index < 0) return;
+    setPhotos((list) => list.filter((x) => x !== id));
+    let back = false;
+    const timer = setTimeout(() => { if (!back) photoCall("discard", [id]).catch(() => {}); }, NOTICE_TIME + 1000);
+    const settle = showPhotoNotice({
+      count: 1, taskId: null, secret: false,
+      undo: () => {
+        back = true;
+        clearTimeout(timer);
+        setPhotos((list) => {
+          if (list.includes(id)) return list;
+          if (list.length >= PHOTO_LIMIT) {
+            photoCall("discard", [id]).catch(() => {});
+            Toast.warn(photoErrorText("PHOTO_LIMIT"));
+            return list;
+          }
+          const next = [...list];
+          next.splice(Math.min(index, next.length), 0, id);
+          return next;
+        });
+      },
+    });
+    settle?.(true);
   };
   const dropPhoto = (id) => {
     if (ai.phase === "wait") return;
@@ -584,8 +613,13 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           {failure.settings && <button type="button" className="lnk" onClick={openAiSettings}>설정 &gt; AI</button>}
         </div>
       )}
-      {viewing !== null && photos.includes(viewing) && (
-        <PhotoViewer items={viewerItems} index={photos.indexOf(viewing)} onClose={() => setViewing(null)} />
+      {viewing !== null && (
+        <PhotoViewer
+          items={viewerItems}
+          index={Math.max(0, photos.indexOf(viewing))}
+          onClose={() => setViewing(null)}
+          onDelete={(item) => deleteChip(item.photoId)}
+        />
       )}
       {notice && (
         <AiNotice

@@ -47,9 +47,10 @@ async function rekey(item,kind,store){
 // queue). deps: {store, client, mutate(topic,args) -> Promise, emit(view), now()}.
 async function processItem(item,{store,client,mutate,emit=()=>{},now=Date.now}){
  let current={...item,state:"uploading",uploaded:{preview:false,full:false,...item.uploaded}};
- // While an upload runs the user can remove the photo (its record goes) or a quick add can give it
- // its task (the owner changes): the stored record wins after every wait.
- const live=()=>{const stored=store.getQueue(current.photoId);if(!stored)return false;current={...current,owner:stored.owner};return true;};
+ // While an upload runs the user can remove the photo (its record goes, or is parked for the undo
+ // notice) or a quick add can give it its task (the owner changes): the stored record wins after
+ // every wait.
+ const live=()=>{const stored=store.getQueue(current.photoId);if(!stored||stored.owner?.parked)return false;current={...current,owner:stored.owner};return true;};
  const save=next=>{if(!live())return null;next={...next,owner:current.owner};store.putQueue(next);emit(itemView(next));return next;};
  emit(itemView(current,0));
  try{

@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import prefsReducer from "../../store/prefsSlice";
 import Toast from "../../molecules/Toast";
 import IpcSender from "../../utils/IpcSender";
-import { OPEN_TASK_EVENT } from "../../components/photo/photoStore";
+import { OPEN_TASK_EVENT, setPhotoNoticeHandler } from "../../components/photo/photoStore";
 import SettingPhoto, { usageLine, usageView } from "./Photo.settings";
 
 const GB = 1024 * 1024 * 1024;
@@ -97,7 +97,9 @@ test("모든 사진: newest first with the task and date, the shield and the exp
   fireEvent.click(screen.getByRole("button", { name: "모든 사진 보기" }));
   await flush();
   const gallery = screen.getByRole("dialog", { name: "모든 사진" });
-  expect(gallery.querySelector(".gw-h")).toHaveTextContent("모든 사진4장 · 최신순");
+  expect(gallery.querySelector(".gw-h b")).toHaveTextContent("모든 사진");
+  expect(gallery.querySelector(".gw-h b + span")).toHaveTextContent("4장");
+  expect(within(gallery).getByRole("radio", { name: "최신순" })).toHaveAttribute("aria-checked", "true");
   const tiles = [...gallery.querySelectorAll(".gw-ph")];
   expect(tiles.map((t) => t.querySelector(".gw-cap").textContent)).toEqual(["팀 회의 회의록 정리12.02", "건강 검진 결과 확인11.25", "제주 여행25.07.28", "제주 여행25.07.20"]);
   expect(tiles[1].querySelector(".gal-sh")).not.toBeNull();
@@ -146,4 +148,97 @@ test("the gallery says when there are none or when it cannot load", async () => 
   fireEvent.click(screen.getByRole("button", { name: "모든 사진 보기" }));
   await flush();
   expect(screen.getByRole("dialog", { name: "모든 사진" })).toHaveTextContent("사진을 불러오지 못했어요.");
+});
+
+const MB = 1024 * 1024;
+const SIZED = [
+  { ...GALLERY[0], size: 1.7 * MB },
+  { ...GALLERY[1], size: 1.0 * MB },
+  { ...GALLERY[2], size: 48 * 1024 },
+  { ...GALLERY[3], size: 22 * 1024 },
+  { photoId: "gb", taskId: "z1", title: "가을 여행 계획", done: true, addedAt: at(2026, 10, 12), width: 2560, height: 1920, size: 2.3 * MB, name: "단풍.jpg",
+    expired: false, secret: false, hasLocalOriginal: true, state: "synced", taskIds: ["z1", "z1-copy"] },
+];
+
+test("고르기: checkboxes, picked ones in blue, sizes, N장 선택 · size, 삭제 at once with the undo notice; 크기 순; 취소 and Esc leave it", async () => {
+  IpcSender.photo.gallery.mockImplementation((callback) => callback({ success: true, data: { photos: SIZED } }));
+  IpcSender.photo.remove = jest.fn((_t, _p, callback) => callback({ success: true, data: true }));
+  const notices = [];
+  setPhotoNoticeHandler((info) => { notices.push(info); return jest.fn(); });
+  await view();
+  fireEvent.click(screen.getByRole("button", { name: "모든 사진 보기" }));
+  await flush();
+  let gallery = screen.getByRole("dialog", { name: "모든 사진" });
+  const caps = () => [...screen.getByRole("dialog").querySelectorAll(".gw-cap small")].map((el) => el.textContent);
+  expect(caps()[0]).toBe("12.02");
+  // 크기 순: largest first, sizes under each.
+  fireEvent.click(within(gallery).getByRole("radio", { name: "크기 순" }));
+  expect([...gallery.querySelectorAll(".gw-cap b")].map((el) => el.textContent)[0]).toBe("가을 여행 계획");
+  expect(caps()).toEqual(["10.12 · 2.3MB", "12.02 · 1.7MB", "11.25 · 1.0MB", "25.07.28 · 48KB", "25.07.20 · 22KB"]);
+  fireEvent.click(within(gallery).getByRole("radio", { name: "최신순" }));
+  fireEvent.click(within(gallery).getByRole("button", { name: "고르기" }));
+  gallery = screen.getByRole("dialog", { name: "삭제할 사진 고르기" });
+  expect(gallery.querySelector(".gw-h b")).toHaveTextContent("삭제할 사진 고르기");
+  expect(gallery.querySelectorAll(".gw-ck")).toHaveLength(5);
+  expect(caps()[0]).toBe("12.02 · 1.7MB");
+  const foot = () => gallery.querySelector(".gw-foot");
+  expect(foot()).toHaveTextContent("0장 선택삭제한 사진은 할 일에서도 빠져요.삭제");
+  expect(within(foot()).getByRole("button", { name: "삭제" })).toBeDisabled();
+  const tile = (title, n = 0) => within(gallery).getAllByRole("button", { name: `${title} 사진 고르기` })[n];
+  fireEvent.click(tile("팀 회의 회의록 정리"));
+  fireEvent.click(tile("가을 여행 계획"));
+  expect(tile("팀 회의 회의록 정리")).toHaveClass("sel");
+  expect(tile("팀 회의 회의록 정리")).toHaveAttribute("aria-pressed", "true");
+  expect(foot().querySelector(".gw-n")).toHaveTextContent("2장 선택 · 4.0MB");
+  expect(foot()).not.toHaveTextContent("미리보기만 남은 사진은");
+  fireEvent.click(tile("제주 여행", 1));
+  expect(foot().querySelector(".gw-n")).toHaveTextContent("3장 선택 · 4.0MB");
+  expect(foot()).toHaveTextContent("삭제한 사진은 할 일에서도 빠져요. 미리보기만 남은 사진은 작아서 공간이 거의 늘지 않아요.");
+  // A tile press picks; it does not open the viewer.
+  expect(screen.queryByRole("dialog", { name: /사진 크게 보기/ })).toBeNull();
+  const usageCalls = IpcSender.photo.usage.mock.calls.length;
+  fireEvent.click(within(foot()).getByRole("button", { name: "삭제" }));
+  // Gone at once, still in 고르기 with nothing picked.
+  expect(gallery.querySelectorAll(".gw-ph")).toHaveLength(2);
+  await flush();
+  // Every task that lists a photo loses it; one notice for the three photos.
+  expect(IpcSender.photo.remove.mock.calls.map((c) => [c[0], c[1]])).toEqual([["t1", "g1"], ["y1", "g4"], ["z1", "gb"], ["z1-copy", "gb"]]);
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toMatchObject({ count: 3 });
+  expect(IpcSender.photo.usage.mock.calls.length).toBeGreaterThan(usageCalls);
+  expect(foot().querySelector(".gw-n")).toHaveTextContent("0장 선택");
+  // 취소 leaves 고르기; in it, Esc leaves it first.
+  fireEvent.click(within(gallery).getByRole("button", { name: "취소" }));
+  expect(screen.getByRole("dialog", { name: "모든 사진" })).toBeInTheDocument();
+  fireEvent.click(within(screen.getByRole("dialog", { name: "모든 사진" })).getByRole("button", { name: "고르기" }));
+  fireEvent.keyDown(document.activeElement, { key: "Escape" });
+  expect(screen.getByRole("dialog", { name: "모든 사진" })).toBeInTheDocument();
+  setPhotoNoticeHandler(null);
+});
+
+test("while the secret categories are locked their photos are locked places: no image or name, never picked", async () => {
+  IpcSender.photo.gallery.mockImplementation((callback) => callback({ success: true, data: { photos: [
+    { ...GALLERY[0], photoId: "g7", taskId: "t7", taskIds: ["t7"] },
+    { photoId: "gs", secret: true, locked: true, addedAt: at(2026, 11, 25), size: 1024 * 1024, expired: false },
+  ] } }));
+  await view();
+  fireEvent.click(screen.getByRole("button", { name: "모든 사진 보기" }));
+  await flush();
+  const gallery = screen.getByRole("dialog", { name: "모든 사진" });
+  const place = gallery.querySelectorAll(".gw-ph")[1];
+  expect(place).toHaveClass("locked");
+  expect(place.querySelector(".img")).toBeNull();
+  expect(place.querySelector(".gw-cap")).toHaveTextContent("비밀 카테고리11.25");
+  expect(place).toHaveAttribute("data-tip", "비밀 카테고리 사진은 열어야 볼 수 있어요");
+  expect(IpcSender.photo.image.mock.calls.some((c) => c[0] === "gs")).toBe(false);
+  fireEvent.click(place);
+  expect(screen.queryByRole("dialog", { name: /사진 크게 보기/ })).toBeNull();
+  fireEvent.click(within(gallery).getByRole("button", { name: "고르기" }));
+  const locked = screen.getByRole("dialog", { name: "삭제할 사진 고르기" }).querySelectorAll(".gw-ph")[1];
+  expect(locked.querySelector(".gw-lock")).not.toBeNull();
+  expect(locked.querySelector(".gw-ck")).toBeNull();
+  expect(locked).toHaveAttribute("data-tip", "비밀 카테고리 사진은 열어야 고를 수 있어요");
+  fireEvent.click(locked);
+  expect(locked).not.toHaveClass("sel");
+  expect(screen.getByRole("dialog").querySelector(".gw-n")).toHaveTextContent("0장 선택");
 });

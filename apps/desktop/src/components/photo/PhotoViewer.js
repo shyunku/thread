@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import Toast from "molecules/Toast";
 import { usePopupLayer } from "molecules/pickers/popupStack";
 import { trapTab } from "molecules/pickers/Popover";
-import { CloseIcon, DownloadIcon, NextIcon, OpenIcon, PrevIcon } from "molecules/pickers/icons";
+import { CloseIcon, DownloadIcon, NextIcon, OpenIcon, PrevIcon, TrashIcon } from "molecules/pickers/icons";
 import { shortDate } from "utils/dateFormat";
 import { formatClockShort } from "utils/timeDisplay";
 import { useDateFormat, useTimeFormat } from "utils/timeFormat";
@@ -28,25 +28,33 @@ export function fitPhoto(width, height, roomW, roomH) {
 const isEditable = (el) => el instanceof Element && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
 // The large viewer (#114 mock .pv): a dark backdrop below the title bar; on top the task's category
-// dot, its name and "2 / 3", 내려받기, 할 일로 가기 → and ×; the picture between ‹ ›; below the file
-// name, the date and time it was added, the size and W × H. ←/→ move, Esc closes (the top layer
-// first, so over 모든 사진 it closes the viewer only).
+// dot, its name and "2 / 3", 할 일로 가기 →, then the bare icons 내려받기 and 사진 삭제 (a round
+// background only on hover or focus) and ×; the picture between ‹ ›; below the file name, the date
+// and time it was added, the size and W × H. ←/→ move, Esc closes (the top layer first, so over
+// 모든 사진 it closes the viewer only).
 // items: [{ photoId, name, size, width, height, addedAt, taskId?, title?, color?, expired?,
 // hasLocalOriginal? }] in order; index: the one to start on. emptyTitle: the name when an item has
-// no task (the quick add's photos). onGoTask(taskId) adds 할 일로 가기.
+// no task (the quick add's photos). onGoTask(taskId) adds 할 일로 가기. onDelete(item) adds 사진 삭제;
+// the caller drops the item from `items`, and the viewer goes on to the next one (the one before
+// at the end) or closes when none is left.
 // Full images are asked for while shown (the preview shows meanwhile) and dropped on close. An
 // expired photo with no original here shows its preview blurred with "미리보기 내려받기"; with the
 // original here the footer says "서버에는 미리보기만 · 이 PC의 원본".
-export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle = "새 할 일에 붙일 사진", onClose, onGoTask }) {
+export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle = "새 할 일에 붙일 사진", onClose, onGoTask, onDelete }) {
   const ref = useRef(null);
   const stageRef = useRef(null);
   const live = useRef(true);
   const count = items.length;
-  const [index, setIndex] = useState(() => Math.max(0, Math.min(count - 1, startAt)));
+  // The photo shown, by id (items can change while open); its place when it leaves the list.
+  const [pos, setPos] = useState(() => {
+    const at0 = Math.max(0, Math.min(count - 1, startAt));
+    return { id: items[at0]?.photoId ?? null, index: at0 };
+  });
   const [images, setImages] = useState({}); // photoId → full image info, or { error }
   const [room, setRoom] = useState(() => ({ width: window.innerWidth - NAV_ROOM, height: window.innerHeight - 42 - 60 - 48 - V_ROOM }));
   const tf = useTimeFormat(), df = useDateFormat();
-  const at = Math.max(0, Math.min(count - 1, index));
+  const found = items.findIndex((it) => it.photoId === pos.id);
+  const at = found >= 0 ? found : Math.max(0, Math.min(count - 1, pos.index));
   const item = items[at] ?? null;
   const id = item?.photoId ?? null;
   const preview = usePhotoPreview(id);
@@ -56,6 +64,13 @@ export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle
     live.current = true;
     return () => { live.current = false; };
   }, []);
+  // The last one deleted: nothing left to show.
+  const empty = count === 0;
+  useEffect(() => {
+    if (empty) onClose?.();
+    // On becoming empty only.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [empty]);
   // Focus comes in (arrow keys and Esc are the viewer's) and goes back to where it was.
   useLayoutEffect(() => {
     const opener = document.activeElement;
@@ -100,7 +115,13 @@ export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
-  const go = (step) => setIndex((i) => Math.max(0, Math.min(count - 1, i + step)));
+  const latest = useRef({ items, at });
+  latest.current = { items, at };
+  const go = (step) => {
+    const { items: list, at: now } = latest.current;
+    const next = Math.max(0, Math.min(list.length - 1, now + step));
+    if (list[next]) setPos({ id: list[next].photoId, index: next });
+  };
   useEffect(() => {
     const onKey = (event) => {
       if (event.defaultPrevented || isEditable(event.target) || event.altKey || event.ctrlKey || event.metaKey) return;
@@ -111,9 +132,9 @@ export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-    // go reads count through setIndex.
+    // go reads the list through `latest`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [count]);
+  }, []);
 
   if (!item) return null;
   const info = images[id];
@@ -132,6 +153,7 @@ export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle
     : full?.offline ? "연결되면 원본을 볼 수 있어요"
     : width && height ? `${width} × ${height}` : "";
 
+  const downloadLabel = blurred ? "미리보기 내려받기" : "내려받기";
   const download = () => {
     photoCall("download", id, { variant: blurred ? "preview" : "original" }).then(
       (result) => { if (result?.saved) Toast.info("사진을 저장했어요."); },
@@ -143,6 +165,7 @@ export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle
     <div
       ref={ref}
       className="pv main-scope no-auto-hover"
+      data-photo-layer=""
       role="dialog"
       aria-modal="true"
       aria-label={`사진 크게 보기: ${item.name ?? ""}`}
@@ -155,14 +178,21 @@ export default function PhotoViewer({ items = [], index: startAt = 0, emptyTitle
           <b>{item.title ?? emptyTitle}</b>
           <span>{at + 1} / {count}</span>
         </div>
-        <button type="button" className="pv-btn" onClick={download}>
-          <DownloadIcon />{blurred ? "미리보기 내려받기" : "내려받기"}
-        </button>
         {item.taskId && onGoTask && (
           <button type="button" className="pv-btn" onClick={() => onGoTask(item.taskId)}>
             할 일로 가기<OpenIcon size={15} />
           </button>
         )}
+        <span className="pv-icons">
+          <button type="button" className="pv-ib" aria-label={downloadLabel} data-tip={downloadLabel} onClick={download}>
+            <DownloadIcon size={17} />
+          </button>
+          {onDelete && (
+            <button type="button" className="pv-ib del" aria-label="사진 삭제" data-tip="사진 삭제" onClick={() => onDelete(item)}>
+              <TrashIcon size={17} />
+            </button>
+          )}
+        </span>
         <button type="button" className="pv-x" aria-label="닫기" data-tip="닫기 · Esc" onClick={() => onClose?.()}>
           <CloseIcon size={20} />
         </button>

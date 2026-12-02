@@ -28,7 +28,7 @@ import ListHeader from "./list/ListHeader";
 import RightPanel, { PanelOpenButton } from "./panel/RightPanel";
 import { PickedDayContext, startOfDay } from "./panel/pickedDay";
 import QuickAdd, { quickAddDefaults } from "./list/QuickAdd";
-import { OPEN_TASK_EVENT, photoCall, refreshPhotoStates, setPhotoTaskLookup, startPhotoStates } from "./photo/photoStore";
+import { OPEN_TASK_EVENT, photoCall, refreshPhotoStates, setPhotoNoticeHandler, setPhotoTaskLookup, startPhotoStates } from "./photo/photoStore";
 import { searchSections, storedOrder } from "./list/listModel";
 import { TaskSelectionContext } from "./list/taskSelection";
 import useTaskCompletion, { forgetRolled, markRolled, restoreRow, riseAway } from "./list/useTaskCompletion";
@@ -340,6 +340,14 @@ const TodoContent = ({ children }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secretUnlocked, clearNotice]);
   useEffect(() => IpcSender.vault?.onLocked?.(null, () => clearNotice()), [clearNotice]);
+  // Deleted photos (#114, photoStore.deletePhotos) use this notice too, from the detail, the viewer
+  // and 설정 > 사진 > 모든 사진 (over those windows).
+  useEffect(() => {
+    setPhotoNoticeHandler(({ count, taskId, secret, undo }) => showNotice({
+      kind: "photo", name: "", count, target: { tid: taskId ?? null }, secret: !!secret, over: true, undo,
+    }));
+    return () => setPhotoNoticeHandler(null);
+  }, [showNotice]);
   const accountKey = syncStatus?.uid ?? null;
   useEffect(() => () => clearNotice(), [accountKey, clearNotice]);
   // A deleted task that was selected is selected again once its restore shows (it has a new id),

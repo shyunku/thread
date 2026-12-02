@@ -4,7 +4,7 @@ import { Provider } from "react-redux";
 import prefsReducer from "store/prefsSlice";
 import Toast from "molecules/Toast";
 import IpcSender from "utils/IpcSender";
-import { OPEN_TASK_EVENT, SETTINGS_PAGE_EVENT, putPhotoState } from "../photo/photoStore";
+import { OPEN_TASK_EVENT, SETTINGS_PAGE_EVENT, putPhotoState, setPhotoNoticeHandler } from "../photo/photoStore";
 import MemoPhotos, { memoPhotoTiles, tileKind, useMemoPhotos } from "./MemoPhotos";
 
 jest.mock("molecules/Modal", () => ({ openModal: jest.fn() }));
@@ -88,24 +88,58 @@ test("a photo opens the viewer over the task's photos; 할 일로 가기 asks th
   expect(screen.queryByRole("dialog", { name: /사진 크게 보기/ })).toBeNull();
 });
 
-test("× asks first, then takes the photo off the task; a refusal puts it back and says so", async () => {
-  const { container } = view({ tiles: memoPhotoTiles(task) });
-  fireEvent.click(screen.getByRole("button", { name: "사진 빼기: 화이트보드 1.jpg" }));
-  expect(screen.getByRole("alertdialog")).toHaveTextContent("사진을 뺄까요?");
-  fireEvent.click(screen.getByRole("button", { name: "취소" }));
-  expect(IpcSender.photo.remove).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByRole("button", { name: "사진 빼기: 화이트보드 1.jpg" }));
-  fireEvent.click(screen.getByRole("button", { name: "빼기" }));
-  expect(IpcSender.photo.remove).toHaveBeenCalledWith("t1", "p2", expect.any(Function));
-  expect(container.querySelectorAll(".rp-ph")).toHaveLength(1);
+test("× (사진 삭제) deletes at once with the undo notice; 되돌리기 puts it back; a refusal shows it again and says so", async () => {
+  const doomed = { id: "tx", title: "지울 할 일", photos: [photo("x1", "하나.jpg", 1), photo("x2", "둘.jpg", 2), photo("x3", "셋.jpg", 3)] };
+  const notices = [];
+  setPhotoNoticeHandler((info) => { notices.push(info); return jest.fn(); });
+  IpcSender.photo.restore = jest.fn((items, callback) => callback({ success: true, data: { restored: items, failed: [] } }));
+  const { container } = view({ task: doomed, tiles: memoPhotoTiles(doomed), secret: true });
+  const x = screen.getByRole("button", { name: "사진 삭제: 둘.jpg" });
+  expect(x).toHaveAttribute("data-tip", "사진 삭제");
+  fireEvent.click(x);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect([...container.querySelectorAll(".rp-ph")].map((el) => el.dataset.photoId)).toEqual(["x1", "x3"]);
+  await flush();
+  expect(IpcSender.photo.remove).toHaveBeenCalledWith("tx", "x2", expect.any(Function));
+  expect(notices).toHaveLength(1);
+  expect(notices[0]).toMatchObject({ count: 1, taskId: "tx", secret: true });
+  // 되돌리기: main puts it back (the row lists it again a moment later); it is no longer hidden.
+  act(() => notices[0].undo());
+  await flush();
+  expect(IpcSender.photo.restore).toHaveBeenCalledWith([{ taskId: "tx", photoId: "x2" }], expect.any(Function));
+  expect(container.querySelectorAll(".rp-ph")).toHaveLength(3);
   const error = jest.spyOn(Toast, "error").mockImplementation(() => {});
   IpcSender.photo.remove.mockImplementationOnce((_t, _p, callback) => callback({ success: false, data: { code: "SYNC_REQUIRED" } }));
-  fireEvent.click(screen.getByRole("button", { name: "사진 빼기: 화이트보드 2.jpg" }));
-  fireEvent.click(screen.getByRole("button", { name: "빼기" }));
+  fireEvent.click(screen.getByRole("button", { name: "사진 삭제: 셋.jpg" }));
+  expect(container.querySelectorAll(".rp-ph")).toHaveLength(2);
   await flush();
-  expect(container.querySelectorAll(".rp-ph")).toHaveLength(1);
+  expect(container.querySelectorAll(".rp-ph")).toHaveLength(3);
   expect(error).toHaveBeenCalledWith("동기화한 뒤에 다시 해 주세요.");
   error.mockRestore();
+  setPhotoNoticeHandler(null);
+});
+
+test("사진 삭제 in the viewer goes on to the next photo, and closes with the last one", async () => {
+  const two = { id: "tv", title: "보기", photos: [photo("v1", "첫.jpg", 1), photo("v2", "둘째.jpg", 2)] };
+  function Live() {
+    const { tiles } = useMemoPhotos(two);
+    return <MemoPhotos task={two} tiles={tiles} />;
+  }
+  const store = configureStore({ reducer: { prefs: prefsReducer } });
+  render(<Provider store={store}><Live /></Provider>);
+  await flush();
+  fireEvent.click(screen.getByRole("button", { name: "사진 크게 보기: 첫.jpg" }));
+  await flush();
+  const viewer = () => screen.queryByRole("dialog", { name: /사진 크게 보기/ });
+  expect(viewer().querySelector(".pv-ttl")).toHaveTextContent("보기1 / 2");
+  fireEvent.click(within(viewer()).getByRole("button", { name: "사진 삭제" }));
+  await flush();
+  expect(IpcSender.photo.remove).toHaveBeenLastCalledWith("tv", "v1", expect.any(Function));
+  expect(viewer().querySelector(".pv-ttl")).toHaveTextContent("보기1 / 1");
+  expect(viewer().querySelector(".pv-cap")).toHaveTextContent("둘째.jpg");
+  fireEvent.click(within(viewer()).getByRole("button", { name: "사진 삭제" }));
+  await flush();
+  expect(viewer()).toBeNull();
 });
 
 test("pasting pictures sends them to the task, up to 8 photos in all", async () => {

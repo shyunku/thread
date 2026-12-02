@@ -56,6 +56,22 @@
   transition: background-color .12s;
   &:hover { background: #ffffff22; }
 }
+// 내려받기 and 사진 삭제 as bare icons (#114 mock .pv-icons / .pv-ib): a round background only on
+// hover or focus; 삭제 turns red.
+.pv-icons { display: flex; align-items: center; gap: 2px; margin-left: 10px; flex: none; }
+.pv .pv-ib {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--secondary);
+  transition: background-color .12s, color .12s;
+  &:hover, &:focus-visible { background: #ffffff1c; color: var(--text); }
+  &:focus-visible { outline: none; box-shadow: 0 0 0 2px #6294ff99; }
+  &.del:hover, &.del:focus-visible { background: #3a2226; color: #f3afb5; }
+}
+.pv-icons + .pv-x { margin-left: 2px !important; }
 .pv .pv-x {
   width: 36px;
   height: 36px;

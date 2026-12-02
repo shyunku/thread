@@ -28,7 +28,7 @@ function storedName(raw,mime){
 class PhotoService{
  constructor(workspace){this.workspace=workspace;this.session=randomBytes(8).toString("hex");}
  runtime(){return this.workspace.runtime();}
- state(entry){return entry.photos||(entry.photos={known:new Map(),secret:false,running:false,again:false,timer:null,copyTimer:null,copying:false,sweeping:null,progress:new Map(),started:false,copyError:null});}
+ state(entry){return entry.photos||(entry.photos={known:new Map(),secret:false,running:false,again:false,timer:null,copyTimer:null,copying:false,sweeping:null,progress:new Map(),started:false,copyError:null,removed:new Map(),removedSeq:0});}
  active(entry){const w=this.workspace;return !!entry&&w.active===entry&&entry.unlocked&&!!entry.applicationActive&&entry.uid===w.runtime().getAccount();}
  ready(entry){if(!this.active(entry))throw Error("VAULT_SESSION_CHANGED");entry.controller.use(()=>{});}
  current(){const entry=this.workspace.active;if(!this.active(entry))throw Error("VAULT_LOCKED");return entry;}
@@ -185,10 +185,11 @@ class PhotoService{
    if(next!=null){st.timer=setTimeout(()=>this.kick(entry),Math.max(1000,next-Date.now()));st.timer.unref?.();}
   }catch{}
  }
- // Quick-add photos from an earlier run of the app were never added: drop them.
+ // Quick-add photos from an earlier run of the app were never added, and uploads deleted then were
+ // kept only for that run's undo: drop them.
  dropStale(entry){
   const store=this.storeFor(entry);
-  for(const item of store.queue())if(item.owner?.stage&&item.owner.session!==this.session){
+  for(const item of store.queue())if((item.owner?.stage||item.owner?.parked)&&item.owner.session!==this.session){
    for(const kind of ["preview","full"])store.removeBlob(item[kind].blobId);
    store.deleteQueue(item.photoId);
   }
@@ -275,20 +276,63 @@ class PhotoService{
   }
   return true;
  }
- // photo/remove: a photo off a task, uploaded or not.
+ // photo/remove: a photo off a task, uploaded or not. What it takes off is kept for this run so
+ // photo/restore (the undo notice) can put it back: a listed photo's entry and its neighbours (its
+ // blobs stay on the server until no task has listed them for 30 days, the sweep), an upload
+ // parked in the queue as it is (dropped at the next start).
  async remove(entry,taskId,id){
   photoId(id);
-  const store=this.storeFor(entry),item=store.getQueue(id);
+  const st=this.state(entry),store=this.storeFor(entry),item=store.getQueue(id);
   if(item&&item.owner?.task===taskId){
-   let client=null;try{client=this.client(entry);}catch{}
-   await uploads.discard(item,{store,client:client||{del:async()=>{}}});
+   store.putQueue({...item,owner:{parked:taskId,session:this.session,state:item.state},state:"parked",nextAt:null});
+   st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,queued:true});
    this.emit({...uploads.itemView(item),state:"removed"});
    return true;
   }
-  const {secret}=this.taskInfo(entry,taskId);
+  const {task,secret}=this.taskInfo(entry,taskId);
   if(secret&&!this.secretUnlocked(entry))throw Error("SECRET_LOCKED");
+  const list=model.rowPhotos(task),index=list.findIndex(p=>p.id===id);
   await this.mutate(entry,"task/removeTaskPhoto",[taskId,id]);
+  if(index>=0)st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,photo:list[index],index,
+   after:list[index-1]?.id??null,before:list[index+1]?.id??null});
   return true;
+ }
+ // photo/restore: [{taskId, photoId}] removed in this run (photo/remove) back into their tasks,
+ // where they were (the latest removal first, so several from one task land in their old order).
+ // Answers {restored, failed:[{taskId, photoId, code}]}; refused as a whole when none came back.
+ async restore(entry,items){
+  this.requireWrite(entry);
+  if(!Array.isArray(items)||!items.length||items.length>256)throw Error("INVALID_PHOTO");
+  const st=this.state(entry),store=this.storeFor(entry),restored=[],failed=[],byTask=new Map(),recs=[];
+  const fail=(rec,code)=>failed.push({taskId:rec.taskId,photoId:rec.photoId,code:CODES.has(code)?code:"PHOTO_ACTION_FAILED"});
+  for(const raw of items){
+   if(!raw||typeof raw.taskId!=="string")throw Error("INVALID_PHOTO");
+   const id=photoId(raw.photoId),rec=st.removed.get(raw.taskId+"/"+id);
+   if(rec)recs.push(rec);else fail({taskId:raw.taskId,photoId:id},"PHOTO_NOT_FOUND");
+  }
+  recs.sort((a,b)=>b.seq-a.seq);
+  let queued=false;
+  for(const rec of recs){
+   let info;
+   try{info=this.taskInfo(entry,rec.taskId);}catch(error){fail(rec,error.message);continue;}
+   if(info.secret&&!this.secretUnlocked(entry)){fail(rec,"SECRET_LOCKED");continue;}
+   if(!rec.queued){if(!byTask.has(rec.taskId))byTask.set(rec.taskId,[]);byTask.get(rec.taskId).push(rec);continue;}
+   const item=store.getQueue(rec.photoId);
+   if(item?.owner?.parked!==rec.taskId){fail(rec,"PHOTO_NOT_FOUND");continue;}
+   const state=["failed","quota","limit"].includes(item.owner.state)?item.owner.state:"queued";
+   // Both blobs go up again (an upload cut by the removal freed what it had stored).
+   const back={...item,owner:{task:rec.taskId},state,nextAt:null,attempts:0,uploaded:{preview:false,full:false}};
+   store.putQueue(back);this.emit(uploads.itemView(back));
+   st.removed.delete(rec.taskId+"/"+rec.photoId);restored.push({taskId:rec.taskId,photoId:rec.photoId});queued=true;
+  }
+  for(const [taskId,list] of byTask){
+   try{await this.mutate(entry,"task/restoreTaskPhotos",[taskId,list.map(r=>({photo:r.photo,after:r.after,before:r.before,index:r.index}))]);}
+   catch(error){if(error.message!=="PHOTO_EXISTS"){for(const rec of list)fail(rec,error.message);continue;}}
+   for(const rec of list){st.removed.delete(rec.taskId+"/"+rec.photoId);restored.push({taskId:rec.taskId,photoId:rec.photoId});}
+  }
+  if(queued)this.kick(entry);
+  if(!restored.length&&failed.length)throw Error(failed[0].code);
+  return {restored,failed};
  }
  // photo/retry: failed, over-quota or over-limit photos (one, or all) try again now.
  retry(entry,id){
@@ -306,7 +350,7 @@ class PhotoService{
  }
  states(entry){
   const lists=this.lists(entry),hidden=this.secretUnlocked(entry)?new Set():copies.secretTasks(lists);
-  return this.storeFor(entry).queue().filter(item=>!hidden.has(item.owner?.task)).map(item=>uploads.itemView(item));
+  return this.storeFor(entry).queue().filter(item=>item.state!=="parked"&&!hidden.has(item.owner?.task)).map(item=>uploads.itemView(item));
  }
 
  /* ---------------- images ---------------- */
@@ -382,19 +426,25 @@ class PhotoService{
   }finally{bytes.fill(0);}
  }
  // photo/gallery: every photo, newest first (a photo several tasks list once, under its main
- // task). Secret tasks' photos only while the secret categories are unlocked.
+ // task; taskIds names every task that lists it). While the secret categories are locked a secret
+ // task's photo is only a locked place ({photoId, secret, locked, addedAt, size, expired}): no
+ // task, name or image.
  gallery(entry){
   const lists=this.lists(entry),store=this.storeFor(entry),secret=copies.secretTasks(lists),open=this.secretUnlocked(entry),out=[];
   const view=(photo,task,extra)=>({photoId:photo.id,taskId:task.tid,title:task.title??"",done:task.done===true,addedAt:photo.added_at,
    mime:photo.mime,width:photo.width,height:photo.height,size:photo.size,name:photo.name,expired:!!photo.expired_at,...extra});
   for(const [,ref] of copies.photoRefs(lists)){
-   if(ref.secret&&!open)continue;
-   out.push(view(ref.photo,ref.task,{secret:ref.secret,hasLocalOriginal:store.hasBlob(ref.photo.full),state:"synced",tasks:ref.tasks.length}));
+   if(ref.secret&&!open){
+    out.push({photoId:ref.photo.id,secret:true,locked:true,addedAt:ref.photo.added_at,size:ref.photo.size,expired:!!ref.photo.expired_at});
+    continue;
+   }
+   out.push(view(ref.photo,ref.task,{secret:ref.secret,hasLocalOriginal:store.hasBlob(ref.photo.full),state:"synced",tasks:ref.tasks.length,
+    taskIds:ref.tasks.map(t=>t.tid)}));
   }
   for(const item of store.queue()){
    const task=item.owner?.task&&lists.tasks.find(t=>t.tid===item.owner.task);
    if(!task||(secret.has(task.tid)&&!open))continue;
-   out.push(view(uploads.photoEntry(item),task,{secret:secret.has(task.tid),hasLocalOriginal:true,state:item.state,tasks:1}));
+   out.push(view(uploads.photoEntry(item),task,{secret:secret.has(task.tid),hasLocalOriginal:true,state:item.state,tasks:1,taskIds:[task.tid]}));
   }
   out.sort((a,b)=>b.addedAt-a.addedAt||(a.photoId<b.photoId?-1:1));
   return {photos:out};
@@ -546,6 +596,7 @@ class PhotoService{
    case "attach":return this.attach(entry,a,b);
    case "discard":return this.discard(entry,a);
    case "remove":return this.remove(entry,a,b);
+   case "restore":return this.restore(entry,a);
    case "retry":return this.retry(entry,a==null?null:photoId(a));
    case "states":return this.states(entry);
    case "image":return this.image(entry,a,b);
@@ -558,5 +609,5 @@ class PhotoService{
   }
  }
 }
-const ACTIONS=["add","stage","attach","discard","remove","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"];
+const ACTIONS=["add","stage","attach","discard","remove","restore","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"];
 module.exports={PhotoService,ACTIONS,CODES,storedName,previewSize};

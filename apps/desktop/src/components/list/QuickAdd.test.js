@@ -4,6 +4,7 @@ import { Provider } from "react-redux";
 import prefsReducer from "store/prefsSlice";
 import Toast from "molecules/Toast";
 import IpcSender from "utils/IpcSender";
+import { setPhotoNoticeHandler } from "../photo/photoStore";
 import { TODO_MENU_TYPE } from "utils/menuFilters";
 import QuickAdd, { buildQuickTask, quickAddDefaults } from "./QuickAdd";
 
@@ -319,6 +320,34 @@ describe("pasted photos", () => {
     type(input, "공연 예매");
     expect(onAdd.mock.calls[0][0].toEntity()).toMatchObject({ title: "공연 예매", photos: [{ stage: "qa2" }] });
     expect(container.querySelector(".qa-phline")).toBeNull();
+  });
+
+  test("사진 삭제 in the viewer takes the chip out with the undo notice; 되돌리기 puts it back where it was, else it is discarded", async () => {
+    const notices = [];
+    setPhotoNoticeHandler((info) => { notices.push(info); return jest.fn(); });
+    const { container, input } = setup({ due: null, repeat: null, categoryIds: [], important: false });
+    fireEvent.paste(input, { clipboardData: clipboard([picture("a.png"), picture("b.png"), picture("c.png")]) });
+    await settle();
+    const names = () => [...container.querySelectorAll(".qpc .nm")].map((el) => el.textContent);
+    fireEvent.click(screen.getByRole("button", { name: "사진 크게 보기: b.png" }));
+    let viewer = screen.getByRole("dialog", { name: "사진 크게 보기: b.png" });
+    fireEvent.click(within(viewer).getByRole("button", { name: "사진 삭제" }));
+    expect(names()).toEqual(["a.png", "c.png"]);
+    viewer = screen.getByRole("dialog", { name: /사진 크게 보기/ });
+    expect(viewer.querySelector(".pv-cap")).toHaveTextContent("c.png");
+    expect(notices[0]).toMatchObject({ count: 1, taskId: null });
+    act(() => notices[0].undo());
+    expect(names()).toEqual(["a.png", "b.png", "c.png"]);
+    // The viewer is back on the photo put back.
+    expect(viewer.querySelector(".pv-cap")).toHaveTextContent("b.png");
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(IpcSender.photo.discard).not.toHaveBeenCalled();
+    // Not taken back: discarded once the notice is gone.
+    fireEvent.click(within(viewer).getByRole("button", { name: "사진 삭제" }));
+    expect(names()).toEqual(["a.png", "c.png"]);
+    act(() => { jest.advanceTimersByTime(7000); });
+    expect(IpcSender.photo.discard).toHaveBeenCalledWith(["qa2"], expect.any(Function));
+    setPhotoNoticeHandler(null);
   });
 
   test("a paste with text stays a text paste; past 8 photos the rest is left out with a word", async () => {

@@ -143,7 +143,10 @@ const IpcSender = {
     attach: (taskId, stageIds, callback) => sender("photo/attach", callback, taskId, stageIds),
     discard: (stageIds, callback) => sender("photo/discard", callback, stageIds),
     // A photo off a task: cancels an upload, or takes a listed one off (task/removeTaskPhoto).
+    // Kept by main for this run so restore can put it back.
     remove: (taskId, photoId, callback) => sender("photo/remove", callback, taskId, photoId),
+    // The undo of remove: [{taskId, photoId}] back where they were -> {restored, failed}.
+    restore: (items, callback) => sender("photo/restore", callback, items),
     // Failed / over-quota / over-limit uploads again now (one photo, or all with null).
     retry: (photoId, callback) => sender("photo/retry", callback, photoId ?? null),
     // Upload states now (then follow onState).

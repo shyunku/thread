@@ -1,11 +1,10 @@
 import { useRef, useState } from "react";
 import Toast from "molecules/Toast";
-import { ConfirmDialog } from "molecules/pickers";
 import { AlertIcon, CloseIcon } from "molecules/pickers/icons";
 import PhotoViewer from "../photo/PhotoViewer";
 import {
-  PHOTO_LIMIT, openSettingsPage, photoCall, photoErrorText, prepareImages, putPhotoState, requestOpenTask, taskQueue,
-  usePhotoPreview, usePhotoStates,
+  PHOTO_LIMIT, deletePhotos, isPhotoHidden, openSettingsPage, photoCall, photoErrorText, prepareImages, putPhotoState, requestOpenTask,
+  taskQueue, usePhotoHidden, usePhotoPreview, usePhotoStates,
 } from "../photo/photoStore";
 
 const UPLOADING = ["queued", "uploading", "ready", "deferred"];
@@ -35,7 +34,9 @@ export function tileKind(state) {
 // The task's tiles, following the upload states, and the memo paste of pictures.
 export function useMemoPhotos(task) {
   usePhotoStates();
-  const tiles = memoPhotoTiles(task, taskQueue(task.id));
+  usePhotoHidden();
+  // A photo just deleted is out at once (it leaves the row a moment later).
+  const tiles = memoPhotoTiles(task, taskQueue(task.id)).filter((t) => !isPhotoHidden(task.id, t.id));
   const count = useRef(0);
   count.current = tiles.length;
   const preparing = useRef(0);
@@ -96,7 +97,7 @@ function PhotoTile({ tile, onOpen, onRetry, onRemove }) {
           {kind === "limit" && (<><AlertIcon size={16} /><span>사진이 {PHOTO_LIMIT}장을<br />넘었어요</span></>)}
         </span>
       )}
-      <button type="button" className="rp-ph-x" aria-label={`사진 빼기: ${name}`} data-tip="사진 빼기" onClick={onRemove}>
+      <button type="button" className="rp-ph-x" aria-label={`사진 삭제: ${name}`} data-tip="사진 삭제" onClick={onRemove}>
         <CloseIcon size={12} />
       </button>
     </div>
@@ -106,14 +107,15 @@ function PhotoTile({ tile, onOpen, onRetry, onRemove }) {
 // The 3-column grid at the bottom of the memo box (#114 mock .rp-photos.in-memo): a photo opens the
 // viewer over the task's photos; one still uploading shows "올리는 중" and its progress, a failed
 // one "올리지 못했어요" with 다시 시도, one over the 1GB space "공간이 모자라 이 PC에만 있어요" and the
-// red note under the grid (설정 > 사진 opens there). × on a tile takes the photo off the task after
-// asking (it cannot be put back). color: the task's category colour for the viewer.
-export default function MemoPhotos({ task, tiles, color = null }) {
+// red note under the grid (설정 > 사진 opens there). × on a tile (사진 삭제) and the viewer's trash
+// delete the photo at once, with the undo notice (photoStore.deletePhotos). color: the task's
+// category colour for the viewer; secret: the task is in a secret category (the notice goes when
+// the lock closes).
+export default function MemoPhotos({ task, tiles, color = null, secret = false }) {
   const [viewing, setViewing] = useState(null);
-  const [asking, setAsking] = useState(null); // the tile × asks about
-  const [hidden, setHidden] = useState(() => new Set()); // taken off, waiting for the lists
-  const shown = tiles.filter((t) => !hidden.has(t.id));
-  if (!shown.length) return null;
+  usePhotoHidden();
+  const shown = tiles.filter((t) => !isPhotoHidden(task.id, t.id));
+  if (!shown.length && viewing === null) return null;
   const open = shown.filter((t) => tileKind(t.state) === null);
   const items = open.map((t) => ({
     photoId: t.id, name: t.photo?.name || "사진", size: t.photo?.size, width: t.photo?.width, height: t.photo?.height,
@@ -122,32 +124,23 @@ export default function MemoPhotos({ task, tiles, color = null }) {
   const quota = shown.some((t) => t.state?.state === "quota");
 
   const retry = (id) => photoCall("retry", id).catch((error) => Toast.error(photoErrorText(error?.message, "다시 올리지 못했어요.")));
-  const remove = (tile) => {
-    setAsking(null);
-    setHidden((set) => new Set(set).add(tile.id));
-    photoCall("remove", task.id, tile.id).catch((error) => {
-      setHidden((set) => {
-        const next = new Set(set);
-        next.delete(tile.id);
-        return next;
-      });
-      Toast.error(photoErrorText(error?.message, "사진을 빼지 못했어요."));
-    });
-  };
+  const remove = (photoId) => { void deletePhotos([{ taskId: task.id, photoId, secret }]); };
 
   return (
     <>
-      <div className="rp-photos" aria-label="사진">
-        {shown.map((tile) => (
-          <PhotoTile
-            key={tile.id}
-            tile={tile}
-            onOpen={() => setViewing(tile.id)}
-            onRetry={() => retry(tile.id)}
-            onRemove={() => setAsking(tile)}
-          />
-        ))}
-      </div>
+      {shown.length > 0 && (
+        <div className="rp-photos" aria-label="사진">
+          {shown.map((tile) => (
+            <PhotoTile
+              key={tile.id}
+              tile={tile}
+              onOpen={() => setViewing(tile.id)}
+              onRetry={() => retry(tile.id)}
+              onRemove={() => remove(tile.id)}
+            />
+          ))}
+        </div>
+      )}
       {quota && (
         <div className="rp-quota" role="alert">
           <AlertIcon size={14} />
@@ -157,22 +150,13 @@ export default function MemoPhotos({ task, tiles, color = null }) {
           </span>
         </div>
       )}
-      {viewing && items.some((it) => it.photoId === viewing) && (
+      {viewing !== null && (
         <PhotoViewer
           items={items}
-          index={items.findIndex((it) => it.photoId === viewing)}
+          index={Math.max(0, items.findIndex((it) => it.photoId === viewing))}
           onClose={() => setViewing(null)}
           onGoTask={(taskId) => { setViewing(null); requestOpenTask(taskId); }}
-        />
-      )}
-      {asking && (
-        <ConfirmDialog
-          icon="trash"
-          title="사진을 뺄까요?"
-          body="이 할 일에서 사진을 빼요. 뺀 사진은 되돌릴 수 없어요."
-          choices={[{ id: "remove", label: "빼기", danger: true }]}
-          onChoose={() => remove(asking)}
-          onCancel={() => setAsking(null)}
+          onDelete={(item) => remove(item.photoId)}
         />
       )}
     </>

@@ -177,3 +177,30 @@ test("conflict review texts show photos without keys or blob ids",t=>{
  assert.equal(typeof review,"function");
  assert.equal(JSON.stringify({photos:[entry]},photos.photoReplacer).includes(entry.key),false);
 });
+
+test("restoreTaskPhotos puts photos back after the one they followed, else before the next, else at their place",t=>{
+ const app=adapter(t);
+ app.mutate("task/addTask",[{tid:"a",title:"A",photos:[photo(1),photo(2),photo(3),photo(4)]}]);
+ app.mutate("task/removeTaskPhoto",["a",hex(2)]);
+ app.mutate("task/removeTaskPhoto",["a",hex(3)]);
+ // The latest removal first: 3 (after 1, before 4), then 2 (after 1, before 3).
+ app.mutate("task/restoreTaskPhotos",["a",[{photo:photo(3),after:hex(1),before:hex(4),index:1},{photo:photo(2),after:hex(1),before:hex(3),index:1}]]);
+ assert.deepEqual(ids(task(app,"a").photos),[hex(1),hex(2),hex(3),hex(4)]);
+ // Listed again: skipped; nothing to put back is an error the caller takes as done.
+ assert.throws(()=>app.mutate("task/restoreTaskPhotos",["a",[{photo:photo(2),after:hex(1),index:1}]]),/PHOTO_EXISTS/);
+ // Neighbours gone: its old place.
+ app.mutate("task/removeTaskPhoto",["a",hex(3)]);
+ app.mutate("task/removeTaskPhoto",["a",hex(2)]);
+ app.mutate("task/removeTaskPhoto",["a",hex(4)]);
+ app.mutate("task/restoreTaskPhotos",["a",[{photo:photo(3),after:hex(2),before:hex(4),index:2}]]);
+ assert.deepEqual(ids(task(app,"a").photos),[hex(1),hex(3)]);
+ // An expired photo keeps its mark; bad entries and deleted tasks are refused.
+ app.mutate("task/restoreTaskPhotos",["a",[{photo:photo(9,{expired_at:1800000000000}),after:null,before:null,index:0}]]);
+ assert.equal(task(app,"a").photos[0].expired_at,1800000000000);
+ assert.throws(()=>app.mutate("task/restoreTaskPhotos",["a",[{photo:{...photo(8),key:"bad"}}]]),/INVALID_PHOTO/);
+ assert.throws(()=>app.mutate("task/restoreTaskPhotos",["a",[]]),/INVALID_PHOTO/);
+ assert.throws(()=>app.mutate("task/restoreTaskPhotos",["gone",[{photo:photo(8)}]]),/ENTITY_DELETED/);
+ // Up to PHOTO_ROW_MAX, like restores.
+ app.mutate("task/addTask",[{tid:"full",title:"F",photos:Array.from({length:photos.PHOTO_ROW_MAX},(_,i)=>photo(100+i))}]);
+ assert.throws(()=>app.mutate("task/restoreTaskPhotos",["full",[{photo:photo(99)}]]),/PHOTO_LIMIT/);
+});

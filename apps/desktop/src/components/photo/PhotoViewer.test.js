@@ -96,3 +96,24 @@ test("quick-add photos have no task: the fallback name and no 할 일로 가기"
   expect(screen.queryByRole("button", { name: /할 일로 가기/ })).toBeNull();
   act(() => { jest.runOnlyPendingTimers(); });
 });
+
+test("the top bar: 할 일로 가기, then the bare icons 내려받기 and 사진 삭제, then ×", async () => {
+  const onDelete = jest.fn();
+  await view({ index: 0, onClose: () => {}, onGoTask: () => {}, onDelete });
+  const top = dialog().querySelector(".pv-top");
+  expect([...top.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") ?? b.textContent)).toEqual(["할 일로 가기", "내려받기", "사진 삭제", "닫기"]);
+  expect(top.querySelector(".pv-icons .pv-ib.del")).toHaveAttribute("data-tip", "사진 삭제");
+  expect(top.querySelector(".pv-icons .pv-ib")).toHaveAttribute("data-tip", "내려받기");
+  fireEvent.click(screen.getByRole("button", { name: "사진 삭제" }));
+  expect(onDelete).toHaveBeenCalledWith(expect.objectContaining({ photoId: "v1", taskId: "t1" }));
+});
+
+test("without onDelete there is no 사진 삭제; an emptied list closes the viewer", async () => {
+  const onClose = jest.fn();
+  const store = configureStore({ reducer: { prefs: prefsReducer } });
+  const { rerender } = render(<Provider store={store}><PhotoViewer items={items.slice(0, 1)} onClose={onClose} /></Provider>);
+  await flush();
+  expect(screen.queryByRole("button", { name: "사진 삭제" })).toBeNull();
+  rerender(<Provider store={store}><PhotoViewer items={[]} onClose={onClose} /></Provider>);
+  expect(onClose).toHaveBeenCalledTimes(1);
+});
