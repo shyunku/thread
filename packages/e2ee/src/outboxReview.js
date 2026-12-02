@@ -1,5 +1,5 @@
 // Read-only summaries: no signed records, keys or arbitrary recovery rows.
-const p=require("./protocol"),{createHash}=require("./platform");
+const p=require("./protocol"),{createHash}=require("./platform"),{photoReplacer}=require("./model/photos");
 const same=(a,b)=>p.encode(a??null).equals(p.encode(b??null));
 function fieldStatus(base,local,current,canCompare){
  if(!canCompare)return "REVIEW_REQUIRED";
@@ -21,7 +21,8 @@ function outboxReviews(store,{after="",limit=20}={}){
 }
 function preview(field){
  if(!field)return {present:false,text:"",truncated:false};
- const text=JSON.stringify(field.value)??"null";
+ // Photo keys and blob ids (#114) never leave main.
+ const text=JSON.stringify(field.value,photoReplacer)??"null";
  return {present:true,text:text.slice(0,2000),truncated:text.length>2000};
 }
 function outboxDetail(store,{id,objectId,offset=0,expectedRevision}={}){

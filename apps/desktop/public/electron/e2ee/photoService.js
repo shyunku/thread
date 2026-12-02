@@ -1,0 +1,560 @@
+// Task photos in the desktop main process (#114): the IPC API the renderer uses (see
+// .local/issues/270/photo-ipc.md), the upload queue, the copy folder and the sweeps, for the
+// open vault. The renderer never gets a photo key or a blob id; images reach it as data: URLs
+// (the renderer CSP allows data: images, so it needs no blob: source). Secret tasks' photos are
+// not given to the renderer while the secret categories are locked (photo/secretSession).
+const fs=require("node:fs"),path=require("node:path"),{randomBytes,randomUUID}=require("node:crypto");
+const blob=require("./photoBlob"),{PhotoStore}=require("./photoStore"),uploads=require("./photoUploads");
+const copies=require("./photoCopies"),sweep=require("./photoSweep"),{createBlobClient}=require("./photoClient");
+const {preparedImage,FULL_SIDE,PREVIEW_SIDE}=require("./photoImage");
+const model=require("@thread/e2ee/src/model/photos");
+// Codes the renderer may see; anything else is PHOTO_ACTION_FAILED.
+const CODES=new Set(["INVALID_PHOTO","INVALID_PHOTO_ACTION","PHOTO_LIMIT","PHOTO_TOO_LARGE","PHOTO_UNSUPPORTED","PHOTO_NOT_FOUND","PHOTO_EXPIRED",
+ "PHOTO_READ_ONLY","SECRET_LOCKED","SECRET_VERIFY_REQUIRED","ENTITY_DELETED","VAULT_LOCKED","VAULT_BUSY","VAULT_SESSION_CHANGED","SYNC_REQUIRED",
+ "SYNC_UNAVAILABLE","BLOB_UNAVAILABLE","BLOB_NOT_FOUND","STORAGE_QUOTA_EXCEEDED","COPY_FOLDER_UNAVAILABLE","INVALID_SETTINGS","PHOTO_BLOB_AUTH",
+ "UNAUTHORIZED","DEVICE_FORBIDDEN","E2EE_APPLICATION_REQUIRED"]);
+// A secret unlock is taken only right after the user was confirmed (vault/verifyUser).
+const SECRET_PROOF=2*60000,HEX=/^[0-9a-f]{32}$/;
+const sleep=ms=>new Promise(resolve=>{const t=setTimeout(resolve,ms);t.unref?.();});
+const photoId=value=>{if(typeof value!=="string"||!HEX.test(value))throw Error("INVALID_PHOTO");return value;};
+const dataURL=(mime,bytes)=>"data:"+mime+";base64,"+bytes.toString("base64");
+// The preview's size for a full image (fit in PREVIEW_SIDE), as the renderer made it.
+function previewSize(width,height){const scale=Math.min(1,PREVIEW_SIDE/Math.max(width,height));return {width:Math.max(1,Math.round(width*scale)),height:Math.max(1,Math.round(height*scale))};}
+// A name with the extension of what is stored.
+function storedName(raw,mime){
+ const ext=mime==="image/png"?".png":".jpg",clean=model.cleanPhotoName(raw),dot=clean.lastIndexOf(".");
+ return model.cleanPhotoName((dot>0?clean.slice(0,dot):clean)+ext);
+}
+class PhotoService{
+ constructor(workspace){this.workspace=workspace;this.session=randomBytes(8).toString("hex");}
+ runtime(){return this.workspace.runtime();}
+ state(entry){return entry.photos||(entry.photos={known:new Map(),secret:false,running:false,again:false,timer:null,copyTimer:null,copying:false,sweeping:null,progress:new Map(),started:false,copyError:null});}
+ active(entry){const w=this.workspace;return !!entry&&w.active===entry&&entry.unlocked&&!!entry.applicationActive&&entry.uid===w.runtime().getAccount();}
+ ready(entry){if(!this.active(entry))throw Error("VAULT_SESSION_CHANGED");entry.controller.use(()=>{});}
+ current(){const entry=this.workspace.active;if(!this.active(entry))throw Error("VAULT_LOCKED");return entry;}
+ storeFor(entry){return new PhotoStore({directory:entry.vault.photoDirectory(),use:operation=>entry.controller.use(operation)});}
+ // The open vault's lists with the photo keys (main only).
+ lists(entry){
+  return entry.controller.use(store=>{
+   const meta=store.get("confirmed","$sync-state");if(!meta)throw Error("SYNC_REQUIRED");
+   const {ApplicationAdapter}=require("./applicationAdapter"),{EncryptedReplica}=require("./replica");
+   return new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).lists();
+  });
+ }
+ client(entry){
+  if(!entry.sync)throw Error("SYNC_REQUIRED");
+  return createBlobClient({engine:()=>{if(!entry.sync||!this.active(entry))throw Error("SYNC_REQUIRED");return entry.sync.engine;},
+   transport:this.workspace.transportFor(entry),signal:entry.abort.signal,resync:()=>this.resync(entry)});
+ }
+ // A fresh membership for a proof the server called stale: a sync refreshes it.
+ async resync(entry){
+  for(let i=0;this.workspace.busy&&i<300;i++)await sleep(100);
+  this.ready(entry);await this.workspace.syncEncrypted();
+ }
+ mutate(entry,topic,args){return require("./applicationRouting").mutateInternal(this.workspace,entry,topic,args);}
+ settings(){return this.runtime().photoSettings?.()??require("../modules/appSettings").getSettings();}
+ defaultFolder(){
+  const d=this.runtime(),pictures=d.picturesDirectory||require("electron").app.getPath("pictures");
+  return path.join(pictures,"Thread");
+ }
+ folder(){return this.settings().photoFolder||this.defaultFolder();}
+ // Upload states to the main window; progress at most every 2%. A secret task's upload shows no
+ // file name while the secret categories are locked.
+ emit(view){
+  const st=this.workspace.active?.photos;
+  if(view.taskId&&st&&!st.secret&&st.secretTasks?.has(view.taskId)){const {photo,...rest}=view;view=rest;}
+  if(view.progress!=null){
+   const last=st?.progress.get(view.photoId);
+   if(last!=null&&view.progress<1&&Math.abs(view.progress-last)<0.02)return;
+   st?.progress.set(view.photoId,view.progress);
+  }else st?.progress.delete(view.photoId);
+  try{
+   const window=this.runtime().getWindow?.();
+   if(window&&!window.isDestroyed?.())window.webContents.send("photo/state",null,{success:true,data:view});
+  }catch{}
+ }
+ canWrite(entry){
+  const engine=entry.sync?.engine;
+  return !!engine&&engine.history.current.devices.get(engine.deviceId)?.role==="write";
+ }
+ requireWrite(entry){if(entry.sync&&!this.canWrite(entry))throw Error("PHOTO_READ_ONLY");}
+ secretUnlocked(entry){return this.state(entry).secret===true;}
+
+ /* ---------------- hooks from the vault workspace ---------------- */
+ // The lists main sends to the renderer: photos without keys or blob ids; a secret task's photos
+ // reduced to their ids while the secret categories are locked.
+ rendererLists(entry,lists){
+  const hidden=this.secretUnlocked(entry)?new Set():copies.secretTasks(lists);
+  return {...lists,tasks:(lists.tasks||[]).map(task=>{
+   if(!("photos" in task))return task;
+   const {photos,...rest}=task;
+   return Array.isArray(photos)?{...rest,photos:model.rowPhotos(task).map(photo=>model.photoView(photo,hidden.has(task.tid)))}:rest;
+  })};
+ }
+ // Every publish (the lists changed): remember the photos (a restore names them by id), then
+ // the copy folder and the queue follow.
+ observe(entry,lists){
+  const st=this.state(entry);
+  for(const task of lists.tasks||[])for(const photo of model.rowPhotos(task))st.known.set(photo.id,photo);
+  st.secretTasks=copies.secretTasks(lists);
+  // Photos seen in a secret task this session: a locked renderer cannot copy them out by id.
+  st.secretPhotos=st.secretPhotos||new Set();
+  for(const task of lists.tasks||[])if(st.secretTasks.has(task.tid))for(const photo of model.rowPhotos(task))st.secretPhotos.add(photo.id);
+  if(!st.started){st.started=true;try{this.dropStale(entry);}catch{}}
+  this.scheduleCopies(entry);this.kick(entry);
+ }
+ // After every successful sync: uploads go on, and the daily sweep runs when it is due.
+ synced(entry){
+  this.kick(entry);
+  void this.maybeSweep(entry)?.catch(()=>{});
+ }
+ // The window (re)loaded and starts locked: so do the secret categories' photos.
+ windowReady(entry){if(entry.photos)entry.photos.secret=false;}
+ // The vault locked: the secret unlock ends, timers stop (the work resumes after the next sync).
+ locked(entry){
+  const st=entry.photos;if(!st)return;
+  st.secret=false;clearTimeout(st.timer);clearTimeout(st.copyTimer);st.timer=null;st.copyTimer=null;
+ }
+ // A renderer task/addTask or task/restoreTask names photos by id ({id}: a photo the vault lists
+ // or listed in this session, e.g. a deleted task's) or by quick-add stage ({stage}). The full
+ // entries go into the new row; staged photos still uploading are attached when they finish.
+ // Returns null when there is nothing to do, else {args, commit} (commit after the change).
+ prepare(entry,topic,args){
+  if(topic!=="task/addTask"&&topic!=="task/restoreTask")return null;
+  const raw=args[0];
+  if(!raw||typeof raw!=="object"||raw.photos==null)return null;
+  if(!Array.isArray(raw.photos)||raw.photos.length>model.PHOTO_ROW_MAX)throw Error("INVALID_PHOTO");
+  const st=this.state(entry),entries=[],ready=[],later=[],seen=new Set();
+  let store=null;
+  for(const item of raw.photos){
+   if(item&&typeof item.stage==="string"&&HEX.test(item.stage)&&topic==="task/addTask"){
+    store=store||this.storeFor(entry);
+    const queued=store.getQueue(item.stage);
+    if(!queued?.owner?.stage||seen.has(queued.photoId))continue;
+    seen.add(queued.photoId);
+    if(queued.state==="ready"&&queued.uploaded?.preview&&queued.uploaded?.full){ready.push(queued);entries.push(uploads.photoEntry(queued));}
+    else later.push(queued);
+   }else if(item&&typeof item.id==="string"&&st.known.has(item.id)&&!seen.has(item.id)){
+    if(!st.secret&&st.secretPhotos?.has(item.id))continue;
+    seen.add(item.id);entries.push(st.known.get(item.id));
+   }
+  }
+  if(topic==="task/addTask"&&entries.length+later.length>model.PHOTO_LIMIT)throw Error("PHOTO_LIMIT");
+  const tid=typeof raw.tid==="string"&&raw.tid?raw.tid:randomUUID();
+  const next=[{...raw,tid,photos:entries},...args.slice(1)];
+  return {args:next,commit:()=>{
+   for(const item of ready){store.deleteQueue(item.photoId);this.emit({...uploads.itemView(item),taskId:tid,state:"done"});}
+   for(const old of later){
+    const item=store.getQueue(old.photoId);if(!item)continue;
+    const moved={...item,owner:{task:tid},state:item.state==="deferred"||item.state==="ready"?"queued":item.state};
+    store.putQueue(moved);this.emit(uploads.itemView(moved));
+   }
+   if(later.length)this.kick(entry);
+  }};
+ }
+
+ /* ---------------- uploads ---------------- */
+ kick(entry){
+  const st=this.state(entry);
+  if(st.running){st.again=true;return;}
+  if(!this.active(entry)||!entry.sync)return;
+  st.running=true;
+  void this.runQueue(entry).finally(()=>{st.running=false;if(st.again){st.again=false;this.kick(entry);}});
+ }
+ async runQueue(entry){
+  const st=this.state(entry);let store;
+  clearTimeout(st.timer);st.timer=null;
+  try{
+   store=this.storeFor(entry);
+   for(let round=0;round<100;round++){
+    if(!this.active(entry)||!entry.sync)return;
+    const now=Date.now(),items=store.queue().filter(item=>uploads.due(item,now)).sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
+    if(!items.length)break;
+    const client=this.client(entry);
+    for(const item of items){
+     this.ready(entry);
+     const fresh=store.getQueue(item.photoId);
+     if(!fresh||!uploads.due(fresh,Date.now()))continue;
+     await uploads.processItem(fresh,{store,client,mutate:(topic,args)=>this.mutate(entry,topic,args),emit:view=>this.emit(view),now:Date.now});
+    }
+   }
+  }catch{return;}
+  // The next retry.
+  try{
+   const next=store.queue().filter(item=>item.nextAt!=null&&["queued","uploading","failed"].includes(item.state)).map(item=>item.nextAt).sort((a,b)=>a-b)[0];
+   if(next!=null){st.timer=setTimeout(()=>this.kick(entry),Math.max(1000,next-Date.now()));st.timer.unref?.();}
+  }catch{}
+ }
+ // Quick-add photos from an earlier run of the app were never added: drop them.
+ dropStale(entry){
+  const store=this.storeFor(entry);
+  for(const item of store.queue())if(item.owner?.stage&&item.owner.session!==this.session){
+   for(const kind of ["preview","full"])store.removeBlob(item[kind].blobId);
+   store.deleteQueue(item.photoId);
+  }
+ }
+ // Checks and encrypts prepared images; nothing is stored until all of them are sealed.
+ async seal(images,owner){
+  if(!Array.isArray(images)||!images.length)throw Error("INVALID_PHOTO");
+  const sealed=[];
+  for(const image of images){
+   if(!image||typeof image!=="object")throw Error("INVALID_PHOTO");
+   const full=preparedImage(image.full,FULL_SIDE,blob.MAX_FULL),preview=preparedImage(image.preview,PREVIEW_SIDE,blob.MAX_PREVIEW,["image/jpeg"]);
+   const id=blob.newBlobId(),key=blob.newPhotoKey(),previewId=blob.newBlobId(),fullId=blob.newBlobId();
+   const previewBytes=await blob.encryptPhotoBlob({key,blobId:previewId,kind:"preview",plaintext:preview.bytes});
+   const fullBytes=await blob.encryptPhotoBlob({key,blobId:fullId,kind:"full",plaintext:full.bytes});
+   const item={photoId:id,owner,key,createdAt:Date.now()+sealed.length,state:owner.defer?"deferred":"queued",attempts:0,nextAt:null,code:null,
+    meta:{mime:full.mime,width:full.width,height:full.height,size:full.bytes.length,name:storedName(image.name,full.mime),added_at:Date.now()},
+    preview:{blobId:previewId,size:previewBytes.length},full:{blobId:fullId,size:fullBytes.length},uploaded:{preview:false,full:false}};
+   model.newPhoto(uploads.photoEntry(item));
+   sealed.push({item,previewBytes,fullBytes});
+   full.bytes.fill(0);preview.bytes.fill(0);
+  }
+  return sealed;
+ }
+ // Writes sealed images to the cache and the queue in one synchronous step (a sweep never sees
+ // their files without their records).
+ enqueue(entry,sealed){
+  const store=this.storeFor(entry);this.ready(entry);
+  for(const {item,previewBytes,fullBytes} of sealed){store.writeBlob(item.preview.blobId,previewBytes);store.writeBlob(item.full.blobId,fullBytes);store.putQueue(item);}
+  const views=sealed.map(({item})=>uploads.itemView(item));
+  for(const view of views)this.emit(view);
+  this.kick(entry);
+  return views;
+ }
+ taskInfo(entry,taskId){
+  if(typeof taskId!=="string"||!taskId)throw Error("INVALID_PHOTO");
+  const lists=this.lists(entry),task=lists.tasks.find(row=>row.tid===taskId);
+  if(!task)throw Error("ENTITY_DELETED");
+  return {lists,task,secret:copies.secretTasks(lists).has(taskId)};
+ }
+ // photo/add: pasted images onto an existing task (the detail memo).
+ async add(entry,taskId,images){
+  this.requireWrite(entry);
+  const {task,secret}=this.taskInfo(entry,taskId);
+  if(secret&&!this.secretUnlocked(entry))throw Error("SECRET_LOCKED");
+  const store=this.storeFor(entry),queued=store.queue().filter(item=>item.owner?.task===taskId).length;
+  if(!Array.isArray(images)||model.rowPhotos(task).length+queued+images.length>model.PHOTO_LIMIT)throw Error(Array.isArray(images)?"PHOTO_LIMIT":"INVALID_PHOTO");
+  const sealed=await this.seal(images,{task:taskId});
+  this.taskInfo(entry,taskId);
+  return this.enqueue(entry,sealed);
+ }
+ // photo/stage: images pasted into the quick add before the task exists. defer: do not upload
+ // yet (AI mode reads them; they are uploaded only if attached).
+ async stage(entry,images,options={}){
+  this.requireWrite(entry);
+  if(!Array.isArray(images)||images.length>model.PHOTO_LIMIT)throw Error("PHOTO_LIMIT");
+  const sealed=await this.seal(images,{stage:"",session:this.session,...(options?.defer===true?{defer:true}:{})});
+  for(const {item} of sealed){item.owner={stage:item.photoId,session:this.session};if(options?.defer===true)item.state="deferred";}
+  return this.enqueue(entry,sealed);
+ }
+ // photo/attach: staged photos onto a task made without them (the AI flow, several tasks).
+ attach(entry,taskId,stageIds){
+  const {task}=this.taskInfo(entry,taskId),store=this.storeFor(entry);
+  if(!Array.isArray(stageIds)||!stageIds.length)throw Error("INVALID_PHOTO");
+  const items=stageIds.map(id=>store.getQueue(photoId(id))).filter(item=>item?.owner?.stage);
+  const queued=store.queue().filter(item=>item.owner?.task===taskId).length;
+  if(model.rowPhotos(task).length+queued+items.length>model.PHOTO_LIMIT)throw Error("PHOTO_LIMIT");
+  const views=[];
+  for(const item of items){
+   const moved={...item,owner:{task:taskId},state:["deferred","ready"].includes(item.state)?"queued":item.state};
+   store.putQueue(moved);views.push(uploads.itemView(moved));this.emit(views.at(-1));
+  }
+  this.kick(entry);
+  return views;
+ }
+ // photo/discard: staged photos the quick add dropped.
+ async discard(entry,stageIds){
+  if(!Array.isArray(stageIds))throw Error("INVALID_PHOTO");
+  const store=this.storeFor(entry);let client=null;
+  try{client=this.client(entry);}catch{}
+  for(const id of stageIds){
+   const item=store.getQueue(photoId(id));if(!item?.owner?.stage)continue;
+   await uploads.discard(item,{store,client:client||{del:async()=>{}}});
+   this.emit({...uploads.itemView(item),state:"removed"});
+  }
+  return true;
+ }
+ // photo/remove: a photo off a task, uploaded or not.
+ async remove(entry,taskId,id){
+  photoId(id);
+  const store=this.storeFor(entry),item=store.getQueue(id);
+  if(item&&item.owner?.task===taskId){
+   let client=null;try{client=this.client(entry);}catch{}
+   await uploads.discard(item,{store,client:client||{del:async()=>{}}});
+   this.emit({...uploads.itemView(item),state:"removed"});
+   return true;
+  }
+  const {secret}=this.taskInfo(entry,taskId);
+  if(secret&&!this.secretUnlocked(entry))throw Error("SECRET_LOCKED");
+  await this.mutate(entry,"task/removeTaskPhoto",[taskId,id]);
+  return true;
+ }
+ // photo/retry: failed, over-quota or over-limit photos (one, or all) try again now.
+ retry(entry,id){
+  const store=this.storeFor(entry);
+  for(const item of store.queue()){
+   if(id!=null&&item.photoId!==id)continue;
+   if(!["failed","quota","limit","queued"].includes(item.state))continue;
+   // Both blobs go up again (the same bytes answer 200): one stored long ago may have been swept
+   // as unreferenced by another device meanwhile.
+   const next={...item,state:"queued",attempts:0,nextAt:null,code:null,uploaded:{preview:false,full:false}};
+   store.putQueue(next);this.emit(uploads.itemView(next));
+  }
+  this.kick(entry);
+  return true;
+ }
+ states(entry){
+  const lists=this.lists(entry),hidden=this.secretUnlocked(entry)?new Set():copies.secretTasks(lists);
+  return this.storeFor(entry).queue().filter(item=>!hidden.has(item.owner?.task)).map(item=>uploads.itemView(item));
+ }
+
+ /* ---------------- images ---------------- */
+ // The photo by id: a queued one (not in a row yet) or one a live task lists.
+ find(entry,id){
+  photoId(id);
+  const store=this.storeFor(entry),lists=this.lists(entry),secret=copies.secretTasks(lists),item=store.getQueue(id);
+  if(item)return {photo:uploads.photoEntry(item),item,secret:!!item.owner?.task&&secret.has(item.owner.task),task:lists.tasks.find(t=>t.tid===item.owner?.task)||null};
+  const ref=copies.photoRefs(lists).get(id);
+  if(!ref)throw Error("PHOTO_NOT_FOUND");
+  return {photo:ref.photo,secret:ref.secret,task:ref.task,ref};
+ }
+ visible(entry,found){if(found.secret&&!this.secretUnlocked(entry))throw Error("SECRET_LOCKED");return found;}
+ // Ciphertext of a blob: this PC's cache, else the server (checked with the key, then cached).
+ async blobBytes(entry,store,photo,kind){
+  const id=kind==="full"?photo.full:photo.preview;
+  if(store.hasBlob(id))return store.readBlob(id);
+  const bytes=await this.client(entry).get(id);this.ready(entry);
+  (await blob.decryptPhotoBlob({key:photo.key,blobId:id,kind,bytes})).fill(0);
+  store.writeBlob(id,bytes);
+  return bytes;
+ }
+ async plain(entry,store,photo,kind){
+  const id=kind==="full"?photo.full:photo.preview;
+  return blob.decryptPhotoBlob({key:photo.key,blobId:id,kind,bytes:await this.blobBytes(entry,store,photo,kind)});
+ }
+ // The full image for the copy folder or a download; null when it cannot be had (expired with no
+ // original here, gone from the server).
+ async plainFull(entry,store,photo){
+  if(!store.hasBlob(photo.full)&&(photo.expired_at||!entry.sync))return null;
+  try{return await this.plain(entry,store,photo,"full");}
+  catch(error){if(["BLOB_NOT_FOUND","PHOTO_BLOB_AUTH","SYNC_REQUIRED"].includes(error.message))return null;throw error;}
+ }
+ // photo/image: {url (data:), variant, mime, width, height, size, name, expired, hasLocalOriginal}.
+ // variant "full" falls back to the preview when the full image is expired and not on this PC,
+ // gone from the server (missing: true) or cannot be fetched now (offline: true).
+ async image(entry,id,options={}){
+  const found=this.visible(entry,this.find(entry,id)),photo=found.photo,store=this.storeFor(entry);
+  const base={photoId:id,name:photo.name,size:photo.size,expired:!!photo.expired_at,hasLocalOriginal:store.hasBlob(photo.full)};
+  if(options?.variant==="full"){
+   let bytes=null;
+   if(store.hasBlob(photo.full)||(!photo.expired_at&&entry.sync)){
+    try{bytes=await this.plain(entry,store,photo,"full");}
+    catch(error){
+     if(error.message==="BLOB_NOT_FOUND")base.missing=true;
+     else if(["SYNC_UNAVAILABLE","BLOB_UNAVAILABLE","SYNC_REQUIRED","UNAUTHORIZED","AUTH_REQUIRED"].includes(error.message))base.offline=true;
+     else throw error;
+    }
+   }else if(!photo.expired_at)base.offline=true;
+   if(bytes)try{return {...base,variant:"full",mime:photo.mime,width:photo.width,height:photo.height,url:dataURL(photo.mime,bytes),
+    hasLocalOriginal:store.hasBlob(photo.full)};}finally{bytes.fill(0);}
+  }
+  const bytes=await this.plain(entry,store,photo,"preview");
+  try{return {...base,variant:"preview",mime:"image/jpeg",...previewSize(photo.width,photo.height),url:dataURL("image/jpeg",bytes)};}
+  finally{bytes.fill(0);}
+ }
+ // photo/download: the original (or, for an expired photo with no original here, "미리보기
+ // 내려받기") through a save dialog.
+ async download(entry,id,options={}){
+  const found=this.visible(entry,this.find(entry,id)),photo=found.photo,store=this.storeFor(entry);
+  const preview=options?.variant==="preview";
+  let bytes=preview?await this.plain(entry,store,photo,"preview"):await this.plainFull(entry,store,photo);
+  if(!bytes)throw Error(photo.expired_at?"PHOTO_EXPIRED":"PHOTO_NOT_FOUND");
+  try{
+   const dot=photo.name.lastIndexOf("."),stem=dot>0?photo.name.slice(0,dot):photo.name;
+   const name=preview?stem+" 미리보기.jpg":photo.name,ext=preview||photo.mime==="image/jpeg"?"jpg":"png";
+   const dialog=this.runtime().dialog||require("electron").dialog;
+   const result=await dialog.showSaveDialog(this.runtime().getWindow?.(),{defaultPath:name,filters:[{name:"이미지",extensions:[ext]}]});
+   this.ready(entry);
+   if(result.canceled||!result.filePath)return {saved:false};
+   fs.writeFileSync(result.filePath,bytes);
+   return {saved:true};
+  }finally{bytes.fill(0);}
+ }
+ // photo/gallery: every photo, newest first (a photo several tasks list once, under its main
+ // task). Secret tasks' photos only while the secret categories are unlocked.
+ gallery(entry){
+  const lists=this.lists(entry),store=this.storeFor(entry),secret=copies.secretTasks(lists),open=this.secretUnlocked(entry),out=[];
+  const view=(photo,task,extra)=>({photoId:photo.id,taskId:task.tid,title:task.title??"",done:task.done===true,addedAt:photo.added_at,
+   mime:photo.mime,width:photo.width,height:photo.height,size:photo.size,name:photo.name,expired:!!photo.expired_at,...extra});
+  for(const [,ref] of copies.photoRefs(lists)){
+   if(ref.secret&&!open)continue;
+   out.push(view(ref.photo,ref.task,{secret:ref.secret,hasLocalOriginal:store.hasBlob(ref.photo.full),state:"synced",tasks:ref.tasks.length}));
+  }
+  for(const item of store.queue()){
+   const task=item.owner?.task&&lists.tasks.find(t=>t.tid===item.owner.task);
+   if(!task||(secret.has(task.tid)&&!open))continue;
+   out.push(view(uploads.photoEntry(item),task,{secret:secret.has(task.tid),hasLocalOriginal:true,state:item.state,tasks:1}));
+  }
+  out.sort((a,b)=>b.addedAt-a.addedAt||(a.photoId<b.photoId?-1:1));
+  return {photos:out};
+ }
+ // photo/usage: {used, limit, blobCount} from the server (null offline) and this vault's counts.
+ async usage(entry){
+  const lists=this.lists(entry),refs=copies.photoRefs(lists),store=this.storeFor(entry);
+  let expiredCount=0;for(const ref of refs.values())if(ref.photo.expired_at)expiredCount++;
+  const queued=store.queue().filter(item=>item.owner?.task);
+  let server=null;
+  try{server=await this.client(entry).usage();}catch{}
+  return {used:Number.isSafeInteger(server?.used)?server.used:null,limit:Number.isSafeInteger(server?.limit)?server.limit:null,
+   blobCount:Number.isSafeInteger(server?.count)?server.count:null,count:refs.size+queued.length,expiredCount,
+   localOnly:queued.filter(item=>item.state==="quota").length,offline:!server};
+ }
+
+ /* ---------------- copy folder ---------------- */
+ scheduleCopies(entry,delay=1500){
+  const st=this.state(entry);
+  if(st.copyTimer)return;
+  st.copyTimer=setTimeout(()=>{st.copyTimer=null;void this.runCopies(entry).catch(()=>{});},delay);
+  st.copyTimer.unref?.();
+ }
+ async runCopies(entry){
+  const st=this.state(entry);
+  if(st.copying){st.copyAgain=true;return null;}
+  if(!this.active(entry))return null;
+  st.copying=true;
+  try{
+   const settings=this.settings(),store=this.storeFor(entry),lists=this.lists(entry);
+   const plan=copies.planCopies({lists,copies:store.copies(),enabled:settings.photoCopy===true});
+   const result=plan.write.length||plan.remove.length?await copies.applyCopies(plan,{folder:this.folder(),store,
+    plain:photo=>this.plainFull(entry,store,photo),ready:()=>this.ready(entry)}):{written:0,removed:0};
+   // With copies on, secret tasks' photos are kept here too, only encrypted (the blob cache).
+   if(settings.photoCopy===true&&entry.sync)for(const [,ref] of copies.photoRefs(lists)){
+    if(!ref.secret||ref.photo.expired_at||store.hasBlob(ref.photo.full))continue;
+    this.ready(entry);
+    try{await this.blobBytes(entry,store,ref.photo,"full");}catch(error){if(!["BLOB_NOT_FOUND","PHOTO_BLOB_AUTH"].includes(error.message))break;}
+   }
+   st.copyError=null;
+   return result;
+  }catch(error){
+   st.copyError=["COPY_FOLDER_UNAVAILABLE","COPY_NAME_EXHAUSTED"].includes(error.message)||error.code?"COPY_FOLDER_UNAVAILABLE":null;
+   return null;
+  }finally{
+   st.copying=false;
+   if(st.copyAgain){st.copyAgain=false;this.scheduleCopies(entry);}
+  }
+ }
+ settingsView(){
+  const s=this.settings(),st=this.workspace.active?.photos;
+  return {copy:s.photoCopy===true,folder:this.folder(),defaultFolder:this.defaultFolder(),customFolder:!!s.photoFolder,
+   attachAi:s.photoAttachAi===true,copyError:st?.copyError??null};
+ }
+ // The settings changed (photo/settings or settings/set): the copy folder follows.
+ settingsChanged(){const entry=this.workspace.active;if(this.active(entry))this.scheduleCopies(entry,0);}
+ setSettings(patch){
+  if(!patch||typeof patch!=="object"||Array.isArray(patch))throw Error("INVALID_SETTINGS");
+  const names={copy:"photoCopy",folder:"photoFolder",attachAi:"photoAttachAi"},mapped={};
+  for(const [key,value] of Object.entries(patch)){if(!names[key])throw Error("INVALID_SETTINGS");mapped[names[key]]=value;}
+  const settings=require("../modules/appSettings");
+  if(this.runtime().updatePhotoSettings)this.runtime().updatePhotoSettings(mapped);
+  else try{settings.updateSettings(mapped);}catch{throw Error("INVALID_SETTINGS");}
+  this.settingsChanged();
+  return this.settingsView();
+ }
+ async folderAction(action){
+  const folder=this.folder();
+  if(action==="open"){
+   try{fs.mkdirSync(folder,{recursive:true});}catch{throw Error("COPY_FOLDER_UNAVAILABLE");}
+   const shell=this.runtime().shell||require("electron").shell;
+   if(await shell.openPath(folder))throw Error("COPY_FOLDER_UNAVAILABLE");
+   return this.settingsView();
+  }
+  if(action!=="choose")throw Error("INVALID_PHOTO_ACTION");
+  const dialog=this.runtime().dialog||require("electron").dialog;
+  const result=await dialog.showOpenDialog(this.runtime().getWindow?.(),{title:"사진 사본을 둘 폴더",defaultPath:folder,properties:["openDirectory","createDirectory"]});
+  if(result.canceled||!result.filePaths?.[0])return {...this.settingsView(),changed:false};
+  const chosen=path.normalize(result.filePaths[0]);
+  if(!require("../modules/appSettings").validFolder(chosen))throw Error("COPY_FOLDER_UNAVAILABLE");
+  return {...this.setSettings({folder:chosen===this.defaultFolder()?"":chosen}),changed:true};
+ }
+
+ /* ---------------- secret categories ---------------- */
+ // photo/secretSession: the renderer unlocked (right after vault/verifyUser) or locked them.
+ secretSession(entry,unlocked){
+  const st=this.state(entry);
+  if(unlocked===true){
+   if(!(Date.now()-(entry.verifiedAt||0)<=SECRET_PROOF))throw Error("SECRET_VERIFY_REQUIRED");
+   st.secret=true;
+  }else st.secret=false;
+  // The lists carry secret tasks' photo names only while unlocked.
+  try{require("./applicationRouting").publish(this.workspace,entry,{force:true});}catch{}
+  return {unlocked:st.secret};
+ }
+
+ /* ---------------- sweeps ---------------- */
+ maybeSweep(entry,force=false){
+  const st=this.state(entry);
+  if(st.sweeping)return st.sweeping;
+  try{
+   if(!this.active(entry)||!entry.sync)return null;
+   if(!force&&!sweep.sweepDue(this.storeFor(entry).meta(),Date.now()))return null;
+  }catch{return null;}
+  st.sweeping=this.runSweep(entry).finally(()=>{st.sweeping=null;});
+  return st.sweeping;
+ }
+ async runSweep(entry){
+  const store=this.storeFor(entry),client=this.client(entry);
+  const result=await sweep.runSweep({lists:()=>this.lists(entry),queue:()=>store.queue(),store,client,mutate:(topic,args)=>this.mutate(entry,topic,args),
+   canWrite:client.canWrite(),ready:()=>this.ready(entry)});
+  this.scheduleCopies(entry);
+  return result;
+ }
+
+ /* ---------------- AI (#114.5) ---------------- */
+ // A staged photo's prepared full image for the AI request (main only; never logged).
+ async stagedImage(stageId){
+  const entry=this.current(),store=this.storeFor(entry),item=store.getQueue(photoId(stageId));
+  if(!item?.owner?.stage)throw Error("PHOTO_NOT_FOUND");
+  const photo=uploads.photoEntry(item);
+  return {bytes:await this.plain(entry,store,photo,"full"),mime:photo.mime,width:photo.width,height:photo.height,name:photo.name};
+ }
+ // A backup's photo blobs (backupWorkspace export).
+ backupSource(entry){
+  try{return require("./photoBackup").backupPhotos(this.lists(entry),this.storeFor(entry));}catch{return null;}
+ }
+
+ /* ---------------- IPC ---------------- */
+ // One photo/* request. Answers {success, data} with data a result or {code}.
+ async request(action,args){
+  try{
+   const data=await this.dispatch(action,Array.isArray(args)?args:[]);
+   return {success:true,data:data===undefined?null:data};
+  }catch(error){
+   return {success:false,data:{code:CODES.has(error?.message)?error.message:"PHOTO_ACTION_FAILED"}};
+  }
+ }
+ async dispatch(action,args){
+  const [a,b]=args;
+  if(action==="settings")return a==="set"?this.setSettings(b):this.settingsView();
+  if(action==="folder")return this.folderAction(a);
+  const entry=this.current();
+  switch(action){
+   case "add":return this.add(entry,a,b);
+   case "stage":return this.stage(entry,a,b);
+   case "attach":return this.attach(entry,a,b);
+   case "discard":return this.discard(entry,a);
+   case "remove":return this.remove(entry,a,b);
+   case "retry":return this.retry(entry,a==null?null:photoId(a));
+   case "states":return this.states(entry);
+   case "image":return this.image(entry,a,b);
+   case "download":return this.download(entry,a,b);
+   case "gallery":return this.gallery(entry);
+   case "usage":return this.usage(entry);
+   case "secretSession":return this.secretSession(entry,a===true);
+   case "sweep":{const run=this.maybeSweep(entry,true);if(!run)throw Error("SYNC_REQUIRED");return run;}
+   default:throw Error("INVALID_PHOTO_ACTION");
+  }
+ }
+}
+const ACTIONS=["add","stage","attach","discard","remove","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"];
+module.exports={PhotoService,ACTIONS,CODES,storedName,previewSize};

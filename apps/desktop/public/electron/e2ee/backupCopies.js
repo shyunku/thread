@@ -2,16 +2,19 @@ const {randomUUID}=require("node:crypto");
 const {ApplicationAdapter}=require("./applicationAdapter");
 const {entityLists}=require("@thread/e2ee/src/model/entities");
 const {identity}=require("@thread/e2ee/src/model/optimistic");
+const {validPhotos}=require("@thread/e2ee/src/model/photos");
 function restoreCopies(replica,source,backupId){
  return replica.store.transaction(db=>{
   const marker="$restored-backup-copies-"+backupId,prior=db.get("recovery",marker);
   if(prior)return prior;
-  const objects=new Map();let after="";
-  for(;;){
+  // Only the record rows: photo parts (schema 2, #114) sort after them and are read by id.
+  const objects=new Map();let after="backup-record-",ended=false;
+  for(;!ended;){
    const page=source.entries("recovery",after,128);
    for(const row of page){
     const value=row.value;
-    if(!row.id.startsWith("backup-record-")||!["confirmed","visible"].includes(value.bucket)||value.id.startsWith("$"))continue;
+    if(!row.id.startsWith("backup-record-")){ended=true;break;}
+    if(!["confirmed","visible"].includes(value.bucket)||value.id.startsWith("$"))continue;
     const old=objects.get(value.id);
     if(!old||value.bucket==="visible")objects.set(value.id,value);
     if(objects.size>1000)throw Error("BACKUP_RESTORE_LIMIT");
@@ -33,7 +36,9 @@ function restoreCopies(replica,source,backupId){
   if(lists.subtasks.some(row=>!tasks.has(row.tid))||lists.relations.some(row=>!tasks.has(row.tid)||!categories.has(row.cid)))throw Error("BACKUP_DEPENDENCY_MISSING");
   const app=new ApplicationAdapter(replica);
   for(const row of lists.categories)app.mutate("category/createCategory",[{...row,cid:categories.get(row.cid)}]);
-  for(const row of lists.tasks)app.mutate("task/addTask",[{...row,tid:tasks.get(row.tid),categories:lists.relations.filter(rel=>rel.tid===row.tid).map(rel=>categories.get(rel.cid))}]);
+  // Photos (#114) come along as listed (a broken entry is left out); their blobs are put back in
+  // this PC's cache by photoBackup.restorePhotos and uploaded again if the server lost them.
+  for(const row of lists.tasks)app.mutate("task/addTask",[{...row,photos:validPhotos(row.photos),tid:tasks.get(row.tid),categories:lists.relations.filter(rel=>rel.tid===row.tid).map(rel=>categories.get(rel.cid))}]);
   for(const row of lists.subtasks)app.mutate("task/createSubtask",[{...row,sid:randomUUID()},tasks.get(row.tid)]);
   require("./groupConflict").validateApplication(db);
   const result={phase:"COPIES_QUEUED",count:lists.tasks.length+lists.categories.length+lists.subtasks.length};

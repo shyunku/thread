@@ -17,7 +17,7 @@ function scheduleDrain(service){
 }
 function drainMutations(service){
  const queue=service.mutationQueue||[];let applied=false;
- while(queue.length&&!service.busy){const item=queue.shift();try{item.run();applied=true;item.resolve();}catch(error){item.reject(error);}}
+ while(queue.length&&!service.busy){const item=queue.shift();try{const value=item.run();applied=true;item.resolve(value);}catch(error){item.reject(error);}}
  // Same wait for every item, so the oldest expires first.
  for(const now=Date.now();queue.length&&queue[0].until<=now;)queue.shift().reject(Error("VAULT_BUSY"));
  if(applied&&!service.busy)void service.syncEncrypted().catch(()=>{});
@@ -25,6 +25,10 @@ function drainMutations(service){
 }
 // Applies one mutation and answers it; throws when it cannot (the caller answers the error).
 function applyMutation(service,entry,topic,reqId,args){
+ const result=applyOnly(service,entry,topic,args);
+ service.group?.ipcService.sender(topic,reqId,true,result);
+}
+function applyOnly(service,entry,topic,args){
  if(service.active!==entry||entry.uid!==service.runtime().getAccount())throw Error("VAULT_SESSION_CHANGED");
  if(!entry.applicationActive)throw Error("VAULT_SESSION_CHANGED");
  const result=entry.controller.use(store=>{
@@ -33,7 +37,16 @@ function applyMutation(service,entry,topic,reqId,args){
   return {syncV2Ack:true,clientChangeId:new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).mutate(topic,args)};
  });
  publish(service,entry);
- service.group?.ipcService.sender(topic,reqId,true,result);
+ return result;
+}
+// A change main makes itself (photos, #114: an upload finished, a sweep), on the same path and in
+// the same order as the renderer's: it waits while a vault action holds the vault. Resolves with
+// the change id, rejects with the model's error code.
+function mutateInternal(service,entry,topic,args){
+ const run=()=>applyOnly(service,entry,topic,args);
+ if(service.busy||service.mutationQueue?.length)return queueMutation(service,run);
+ try{const result=run();void service.syncEncrypted().catch(()=>{});return Promise.resolve(result);}
+ catch(error){return Promise.reject(error);}
 }
 async function intercept(service,topic,reqId,args){
  const entry=service.active,ipc=service.group?.ipcService;
@@ -46,7 +59,9 @@ async function intercept(service,topic,reqId,args){
   if(topic==="auth/isDatabaseReady"&&args[0]!==entry.uid)throw Error("ACCOUNT_MISMATCH");
   if(topic==="socket/connect"){await service.syncEncrypted();ipc.sender(topic,reqId,true);return true;}
   if(mutationTopics.has(topic)){
-   const run=()=>applyMutation(service,entry,topic,reqId,args);
+   // Photos named by id or quick-add stage (#114) become full entries in main.
+   const prepared=service.photoService?.().prepare(entry,topic,args);
+   const run=()=>{applyMutation(service,entry,topic,reqId,prepared?prepared.args:args);prepared?.commit();};
    if(service.busy||service.mutationQueue?.length)await queueMutation(service,run);
    else{run();void service.syncEncrypted().catch(()=>{});}
    return true;
@@ -56,17 +71,27 @@ async function intercept(service,topic,reqId,args){
    const {EncryptedReplica}=require("./replica"),meta=store.get("confirmed","$sync-state");
    if(!meta)throw Error("SYNC_REQUIRED");
    const replica=new EncryptedReplica(store,meta.scope,{initialize:false}),adapter=new ApplicationAdapter(replica);
-   if(reads[topic])return adapter.lists()[reads[topic]];
+   // Tasks go out without photo keys (#114).
+   if(reads[topic])return (reads[topic]==="tasks"?rendererLists(service,entry,adapter.lists()):adapter.lists())[reads[topic]];
    if(topic==="sync-v2/getStatus")return statusOf(entry,replica.status());
    return true;
   });
   // Only a change (or the window asking for its state) sends the lists; reads already
   // return their data, and sending the whole list after every request was most of the
   // startup cost with many tasks (#98).
-  if(topic==="system/stateListenReady")publish(service,entry,{force:true});
+  if(topic==="system/stateListenReady"){
+   // A (re)loaded window starts with the secret categories locked; main's photo unlock too (#114).
+   try{service.photoService?.().windowReady(entry);}catch{}
+   publish(service,entry,{force:true});
+  }
   ipc.sender(topic,reqId,true,result);
  }catch(error){ipc.sender(topic,reqId,false,{syncV2Ack:mutationTopics.has(topic),code:error.message});}
  return true;
+}
+// The lists as the renderer gets them: photos without keys or blob ids (#114).
+function rendererLists(service,entry,lists){
+ const photos=service.photoService?.();
+ return photos?photos.rendererLists(entry,lists):lists;
 }
 function statusOf(entry,status){
  return {uid:entry.uid,protocolVersion:3,ready:true,connected:!!entry.connected,syncing:!!entry.syncing,canSync:true,seq:status.cursor,pending:status.pending,recovery:status.conflicts,lastSyncedAt:entry.lastSyncedAt??null,error:null};
@@ -97,7 +122,9 @@ function publish(service,entry,{force=false}={}){
   return {store,revision,lists:new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).lists()};
  });
  if(next){
-  service.group?.ipcService.sender("sync-v2/state",null,true,{uid:entry.uid,...next.lists});
+  service.group?.ipcService.sender("sync-v2/state",null,true,{uid:entry.uid,...rendererLists(service,entry,next.lists)});
+  // Photos (#114) follow the lists: the copy folder, the upload queue. Never breaks a publish.
+  try{service.photoService?.().observe(entry,next.lists);}catch{}
   // Due reminders (#91) follow the lists while the vault is open.
   service.group?.remindersService?.update(next.lists);
   entry.published={store:next.store,revision:next.revision};
@@ -128,4 +155,4 @@ function ensureOwnName(service,entry){
   return !!queued;
  }catch{return false;}
 }
-module.exports={intercept,publish,publishStatus,ensureOwnName};
+module.exports={intercept,publish,publishStatus,ensureOwnName,mutateInternal};

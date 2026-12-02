@@ -1,0 +1,218 @@
+const {test}=require("node:test"),assert=require("node:assert/strict"),fs=require("node:fs"),path=require("node:path");
+const {PhotoService,ACTIONS}=require("../public/electron/e2ee/photoService");
+const {inspectImage}=require("../public/electron/e2ee/photoImage");
+const {REQUEST_TOPICS,EVENT_TOPICS}=require("../public/electron/modules/preload");
+const {photoFixture,sealedPhoto,image,previewImage,DAY}=require("./photoFixtures.cjs");
+
+// The main-process photo service (#114) on a synthetic vault with a fake blob server: the IPC
+// answers, the secret lock, quick-add staging, restores by id. No Electron, no network.
+function png(width,height,fill=0){
+ const ihdr=Buffer.alloc(25);ihdr.writeUInt32BE(13,0);ihdr.write("IHDR",4,"latin1");ihdr.writeUInt32BE(width,8);ihdr.writeUInt32BE(height,12);
+ return Buffer.concat([Buffer.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]),ihdr,Buffer.alloc(200,fill)]);
+}
+function jpeg(width,height,fill=0){
+ const app0=Buffer.from([0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01,0x01,0x00,0x00,0x01,0x00,0x01,0x00,0x00]);
+ const sof=Buffer.from([0xff,0xc0,0x00,0x11,0x08,height>>8,height&255,width>>8,width&255,0x03,1,0x22,0,2,0x11,1,3,0x11,1]);
+ return Buffer.concat([Buffer.from([0xff,0xd8]),app0,sof,Buffer.alloc(300,fill),Buffer.from([0xff,0xd9])]);
+}
+const prepared=(n=1,{name="IMG_"+n+".HEIC",width=2560,height=1920,mime="image/png"}={})=>({name,
+ full:{bytes:new Uint8Array(mime==="image/png"?png(width,height,n):jpeg(width,height,n)),mime,width,height},
+ preview:{bytes:new Uint8Array(jpeg(320,240,n)),mime:"image/jpeg",width:320,height:240}});
+function service(t){
+ const f=photoFixture(t),events=[],settings={photoCopy:false,photoFolder:"",photoAttachAi:false},saved=[];
+ const entry={uid:"fixture",unlocked:true,applicationActive:true,abort:new AbortController(),controller:{use:operation=>operation(f.db)},
+  vault:{photoDirectory:()=>path.join(f.dir,"photos")},
+  sync:{engine:{deviceId:"d",history:{current:{devices:new Map([["d",{role:"write"}]])}}}}};
+ const workspace={busy:false,active:entry,
+  runtime:()=>({getAccount:()=>"fixture",picturesDirectory:path.join(f.dir,"Pictures"),photoSettings:()=>settings,updatePhotoSettings:patch=>Object.assign(settings,patch),
+   getWindow:()=>({isDestroyed:()=>false,webContents:{send:(topic,_reqId,reply)=>events.push([topic,reply.data])}}),
+   dialog:{showSaveDialog:async(_w,options)=>{saved.push(options);return {filePath:path.join(f.dir,"saved-"+saved.length+".bin")};},
+    showOpenDialog:async()=>({filePaths:["\\\\host\\share"]})},
+   shell:{openPath:async()=>""}}),
+  syncEncrypted:async()=>{}};
+ const s=new PhotoService(workspace);
+ s.client=()=>f.client;
+ s.mutate=(_entry,topic,args)=>f.mutate(topic,args);
+ s.kick=()=>{};
+ s.scheduleCopies=()=>{};
+ return {...f,s,entry,events,settings,saved,workspace,ask:(action,...args)=>s.request(action,args)};
+}
+const decodeURL=url=>Buffer.from(url.slice(url.indexOf(",")+1),"base64");
+
+test("the IPC contract: preload, main and the service name the same photo actions and the state event",()=>{
+ const source=fs.readFileSync(path.join(__dirname,"../public/electron/configures/ipc.config.js"),"utf8");
+ const listed=JSON.parse(source.match(/for\(const action of (\[[^\]]+\])\)s\.register\("photo\/"/)[1]);
+ assert.deepEqual(listed,ACTIONS);
+ assert.deepEqual(REQUEST_TOPICS.filter(t=>t.startsWith("photo/")),ACTIONS.map(a=>"photo/"+a));
+ assert.equal(EVENT_TOPICS.includes("photo/state"),true);
+ assert.equal(REQUEST_TOPICS.includes("task/removeTaskPhoto"),true);
+ for(const internal of ["task/addTaskPhotos","task/expireTaskPhotos","task/replaceTaskPhotoBlob"])assert.equal(REQUEST_TOPICS.includes(internal),false);
+});
+
+test("main checks prepared images by their headers; add queues them encrypted with the key kept in main",async t=>{
+ const f=service(t);f.app.mutate("task/addTask",[{tid:"a",title:"A"}]);
+ assert.deepEqual(inspectImage(png(10,20)),{mime:"image/png",width:10,height:20});
+ assert.deepEqual(inspectImage(jpeg(30,40)),{mime:"image/jpeg",width:30,height:40});
+ const reply=await f.ask("add","a",[prepared(1),prepared(2,{mime:"image/jpeg",width:1000,height:800})]);
+ assert.equal(reply.success,true);
+ assert.deepEqual(reply.data.map(v=>[v.taskId,v.state,v.photo.name]),[["a","queued","IMG_1.png"],["a","queued","IMG_2.jpg"]]);
+ const item=f.store.getQueue(reply.data[0].photoId);
+ assert.match(item.key,/^[A-Za-z0-9_-]{43}$/);
+ assert.equal(JSON.stringify(reply).includes(item.key),false);
+ assert.equal(f.store.readBlob(item.full.blobId).includes(png(2560,1920,1).subarray(0,16)),false);
+ for(const [image,code] of [[{...prepared(3),full:{...prepared(3).full,width:2000}},"PHOTO_UNSUPPORTED"],
+  [prepared(3,{width:2600,height:100}),"PHOTO_TOO_LARGE"],[{...prepared(3),preview:prepared(3).full},"PHOTO_UNSUPPORTED"],
+  [{...prepared(3),preview:{bytes:new Uint8Array(jpeg(640,480)),mime:"image/jpeg",width:640,height:480}},"PHOTO_TOO_LARGE"],
+  [{...prepared(3),full:{bytes:new Uint8Array([1,2,3]),mime:"image/png",width:1,height:1}},"PHOTO_UNSUPPORTED"]])
+  assert.equal((await f.ask("add","a",[image])).data.code,code);
+ assert.equal((await f.ask("add","gone",[prepared(4)])).data.code,"ENTITY_DELETED");
+ assert.equal((await f.ask("add","a",Array.from({length:7},(_,i)=>prepared(10+i)))).data.code,"PHOTO_LIMIT");
+ // Uploads run; the row lists them after both blobs are stored.
+ f.s.kick=PhotoService.prototype.kick;await f.s.runQueue(f.entry);
+ assert.equal(f.task("a").photos.length,2);
+ assert.equal(f.events.filter(([topic])=>topic==="photo/state").at(-1)[1].state,"done");
+ // A read-only device cannot add.
+ f.entry.sync.engine.history.current.devices.set("d",{role:"read"});
+ assert.equal((await f.ask("add","a",[prepared(5)])).data.code,"PHOTO_READ_ONLY");
+});
+
+test("the renderer's lists carry no key or blob id; a secret task's photos only an id while locked",async t=>{
+ const f=service(t),a=await sealedPhoto(f,1),s=await sealedPhoto(f,2);
+ f.app.mutate("category/createCategory",[{cid:"sec",title:"S",secret:true}]);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[a]}]);
+ f.app.mutate("task/addTask",[{tid:"s",title:"S",photos:[s],categories:["sec"]}]);
+ const view=f.s.rendererLists(f.entry,f.lists());
+ const text=JSON.stringify(view);
+ for(const secret of [a.key,a.full,a.preview,s.key,s.full])assert.equal(text.includes(secret),false);
+ assert.deepEqual(view.tasks.find(x=>x.tid==="a").photos,[{id:a.id,mime:"image/jpeg",width:2000,height:1500,size:a.size,name:a.name,added_at:a.added_at}]);
+ assert.deepEqual(view.tasks.find(x=>x.tid==="s").photos,[{id:s.id}]);
+ assert.equal((await f.ask("image",s.id,{})).data.code,"SECRET_LOCKED");
+ assert.equal((await f.ask("download",s.id,{})).data.code,"SECRET_LOCKED");
+ assert.deepEqual((await f.ask("gallery")).data.photos.map(p=>p.photoId),[a.id]);
+ // A locked renderer cannot copy a secret task's photo into another task by its id.
+ f.s.observe(f.entry,f.lists());
+ assert.deepEqual(f.s.prepare(f.entry,"task/addTask",[{tid:"leak",title:"L",photos:[{id:s.id},{id:a.id}]}]).args[0].photos,[a]);
+ // Unlocking needs a user check just before (vault/verifyUser).
+ assert.equal((await f.ask("secretSession",true)).data.code,"SECRET_VERIFY_REQUIRED");
+ f.entry.verifiedAt=Date.now();
+ assert.deepEqual((await f.ask("secretSession",true)).data,{unlocked:true});
+ assert.equal(f.s.rendererLists(f.entry,f.lists()).tasks.find(x=>x.tid==="s").photos[0].name,s.name);
+ assert.equal((await f.ask("image",s.id,{})).success,true);
+ assert.equal((await f.ask("gallery")).data.photos.length,2);
+ f.s.locked(f.entry);
+ assert.equal((await f.ask("image",s.id,{})).data.code,"SECRET_LOCKED");
+});
+
+test("images come back as data: URLs: preview, full from cache or server, the preview for an expired photo",async t=>{
+ const f=service(t),here=await sealedPhoto(f,1),remote=await sealedPhoto(f,2,{cache:false}),expired=await sealedPhoto(f,3,{cache:false}),kept=await sealedPhoto(f,4);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[here,remote]}]);
+ f.app.mutate("task/addTask",[{tid:"b",title:"B",photos:[{...expired,expired_at:5},{...kept,expired_at:5}],done:true,done_at:f.now()-500*DAY}]);
+ f.server.blobs.delete(expired.full);f.server.blobs.delete(kept.full);
+ const preview=(await f.ask("image",here.id)).data;
+ assert.equal(preview.variant,"preview");assert.match(preview.url,/^data:image\/jpeg;base64,/);
+ assert.deepEqual(decodeURL(preview.url),previewImage(1));assert.deepEqual([preview.width,preview.height],[320,240]);
+ const full=(await f.ask("image",remote.id,{variant:"full"})).data;
+ assert.deepEqual(decodeURL(full.url),image(2));assert.equal(full.variant,"full");
+ assert.equal(f.store.hasBlob(remote.full),true);
+ const gone=(await f.ask("image",expired.id,{variant:"full"})).data;
+ assert.equal(gone.variant,"preview");assert.equal(gone.expired,true);assert.equal(gone.hasLocalOriginal,false);
+ const local=(await f.ask("image",kept.id,{variant:"full"})).data;
+ assert.equal(local.variant,"full");assert.equal(local.expired,true);assert.equal(local.hasLocalOriginal,true);
+ // Downloads: the original, or for an expired photo without one, the preview.
+ assert.equal((await f.ask("download",expired.id,{})).data.code,"PHOTO_EXPIRED");
+ assert.deepEqual((await f.ask("download",expired.id,{variant:"preview"})).data,{saved:true});
+ assert.equal(f.saved.at(-1).defaultPath,"사진 3 미리보기.jpg");
+ assert.deepEqual(fs.readFileSync(path.join(f.dir,"saved-1.bin")),previewImage(3));
+ await f.ask("download",here.id,{});
+ assert.deepEqual(fs.readFileSync(path.join(f.dir,"saved-2.bin")),image(1));
+ assert.equal((await f.ask("image","f".repeat(32))).data.code,"PHOTO_NOT_FOUND");
+ assert.equal((await f.ask("image","../x")).data.code,"INVALID_PHOTO");
+ // The gallery: newest first, one entry per photo, expired with or without an original here.
+ const gallery=(await f.ask("gallery")).data.photos;
+ assert.deepEqual(gallery.map(p=>p.photoId),[kept,expired,remote,here].map(p=>p.id));
+ assert.deepEqual(gallery.map(p=>[p.expired,p.hasLocalOriginal]),[[true,true],[true,false],[false,true],[false,true]]);
+ assert.equal(gallery[0].title,"B");
+ const usage=(await f.ask("usage")).data;
+ assert.equal(usage.count,4);assert.equal(usage.expiredCount,2);assert.equal(usage.offline,false);assert.equal(usage.limit,1024*1024*1024);
+});
+
+test("quick add: staged photos go into the new row when uploaded, the rest follow; a restore names photos by id",async t=>{
+ const f=service(t);
+ const [ready]=(await f.ask("stage",[prepared(1)],{})).data,[later]=(await f.ask("stage",[prepared(2)],{defer:true})).data;
+ assert.equal(ready.stageId,ready.photoId);assert.equal(later.state,"deferred");
+ await f.s.runQueue(f.entry);
+ assert.equal(f.store.getQueue(ready.photoId).state,"ready");assert.equal(f.store.getQueue(later.photoId).state,"deferred");
+ const prepared1=f.s.prepare(f.entry,"task/addTask",[{tid:"q",title:"Q",photos:[{stage:ready.photoId},{stage:later.photoId},{id:"forged"}]}]);
+ assert.equal(prepared1.args[0].photos.length,1);
+ f.app.mutate("task/addTask",prepared1.args);prepared1.commit();
+ assert.equal(f.task("q").photos[0].id,ready.photoId);
+ assert.equal(f.store.getQueue(ready.photoId),null);
+ assert.deepEqual(f.store.getQueue(later.photoId).owner,{task:"q"});
+ await f.s.runQueue(f.entry);
+ assert.deepEqual(f.task("q").photos.map(p=>p.id),[ready.photoId,later.photoId]);
+ // Delete and undo: the renderer's snapshot names photos by id; main puts the entries back.
+ f.s.observe(f.entry,f.lists());
+ const keep=f.task("q").photos;
+ f.app.mutate("task/deleteTask",["q"]);
+ const restore=f.s.prepare(f.entry,"task/restoreTask",[{tid:"q2",title:"Q",photos:keep.map(p=>({id:p.id,name:"renderer view"}))}]);
+ f.app.mutate("task/restoreTask",restore.args);
+ assert.deepEqual(f.task("q2").photos,keep);
+ // Discarded staged photos leave the server and this PC.
+ const [gone]=(await f.ask("stage",[prepared(3)],{})).data;await f.s.runQueue(f.entry);
+ const item=f.store.getQueue(gone.photoId);
+ assert.equal(f.server.blobs.has(item.full.blobId),true);
+ await f.ask("discard",[gone.photoId]);
+ assert.equal(f.server.blobs.has(item.full.blobId),false);assert.equal(f.store.getQueue(gone.photoId),null);
+ // A staged photo from an earlier run of the app is dropped on the first publish of the next run.
+ f.store.putQueue({...item,photoId:"e".repeat(32),owner:{stage:"e".repeat(32),session:"old-run"}});
+ f.s.observe(f.entry,f.lists());
+ assert.notEqual(f.store.getQueue("e".repeat(32)),null);
+ const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};f.entry.photos=null;
+ next.observe(f.entry,f.lists());
+ assert.equal(f.store.getQueue("e".repeat(32)),null);
+});
+
+test("remove, retry, settings and folder answers",async t=>{
+ const f=service(t),listed=await sealedPhoto(f,1);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[listed]}]);
+ f.server.quota=10;
+ const [blocked]=(await f.ask("add","a",[prepared(2)])).data;
+ await f.s.runQueue(f.entry);
+ assert.equal(f.store.getQueue(blocked.photoId).state,"quota");
+ assert.equal((await f.ask("usage")).data.localOnly,1);
+ assert.equal((await f.ask("states")).data[0].state,"quota");
+ f.server.quota=1024*1024*1024;
+ await f.ask("retry",null);await f.s.runQueue(f.entry);
+ assert.equal(f.task("a").photos.length,2);
+ assert.equal((await f.ask("remove","a",listed.id)).success,true);
+ assert.deepEqual(f.task("a").photos.map(p=>p.id),[blocked.photoId]);
+ assert.equal((await f.ask("remove","a",listed.id)).data.code,"PHOTO_NOT_FOUND");
+ const view=(await f.ask("settings","get")).data;
+ assert.deepEqual(view,{copy:false,folder:path.join(f.dir,"Pictures","Thread"),defaultFolder:path.join(f.dir,"Pictures","Thread"),customFolder:false,attachAi:false,copyError:null});
+ assert.equal((await f.ask("settings","set",{copy:true,attachAi:true})).data.copy,true);
+ assert.equal(f.settings.photoAttachAi,true);
+ assert.equal((await f.ask("settings","set",{bogus:1})).data.code,"INVALID_SETTINGS");
+ // A network folder picked in the dialog is refused.
+ assert.equal((await f.ask("folder","choose")).data.code,"COPY_FOLDER_UNAVAILABLE");
+ assert.equal((await f.ask("folder","open")).success,true);
+ assert.equal((await f.ask("nope")).data.code,"INVALID_PHOTO_ACTION");
+});
+
+test("the copy pass downloads what it needs: plain files for normal tasks, only the encrypted cache for secret ones",async t=>{
+ const f=service(t),plain=await sealedPhoto(f,1,{cache:false}),secret=await sealedPhoto(f,2,{cache:false});
+ f.app.mutate("category/createCategory",[{cid:"sec",title:"S",secret:true}]);
+ f.app.mutate("task/addTask",[{tid:"a",title:"영수증",photos:[plain]}]);
+ f.app.mutate("task/addTask",[{tid:"s",title:"비밀",photos:[secret],categories:["sec"]}]);
+ f.settings.photoCopy=true;
+ const result=await f.s.runCopies(f.entry);
+ assert.deepEqual(result,{written:1,removed:0});
+ const folder=path.join(f.dir,"Pictures","Thread"),names=fs.readdirSync(folder);
+ assert.equal(names.length,1);assert.match(names[0],/^영수증 \d{4}-\d\d-\d\d 1\.jpg$/);
+ assert.deepEqual(fs.readFileSync(path.join(folder,names[0])),image(1));
+ assert.equal(f.store.hasBlob(secret.full),true);
+ assert.equal(f.store.readBlob(secret.full).includes(Buffer.from("SYNTHETIC")),false);
+ // The on-demand sweep answers its counts.
+ const swept=await f.ask("sweep");
+ assert.equal(swept.success,true);assert.equal(typeof swept.data.cacheRemoved,"number");
+ assert.equal(f.store.meta().lastSweepAt>0,true);
+});

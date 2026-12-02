@@ -2,6 +2,7 @@ const { v4: randomUUID } = require("../uuid");
 const { compareRank, compareSubtasks } = require("./optimistic");
 const { occurrenceID } = require("../recurrence");
 const deviceNames = require("./deviceNames");
+const photos = require("./photos");
 const mutationTopics = new Set([
   "task/addTask",
   "task/deleteTask",
@@ -17,6 +18,12 @@ const mutationTopics = new Set([
   // Periods (#109): the start and the due in one patch, and the per-task alert overrides.
   "task/updateTaskPeriod",
   "task/updateTaskAlert",
+  // Photos (#114). Only removing is a renderer topic; adding, expiring and replacing a blob are
+  // written by the desktop main process after the encrypted upload (it holds the photo keys).
+  "task/removeTaskPhoto",
+  "task/addTaskPhotos",
+  "task/expireTaskPhotos",
+  "task/replaceTaskPhotoBlob",
   "task/createSubtask",
   "task/deleteSubtask",
   "task/updateSubtaskTitle",
@@ -81,6 +88,7 @@ function command(topic, args, view) {
               "important",
             ]),
             ...periodFields(a),
+            ...photoFields(a),
           }
         ),
         categoryIds: Array.isArray(a.categories)
@@ -130,6 +138,58 @@ function command(topic, args, view) {
           repeat_start_at: row.fields.due_date,
         });
       return make("task", a, "patch", { repeat_period: period });
+    }
+    // Photos (#114): (task id, [photos]) appends uploaded photos (newPhoto), up to PHOTO_LIMIT;
+    // an id the task already lists is skipped.
+    case "task/addTaskPhotos": {
+      const list = photos.rowPhotos(findRow(view, "task", a)?.fields);
+      if (!Array.isArray(b) || !b.length) throw Error("INVALID_PHOTO");
+      const ids = new Set(list.map((p) => p.id)), added = [];
+      for (const raw of b) {
+        const photo = photos.newPhoto(raw);
+        if (!ids.has(photo.id)) { ids.add(photo.id); added.push(photo); }
+      }
+      // Already listed (a retry after the change was made): nothing to queue.
+      if (!added.length) throw Error("PHOTO_EXISTS");
+      if (list.length + added.length > photos.PHOTO_LIMIT) throw Error("PHOTO_LIMIT");
+      return make("task", a, "patch", { photos: [...list, ...added] });
+    }
+    // (task id, photo id): takes the photo off the task. The blobs stay until no task lists them
+    // for 30 days (the desktop sweep), so an undo or another task sharing them keeps working.
+    case "task/removeTaskPhoto": {
+      const list = photos.rowPhotos(findRow(view, "task", a)?.fields);
+      if (typeof b !== "string") throw Error("INVALID_PHOTO");
+      if (!list.some((p) => p.id === b)) throw Error("PHOTO_NOT_FOUND");
+      return make("task", a, "patch", { photos: list.filter((p) => p.id !== b) });
+    }
+    // (task id, [photo ids], time): the full images were removed from the server (done over a
+    // year); only the previews stay.
+    case "task/expireTaskPhotos": {
+      const list = photos.rowPhotos(findRow(view, "task", a)?.fields), at = c;
+      if (!Array.isArray(b) || !Number.isSafeInteger(at) || at < 1) throw Error("INVALID_PHOTO");
+      let changed = false;
+      const next = list.map((p) => {
+        if (!b.includes(p.id) || p.expired_at) return p;
+        changed = true;
+        return { ...p, expired_at: at };
+      });
+      if (!changed) throw Error("PHOTO_UNCHANGED");
+      return make("task", a, "patch", { photos: next });
+    }
+    // (task id, photo id, { from, to }): the full image uploaded again under a new blob id (the
+    // task is not done over a year any more); clears the expiry. Only while it still lists `from`.
+    case "task/replaceTaskPhotoBlob": {
+      const list = photos.rowPhotos(findRow(view, "task", a)?.fields), from = c?.from, to = c?.to;
+      if (typeof b !== "string" || !/^[0-9a-f]{32}$/.test(from || "") || !/^[0-9a-f]{32}$/.test(to || "") || from === to) throw Error("INVALID_PHOTO");
+      let changed = false;
+      const next = list.map((p) => {
+        if (p.id !== b || p.full !== from || p.preview === to) return p;
+        changed = true;
+        const { expired_at, ...rest } = p;
+        return { ...rest, full: to };
+      });
+      if (!changed) throw Error("PHOTO_UNCHANGED");
+      return make("task", a, "patch", { photos: next });
     }
     // Starred ("중요", #97). Always a boolean; a task without the key is not starred.
     case "task/updateTaskImportant":
@@ -244,6 +304,11 @@ function dueChanges(row, due) {
   if (!row?.fields.repeat_period || (due && due === row.fields.due_date)) return { due_date: due, ...clearStart };
   return due ? { due_date: due, repeat_start_at: due, ...clearStart } : { due_date: 0, repeat_period: "", repeat_start_at: 0, ...clearStart };
 }
+// The photos a new task (quick add, a copy, a restore, a backup) may carry, checked (#114).
+function photoFields(raw) {
+  const list = photos.photoList(raw.photos);
+  return list.length ? { photos: list } : {};
+}
 // start_offset for a start (ms) before a due: 0 for none or a start equal to the due; a start
 // after the due is refused.
 function periodOffset(due, start) {
@@ -339,8 +404,11 @@ function expand(topic, args, view, now = Date.now(), context = {}) {
         task.repeat_period = f.repeat_period;
         task.repeat_start_at = f.repeat_start_at || f.due_date;
       }
-      // The period and the task's own alert choices go with the copy (#109).
+      // The period and the task's own alert choices go with the copy (#109), and its photos
+      // (#114): the copy lists the same blobs.
       Object.assign(task, copiedPeriod(f));
+      const copiedPhotos = photos.validPhotos(f.photos);
+      if (copiedPhotos.length) task.photos = copiedPhotos;
       if (f.important === true) task.important = true;
       // The copies get no rank: increasing created_at keeps the shown order (#106).
       const subtasks = rows
@@ -394,6 +462,9 @@ function expand(topic, args, view, now = Date.now(), context = {}) {
       if (due && restoreTime(a.start_offset)) task.start_offset = a.start_offset;
       for (const key of ["alert_start", "alert_end"]) if (a[key] != null) task[key] = a[key];
       if (a.important === true) task.important = true;
+      // Its photos (#114): full entries. The desktop main process puts them in from the ids the
+      // renderer kept (it never sees the keys); addTask checks them.
+      if (Array.isArray(a.photos) && a.photos.length) task.photos = a.photos;
       const anchor = restoreAnchor(
         (id) => typeof id === "string" && liveRow(findRow(view, "task", id)),
         a

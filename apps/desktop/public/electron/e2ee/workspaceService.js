@@ -35,7 +35,7 @@ class VaultWorkspaceService{
    const vault=this.vaultFor(uid);
    const entry={uid,vault,unlocked:false,abort:new AbortController()};
    entry.controller=createVaultController({vault,osAuth:d.osAuth,getWindow:d.getWindow,powerMonitor:d.powerMonitor,
-    clearRenderer:()=>{this.dropStartOpen();entry.unlocked=false;this.group?.remindersService?.lock();entry.abort.abort();entry.sync?.close();entry.sync=null;entry.connected=false;clearInterval(entry.poller);entry.poller=null;entry.events=null;entry.published=null;
+    clearRenderer:()=>{this.dropStartOpen();entry.unlocked=false;this.group?.remindersService?.lock();this.photos?.locked(entry);entry.verifiedAt=0;entry.abort.abort();entry.sync?.close();entry.sync=null;entry.connected=false;clearInterval(entry.poller);entry.poller=null;entry.events=null;entry.published=null;
      if(entry.applicationActive&&d.getAccount()===uid){
       this.group?.ipcService.sender("sync-v2/state",null,true,{uid,tasks:[],categories:[],subtasks:[],relations:[]});
       this.group?.ipcService.sender("sync-v2/status",null,true,{uid,ready:false,connected:false,error:"VAULT_LOCKED",pending:null});
@@ -190,6 +190,8 @@ class VaultWorkspaceService{
    return answer(error?.message==="PASSWORD_KDF_BUSY"?"BUSY":"PASSWORD_REJECTED");
   }
   check();
+  // A secret-category unlock of photos (#114, photo/secretSession) follows this check closely.
+  if(ok===true)entry.verifiedAt=Date.now();
   return ok===true?{verified:true,method}:answer(method==="os"?"OS_AUTH_CANCELLED":"PASSWORD_REJECTED");
  }
  bootstrap(uid){return require("./applicationBootstrap").bootstrap(this,uid);}
@@ -205,6 +207,8 @@ class VaultWorkspaceService{
   });
  }
  interceptApplication(topic,reqId,args){return require("./applicationRouting").intercept(this,topic,reqId,args);}
+ // Task photos (#114): uploads, the copy folder, sweeps and the photo/* IPC answers.
+ photoService(){return this.photos||(this.photos=new (require("./photoService").PhotoService)(this));}
  outboxReviews(request){return this.context().controller.use(store=>require("./outboxReview").outboxReviews(store,request));}
  outboxDetail(request){return this.context().controller.use(store=>require("./outboxReview").outboxDetail(store,request));}
  groupConflict(action,request){
@@ -249,6 +253,8 @@ class VaultWorkspaceService{
     keyGeneration:entry.sync.engine.history.current.keyGeneration,head:entry.sync.engine.history.current.head,cursor:status.cursor}));
    require("./reencryption").advance(entry.sync.replica);
    require("./applicationRouting").publish(this,entry);
+   // Photo uploads go on and the daily photo sweep runs when due (#114); never fails a sync.
+   try{this.photoService().synced(entry);}catch{}
    // The own device name (#77) goes out with the next sync, right after this one.
    if(require("./applicationRouting").ensureOwnName(this,entry))setTimeout(()=>void this.syncEncrypted().catch(()=>{}),0);
    return {phase:"ACTIVE",...status,...entry.sync.replica.status(),epoch:entry.sync.epoch};

@@ -1,4 +1,4 @@
-const p=require("./protocol");
+const p=require("./protocol"),{mergePhotos}=require("./model/photos");
 // Conflict policy (task 94): re-apply only what this device changed onto the latest
 // version. A value changed on both sides keeps the version that reached the server
 // first; a deleted object stays deleted. Nothing is merged on the server (E2EE).
@@ -14,12 +14,15 @@ function mergeEntries(base,local,current,special){
  return out;
 }
 // Application rows: {entityType, entityId, operation, fields:{...}, ...}. Merge one level into fields.
+// A task's photos (#114) merge by photo id, so two devices adding photos keep both.
 function mergeRow(base,local,current){
+ const task=local?.entityType==="task"&&current?.entityType==="task";
  return mergeEntries(base,local,current,(key,b,l,c)=>{
   if(key==="version")return c;
   if(key!=="fields"||!plain(l)||!plain(c))return undefined;
-  return mergeEntries(plain(b)?b:{},l,c,(field,_b,lv,cv)=>
-   field==="updated_at"&&Number.isFinite(lv)&&Number.isFinite(cv)?Math.max(lv,cv):undefined);
+  return mergeEntries(plain(b)?b:{},l,c,(field,bv,lv,cv)=>
+   field==="updated_at"&&Number.isFinite(lv)&&Number.isFinite(cv)?Math.max(lv,cv):
+   task&&field==="photos"&&(Array.isArray(lv)||Array.isArray(cv))?mergePhotos(bv,lv,cv,same):undefined);
  });
 }
 function mergeFields(base,local,current){

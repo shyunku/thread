@@ -17,7 +17,8 @@ function collect(replica){
  for(const [id,value] of [...objects].sort(([a],[b])=>a<b?-1:1)){hash.update(p.encode([id,value.current]));}
  return {pending,objects,retired,revision:hash.digest("hex")};
 }
-const preview=value=>{const text=JSON.stringify(value?.fields??null);return {deleted:value?.deleted??false,missing:!value,text:text.slice(0,2000),truncated:text.length>2000};};
+// Photo keys and blob ids (#114) never leave main.
+const preview=value=>{const text=JSON.stringify(value?.fields??null,require("@thread/e2ee/src/model/photos").photoReplacer);return {deleted:value?.deleted??false,missing:!value,text:text.slice(0,2000),truncated:text.length>2000};};
 function review(replica){
  const state=collect(replica),tooLarge=state.objects.size>100;
  return {revision:state.revision,requests:state.pending.length,objects:state.objects.size,canResolve:state.pending.length>0&&!tooLarge&&state.retired,

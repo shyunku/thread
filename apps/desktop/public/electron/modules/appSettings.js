@@ -14,6 +14,11 @@ const DEFAULTS = Object.freeze({
   // Due reminders (#91): this PC's own choice, not synced. With the start group (#109):
   // startBefore, startMinutes, startAt.
   reminders: Object.freeze(normalPeriodReminders()),
+  // Photos (#114), this PC only: "이 PC에 사본 저장" (plain copies of non-secret tasks' photos),
+  // its folder ("" = the default, Pictures\Thread) and "AI가 읽은 사진도 붙이기".
+  photoCopy: true,
+  photoFolder: "",
+  photoAttachAi: false,
   // Not here: the lock-screen skip at start (#111) is per account, a mark in its vault folder.
 });
 
@@ -28,7 +33,19 @@ function sanitize(raw) {
       if (typeof DEFAULTS[key] === "boolean" && typeof raw[key] === "boolean") value[key] = raw[key];
   }
   value.reminders = normalPeriodReminders(raw?.reminders);
+  if (validFolder(raw?.photoFolder)) value.photoFolder = raw.photoFolder;
   return value;
+}
+
+// The photo copy folder: "" (the default) or an absolute local path without control characters,
+// at most 1024 characters. Network (UNC) and device paths are refused: writing there would let a
+// changed setting send this PC's sign-in to another host. Whether it can be written is checked
+// when copies are written.
+function validFolder(value) {
+  if (value === "") return true;
+  if (typeof value !== "string" || value.length > 1024 || /[\u0000-\u001f"<>|?*]/.test(value)) return false;
+  const local = process.platform === "win32" ? /^[A-Za-z]:\\/.test(value) : value.startsWith("/") && !value.startsWith("//");
+  return local && path.isAbsolute(value) && path.normalize(value) === value;
 }
 
 // Synchronous so startup can decide hardware acceleration before the app is ready.
@@ -56,7 +73,8 @@ function validReminders(value) {
 function validatePatch(patch) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw Error("INVALID_SETTINGS");
   const keys = Object.keys(patch);
-  if (!keys.length || keys.some((key) => !(key in DEFAULTS) || (key === "reminders" ? !validReminders(patch[key]) : typeof patch[key] !== "boolean")))
+  if (!keys.length || keys.some((key) => !(key in DEFAULTS) || (key === "reminders" ? !validReminders(patch[key]) :
+    key === "photoFolder" ? !validFolder(patch[key]) : typeof patch[key] !== "boolean")))
     throw Error("INVALID_SETTINGS");
   return patch;
 }
@@ -95,4 +113,4 @@ function updateSettings(patch) {
   return getSettings();
 }
 
-module.exports = { DEFAULTS, loadSettings, saveSettings, sanitize, validatePatch, initSettings, getSettings, updateSettings, restartRequired };
+module.exports = { DEFAULTS, loadSettings, saveSettings, sanitize, validatePatch, validFolder, initSettings, getSettings, updateSettings, restartRequired };

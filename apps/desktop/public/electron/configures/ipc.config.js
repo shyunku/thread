@@ -53,6 +53,15 @@ module.exports = function (s) {
     const reply=await require("../e2ee/vaultIpcReply").vaultIpcReply(s,topic,action,args);
     event.sender.send(topic,reqId,reply);
   });
+  // Task photos (#114, .local/issues/270/photo-ipc.md): main window only, answered to the asking
+  // window with {success, data} (data: a result or {code}); images come back as data: URLs.
+  // The same list as photoService ACTIONS and the preload's photo/* topics (tests/photoService.test.cjs).
+  for(const action of ["add","stage","attach","discard","remove","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"])s.register("photo/"+action,async(event,reqId,...args)=>{
+    const topic="photo/"+action;
+    if(event.sender!==s.windowService.mainWindow?.webContents){event.sender.send(topic,reqId,{success:false,data:{code:"IPC_FORBIDDEN"}});return;}
+    const reply=await s.vaultWorkspaceService.photoService().request(action,args);
+    if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
+  });
   for (const action of ["get", "download", "install", "update", "cancel"]) {
     const topic = "release-alert/" + action;
     s.register(topic, async (event, reqId) => {
@@ -99,6 +108,7 @@ module.exports = function (s) {
         app.setLoginItemSettings({ openAtLogin: next.autoStart });
       if ("betaUpdates" in patch) void s.releaseAlertService.check();
       if ("reminders" in patch) s.remindersService?.settingsChanged();
+      if ("photoCopy" in patch || "photoFolder" in patch) s.vaultWorkspaceService.photoService().settingsChanged();
       s.sender("settings/set", reqId, true, settingsView());
     } catch {
       s.sender("settings/set", reqId, false, null);
@@ -641,6 +651,8 @@ module.exports = function (s) {
     // Periods and per-task alerts (#109).
     "task/updateTaskPeriod",
     "task/updateTaskAlert",
+    // Photos (#114): taking one off; adding goes through photo/* (main uploads first).
+    "task/removeTaskPhoto",
     "task/duplicateTask",
     // The undo notice's restores (#107).
     "task/restoreTask",

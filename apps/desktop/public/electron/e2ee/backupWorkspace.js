@@ -18,10 +18,13 @@ function reviews(service,store,input){
   db=new EncryptedStore({filename:target(service,input.id),key:marker.key,scope:store.scope()});
   const imported=db.get("recovery","$imported-backup");if(!imported||imported.status!=="REVIEW_REQUIRED")throw Error("BACKUP_INCOMPLETE");
   let after=input.after||"";if(typeof after!=="string"||after.length>256)throw Error("INVALID_BACKUP_CURSOR");
-  const rows=db.entries("recovery",after,50),items=[];
+  // Record rows only; photo parts (schema 2, #114) sort after them.
+  if(after<"backup-record-")after="backup-record-";
+  const rows=db.entries("recovery",after,50),items=[];let ended=false;
   for(const row of rows){
    const record=row.value;
-   if(!row.id.startsWith("backup-record-")||!["confirmed","visible"].includes(record.bucket)||record.id.startsWith("$"))continue;
+   if(!row.id.startsWith("backup-record-")){ended=true;break;}
+   if(!["confirmed","visible"].includes(record.bucket)||record.id.startsWith("$"))continue;
    const canonical=record.value?.fields?.length===1&&record.value.fields[0].slot===0?record.value.fields[0].value:null;
    const fields=canonical?.fields;
    if(!fields||typeof fields!=="object")continue;
@@ -30,7 +33,7 @@ function reviews(service,store,input){
    for(const name of ["title","memo"])if(typeof fields[name]==="string")content[name]=fields[name].slice(0,10000);
    items.push({id:row.id,bucket:record.bucket,content,deleted:record.value.deleted===true});
   }
-  return {items,next:rows.length===50?rows.at(-1).id:null,count:imported.count};
+  return {items,next:!ended&&rows.length===50?rows.at(-1).id:null,count:imported.count};
  }finally{db?.close();marker.key.fill(0);}
 }
 async function execute(service,action,input={}){
@@ -62,13 +65,21 @@ async function execute(service,action,input={}){
     const imported=source.get("recovery","$imported-backup");
     if(imported?.status!=="REVIEW_REQUIRED"||imported.source.vaultId!==scope.vaultId||imported.source.genesisFingerprint!==scope.genesisFingerprint)throw Error("BACKUP_SCOPE_MISMATCH");
     const replica=new (require("./replica").EncryptedReplica)(store,meta.scope,{initialize:false});
-    return require("./backupCopies").restoreCopies(replica,source,input.id);
+    const restored=require("./backupCopies").restoreCopies(replica,source,input.id);
+    // The backup's photo blobs back into this PC's cache (#114); the photo sweep uploads what the
+    // server is missing, never an expired photo's full image.
+    let photos=0;
+    try{photos=await require("./photoBackup").restorePhotos(source,service.photoService().storeFor(entry));}catch{}
+    const sweepSoon=setTimeout(()=>{try{void service.photoService().maybeSweep(entry,true)?.catch(()=>{});}catch{}},1000);sweepSoon.unref?.();
+    return photos?{...restored,photos}:restored;
    }finally{source?.close();marker.key.fill(0);}
   }
   if(action==="export"){
    const result=await dialog.showSaveDialog(service.runtime().getWindow(),{defaultPath:"Thread.threadbackup",filters:[{name:"Encrypted Thread backup",extensions:["threadbackup"]}]});ready();
    if(result.canceled)return null;
-   const resultData=await backup.exportBackup({store,scope,filename:result.filePath,code:input.code});ready();
+   // With the photos this PC has for the listed tasks (#114).
+   const photos=service.photoService?.().backupSource(entry);
+   const resultData=await backup.exportBackup({store,scope,filename:result.filePath,code:input.code,photos});ready();
    store.put("recovery","$last-backup",{at:Date.now(),count:resultData.count});
    return {phase:"EXPORTED",count:resultData.count};
   }

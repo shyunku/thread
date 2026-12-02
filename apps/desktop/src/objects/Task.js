@@ -22,6 +22,10 @@ class Task extends Mutatable {
       start_offset: "startOffset",
       alert_start: "alertStart",
       alert_end: "alertEnd",
+      // Photos (#114): [{id, mime, width, height, size, name, added_at, expired_at?}] as main sends
+      // them (no keys). Sent back as is, main takes them by id (a restore) or by quick-add stage
+      // ({stage: stageId}, a new task's staged photos).
+      photos: "photos",
     });
 
     this.id = v4();
@@ -42,6 +46,7 @@ class Task extends Mutatable {
     this.startDate = null;
     this.alertStart = null;
     this.alertEnd = null;
+    this.photos = [];
 
     this.next = null;
     this.prev = null;
@@ -123,6 +128,7 @@ class Task extends Mutatable {
     ctx.startOffset = Number.isSafeInteger(offset) && offset > 0 && offset < due ? offset : 0;
     ctx.startDate = ctx.startOffset ? due - ctx.startOffset : null;
     for (const key of ["alertStart", "alertEnd"]) if (ctx[key] !== "on" && ctx[key] !== "off") ctx[key] = null;
+    ctx.photos = Array.isArray(entity?.photos) ? entity.photos.filter((p) => p && typeof p.id === "string") : [];
     // 마지막 수정 in the detail panel (#102). Only E2EE rows carry it; kept out of the entityMap
     // so it is never sent back.
     ctx.updatedAt = entity?.updated_at > 0 ? new Date(entity.updated_at) : null;

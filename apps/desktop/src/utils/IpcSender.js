@@ -129,6 +129,45 @@ const IpcSender = {
     get: (callback) => sender("settings/get", callback),
     set: (patch, callback) => sender("settings/set", callback, patch),
   },
+  // Task photos (#114). Contract: .local/issues/270/photo-ipc.md. Every callback gets
+  // {success, data}; a refusal's data is {code}. Images are prepared first with
+  // utils/photoImage.preparePhoto (an image: {name, full, preview}); keys and blob ids never
+  // reach the renderer.
+  photo: {
+    // Pasted images onto an existing task -> [state]
+    add: (taskId, images, callback) => sender("photo/add", callback, taskId, images),
+    // Quick add, before the task exists -> [state] (stageId = photoId). options.defer: AI mode
+    // reads them and uploads only if they are attached.
+    stage: (images, options, callback) => sender("photo/stage", callback, images, options || {}),
+    // Staged photos onto a task made without them (task/addTask with photos [{stage}] does it too).
+    attach: (taskId, stageIds, callback) => sender("photo/attach", callback, taskId, stageIds),
+    discard: (stageIds, callback) => sender("photo/discard", callback, stageIds),
+    // A photo off a task: cancels an upload, or takes a listed one off (task/removeTaskPhoto).
+    remove: (taskId, photoId, callback) => sender("photo/remove", callback, taskId, photoId),
+    // Failed / over-quota / over-limit uploads again now (one photo, or all with null).
+    retry: (photoId, callback) => sender("photo/retry", callback, photoId ?? null),
+    // Upload states now (then follow onState).
+    states: (callback) => sender("photo/states", callback),
+    // {url (data:), variant, ...}; options.variant "preview" (default) | "full".
+    image: (photoId, options, callback) => sender("photo/image", callback, photoId, options || {}),
+    // Save dialog; options.variant "original" (default) | "preview" ("미리보기 내려받기").
+    download: (photoId, options, callback) => sender("photo/download", callback, photoId, options || {}),
+    gallery: (callback) => sender("photo/gallery", callback),
+    usage: (callback) => sender("photo/usage", callback),
+    // Tell main the secret categories were unlocked (right after vault.verifyUser) or locked.
+    secretSession: (unlocked, callback) => sender("photo/secretSession", callback, unlocked === true),
+    sweep: (callback) => sender("photo/sweep", callback),
+    // {copy, folder, defaultFolder, customFolder, attachAi, copyError}; set takes {copy?, folder?, attachAi?}.
+    settings: (callback) => sender("photo/settings", callback, "get"),
+    setSettings: (patch, callback) => sender("photo/settings", callback, "set", patch),
+    // "open" (Explorer) | "choose" (folder dialog, saves it).
+    folder: (action, callback) => sender("photo/folder", callback, action),
+    // Upload state events; returns a function that stops listening.
+    onState: (callback) => {
+      const listener = IpcSender.onAll("photo/state", ({ data } = {}) => data && callback(data));
+      return () => IpcSender.off("photo/state", listener);
+    },
+  },
   // Due reminders (#91): main writes the notification text in the user's clock format.
   reminders: {
     setTimeFormat: (value) => sender("reminder/time-format", () => {}, value),
@@ -331,6 +370,11 @@ const IpcSender = {
       // (null follows the settings again).
       updateTaskAlert: (taskId, side, value, callback) => {
         sender("task/updateTaskAlert", callback, taskId, side, value ?? null);
+      },
+      // Photos (#114): takes a listed photo off the task (photo.remove below also cancels one
+      // still uploading). Adding goes through the photo requests (main encrypts and uploads first).
+      removeTaskPhoto: (taskId, photoId, callback) => {
+        sender("task/removeTaskPhoto", callback, taskId, photoId);
       },
       // New not-done copy with title, memo, due, repeat, importance, categories and
       // subtasks, queued as one change. newTaskId is optional.

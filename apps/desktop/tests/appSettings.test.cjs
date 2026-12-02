@@ -63,3 +63,25 @@ test("release alerts are checked again when the main window regains focus", asyn
   assert.equal(checks, 2);
   clearInterval(service.timer);
 });
+
+// Photos (#114): this PC's copy setting (on), its folder ("" = Pictures\Thread) and the AI photo
+// attach (off). The folder must be a local absolute path; network and device paths are refused.
+test("photo settings: defaults, a validated local folder, and booleans for the switches", (t) => {
+  const app = fakeApp(t);
+  const defaults = settings.loadSettings(app);
+  assert.equal(defaults.photoCopy, true);
+  assert.equal(defaults.photoFolder, "");
+  assert.equal(defaults.photoAttachAi, false);
+  const local = process.platform === "win32" ? String.raw`C:\Users\fixture\Pictures\Thread copies` : "/home/fixture/Pictures/Thread copies";
+  const next = settings.saveSettings(app, defaults, { photoCopy: false, photoFolder: local, photoAttachAi: true });
+  assert.deepEqual([next.photoCopy, next.photoFolder, next.photoAttachAi], [false, local, true]);
+  assert.equal(settings.loadSettings(app).photoFolder, local);
+  const refused = [String.raw`relative\path`, String.raw`\\host\share`, String.raw`\\?\C:\x`, "//host/share", String.raw`C:\a\..\b`,
+    String.raw`C:\bad` + String.fromCharCode(1), 5, "x".repeat(1100)];
+  for (const folder of refused) assert.throws(() => settings.validatePatch({ photoFolder: folder }), /INVALID_SETTINGS/);
+  assert.throws(() => settings.validatePatch({ photoCopy: "yes" }), /INVALID_SETTINGS/);
+  assert.deepEqual(settings.validatePatch({ photoFolder: "" }), { photoFolder: "" });
+  // A folder edited into the file by hand that is not valid falls back to the default.
+  fs.writeFileSync(path.join(app.dir, "app-settings.json"), JSON.stringify({ photoFolder: String.raw`\\host\share` }));
+  assert.equal(settings.loadSettings(app).photoFolder, "");
+});

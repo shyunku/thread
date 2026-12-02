@@ -136,6 +136,8 @@ class LocalVault {
     if (!directory.isDirectory() || directory.isSymbolicLink()) throw Error("INVALID_VAULT_DIRECTORY");
     fs.writeFileSync(file, "", { mode: 0o600 });
   }
+  // This vault's photo folder (#114): encrypted blob files only, removed with the vault.
+  photoDirectory() { return path.join(this.#directory, "photos"); }
   // Removes this vault's folder (protected key, password envelope, data). Only for an
   // account the server has deleted (#92); the caller closes any open store first.
   destroy() {

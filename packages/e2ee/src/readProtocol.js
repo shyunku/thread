@@ -1,6 +1,7 @@
 const {randomBytes,createHash}=require("./platform");
 const p=require("./protocol"),m=require("./membership"),sync=require("./syncProtocol");
 const id=v=>typeof v==="string"&&/^[A-Za-z0-9_-]{1,128}$/.test(v);
+const blobId=v=>typeof v==="string"&&/^[0-9a-f]{32}$/.test(v);
 function check(value,code="INVALID_SYNC_READ"){if(!value)throw Error(code);}
 function fromWire(value){
  check(typeof value==="string"&&value.length<=Math.ceil(p.MAX_BYTES/3)*4,"INVALID_SIGNED_RECORD");
@@ -14,6 +15,12 @@ async function createReadRequest({state,epoch,deviceId,device,operation,paramete
  else if(operation==="snapshot"||operation==="digest")check(Object.keys(parameters).length===0);
  else if(operation==="envelope")check(Object.keys(parameters).length===1&&Number.isSafeInteger(parameters.keyGeneration)&&parameters.keyGeneration>=1&&parameters.keyGeneration<=state.keyGeneration);
  else if(operation==="snapshot-page")check(Object.keys(parameters).length===2&&typeof parameters.snapshotId==="string"&&parameters.snapshotId.length===36&&(parameters.after===""||id(parameters.after)));
+ // Encrypted photo blobs (#114, v3-api.md): the same proof in the X-Thread-Request header.
+ else if(operation==="blob-put")check(Object.keys(parameters).length===3&&blobId(parameters.blobId)&&Number.isSafeInteger(parameters.size)&&parameters.size>=1&&parameters.size<=8388608&&
+  Buffer.isBuffer(parameters.sha256)&&parameters.sha256.length===32);
+ else if(operation==="blob-get"||operation==="blob-delete")check(Object.keys(parameters).length===1&&blobId(parameters.blobId));
+ else if(operation==="blob-list")check(Object.keys(parameters).length===1&&(parameters.after===""||blobId(parameters.after)));
+ else if(operation==="blob-usage")check(Object.keys(parameters).length===0);
  else throw Error("INVALID_SYNC_READ");
  const body={schema:1,vaultId:state.vaultId,deviceId,epoch,membershipRevision:state.revision,keyGeneration:state.keyGeneration,operation,parameters,requestId:randomBytes(16).toString("hex"),expiresAt:now+60000};
  return {body,signature:await p.sign(device.signing.privateKey,"request",body)};
