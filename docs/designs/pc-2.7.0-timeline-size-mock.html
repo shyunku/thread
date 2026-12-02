@@ -462,6 +462,8 @@
   .wf .wf-bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
   .wf .wf-bar.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 
+  /* An overdue due drawn as a bar: its name red inside the bar too. */
+  .wf-bar.over .wf-t { color: var(--danger); }
   /* 해 보기 in the notes. */
   .notes .n-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 6px 8px; color: #8b95a7; font-size: 12px; }
   .notes .n-sim button { padding: 3px 8px; border: 1px solid #2f3846; border-radius: 6px; background: #171c24; color: #cfd6e2; font-size: 11.5px; }
@@ -634,7 +636,7 @@ Object.assign(I, {
 // a soft day bar with "하루", the range in the middle of the head with ‹ 오늘 › fixed on the left
 // (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
 const s = {
-  winW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'final', lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
+  winW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'final', dueLook: 'bar', lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -738,7 +740,7 @@ const labelIn = t => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span
 function geom(t) {
   if (isPeriod(t)) return { kind: 'bar', a: t.start, b: t.end };
   if (!hasT(t.end)) return { kind: 'bar', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
-  return { kind: 'tail', a: t.end - HOUR, b: t.end };
+  return s.dueLook === 'tail' ? { kind: 'tail', a: t.end - HOUR, b: t.end } : { kind: 'bar', a: t.end - HOUR, b: t.end, due: true };
 }
 const shownTasks = () => TASKS.filter(t => t.end != null && !(t.done && s.hideDone));
 function defaultView(w = C ? C.w : 765) { const span = 7 * DAY; return { t0: TODAY - DAY, span, pph: w / (span / HOUR) }; }
@@ -968,7 +970,7 @@ const tipOf = t => `${esc(t.t)} · ${esc(whenTxt(t))}${t.rep ? ' · ' + repName(
 function itemHtml(i, W, X, next) {
   const t = i.t, g = i.g, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t);
   const roomR = Math.min(W - 6, next - 8);
-  const lab = (left, maxW = roomR - left, cls = '') => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${g.kind === 'tail' && isOver(t) ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
+  const lab = (left, maxW = roomR - left, cls = '') => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${(g.kind === 'tail' || g.due) && isOver(t) ? 'over' : ''} ${g.due ? 'is-new' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
   if (g.donly && s.donly === 'pill') {
     // A pill the size of the name, in the middle of its day.
     const pw = labelW(t) + 32, mid = X((g.a + g.b) / 2), L = mid - pw / 2;
@@ -976,14 +978,14 @@ function itemHtml(i, W, X, next) {
     return `<div class="wf-bar pill ${dc} ${sel}" style="left:${L.toFixed(1)}px;width:${pw.toFixed(1)}px;${paint(t, 'bar', true, pw, true, true)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
   }
   if (g.kind === 'bar') {
-    const L = X(g.a), R = X(g.b);
+    const R = X(g.b), L = g.due ? Math.min(X(g.a), R - SZ.tailMin) : X(g.a);
     if (R < 0 || L > W + 2) return '';
     const dl = Math.max(L, -1), dr = Math.min(Math.max(R, L + SZ.barMin), W + 1), cl = L < -1, cr = R > W + 1;
     const vis = Math.min(dr, W) - Math.max(dl, 0), need = labelW(t) + 2 * SZ.pad + (cl ? 12 : 0);
     let inner = '', out = '';
-    if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
+    if (need <= vis || (dr >= W - 30 && vis > 22)) inner = labelIn(t);
     else if (vis >= 4) { const lw = labelW(t) + 4; out = dr + GAP + lw > roomR && dl - GAP - lw > 6 ? lab(dl - GAP - lw, lw, 'end') : lab(dr + GAP); }
-    return `<div class="wf-bar ${inner ? '' : 'bare'} ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
+    return `<div class="wf-bar ${inner ? '' : 'bare'} ${g.donly ? 'donly' : ''} ${g.due ? 'due is-new' : ''} ${g.due && isOver(t) ? 'over' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
   }
   const Xd = X(g.b), lw = labelW(t) + 4;
   if (Xd < 0 || Xd > W + 10) return '';
@@ -1488,6 +1490,12 @@ const SPARSE = (() => {
   return list.concat([
     { id: 's1', t: '디자인 리뷰', cat: 'work', start: at2(12, 1, 14), end: at2(12, 1, 17) },
     { id: 's2', t: '주간 보고', cat: 'work', end: at2(12, 2, 17) },
+    // Dues with a time: two overdue (red names), the others around the periods.
+    { id: 'u1', t: '도서관 책 반납', cat: 'study', end: at2(11, 30, 18) },
+    { id: 'u2', t: '세금 신고', cat: 'home', end: at2(12, 1, 11) },
+    { id: 'u3', t: '보고서 초안 공유', cat: 'work', end: at2(12, 3, 15), imp: true },
+    { id: 'u4', t: '헬스 등록', cat: 'gym', end: at2(12, 4, 19) },
+    { id: 'u5', t: '월간 결산', cat: 'work', end: at2(12, 8, 17) },
     { id: 's3', t: '고객사 미팅', cat: 'work', start: at2(12, 3, 10), end: at2(12, 3, 12), imp: true },
     { id: 's4', t: '분리수거', cat: 'home', end: end2(12, 5), rep: 'week' },
     { id: 's5', t: '부모님 댁 저녁', cat: 'home', end: at2(12, 6, 18) },
