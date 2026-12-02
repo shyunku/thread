@@ -511,12 +511,14 @@ class PhotoService{
  }
 
  /* ---------------- AI (#114.5) ---------------- */
- // A staged photo's prepared full image for the AI request (main only; never logged).
- async stagedImage(stageId){
+ // A staged photo's prepared full image (or its preview, for a company that takes smaller
+ // images) for the AI request (main only; never logged).
+ async stagedImage(stageId,variant="full"){
   const entry=this.current(),store=this.storeFor(entry),item=store.getQueue(photoId(stageId));
   if(!item?.owner?.stage)throw Error("PHOTO_NOT_FOUND");
-  const photo=uploads.photoEntry(item);
-  return {bytes:await this.plain(entry,store,photo,"full"),mime:photo.mime,width:photo.width,height:photo.height,name:photo.name};
+  const photo=uploads.photoEntry(item),preview=variant==="preview";
+  const size=preview?previewSize(photo.width,photo.height):{width:photo.width,height:photo.height};
+  return {bytes:await this.plain(entry,store,photo,preview?"preview":"full"),mime:preview?"image/jpeg":photo.mime,...size,name:photo.name};
  }
  // A backup's photo blobs (backupWorkspace export).
  backupSource(entry){

@@ -1,0 +1,16 @@
+@import "styles/constants.scss";
+// The first-time notice of the AI mode (#114.5 mock .step-dialog over the main window): the
+// settings' step dialog, here over the whole window below the title bar.
+.ai-notice {
+  // Positioned so the popup stack's z-index holds; the scrim inside covers the window.
+  position: fixed;
+  top: 0;
+  left: 0;
+  .step-dialog__scrim { position: fixed; inset: $top-bar-height 0 0; z-index: auto; }
+  .step-dialog { text-align: left; }
+  .step-dialog__head h3 { display: flex; align-items: center; gap: 8px; svg { color: #cbbfff; flex: none; } }
+  .step-dialog__body ul { margin: 0 0 12px; padding-left: 18px; color: var(--secondary); font-size: 13px; list-style: disc; li { display: list-item; } }
+  .step-dialog__close svg { display: block; }
+  .step-dialog__foot .r { display: flex; gap: 8px; }
+  .settings-button--link { font-size: 12.5px; }
+}

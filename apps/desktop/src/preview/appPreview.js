@@ -13,6 +13,7 @@ import UndoNotice from "../components/UndoNotice";
 import { openSettingsPage } from "../components/photo/photoStore";
 import ModalRouter from "../routers/ModalRouter";
 import { installPhotoPreviewIpc, photoPreviewView } from "./photoPreview";
+import { installAiPreviewIpc } from "./aiPreview";
 
 const DAY = 86400000;
 
@@ -277,6 +278,7 @@ function timelinePreviewView() {
 // update=<status> (available, downloading, installing, failed, ready) shows a synthetic
 // pending update in the title bar and the update dialog (#100 screenshots). Photos (#114) always
 // have the synthetic photo requests from photoPreview.js; photos=1 adds the mock's tasks with photos.
+// The AI mode (#114.5) always has synthetic answers from aiPreview.js (no network).
 export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) {
   const ok = (data) => (...args) => args.find((arg) => typeof arg === "function")?.({ success: true, data });
   IpcSender.req = new Proxy({}, { get: () => new Proxy({}, { get: () => ok([]) }) });
@@ -288,6 +290,8 @@ export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) 
   const update = status ? { version: "2.0.10", mandatory: params.get("mandatory") === "1", status, autoInstall: ["downloading", "installing"].includes(status) } : null;
   IpcSender.releaseAlerts = { get: ok(update), update: () => {}, cancel: () => {} };
   installPhotoPreviewIpc(IpcSender, params);
+  // The quick add's AI mode (#114.5): synthetic answers (aiPreview.js params).
+  installAiPreviewIpc(IpcSender, params);
   // 설정 > 알림 as the period mock has it (#109): 끝 10분 전 and 정각, 시작 10분 전.
   IpcSender.appSettings = { get: ok({ reminders: { enabled: true, before: true, minutes: 10, due: true, startBefore: true, startMinutes: 10, startAt: false } }), set: ok(null) };
   // Secret categories (#102): vault=password previews a password-only vault, otherwise OS auth.

@@ -62,6 +62,15 @@ module.exports = function (s) {
     const reply=await s.vaultWorkspaceService.photoService().request(action,args);
     if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
   });
+  // The quick add's AI mode (#114.5): main window only, answered to the asking window with
+  // {success, data} (data: a result or {code}). The same list as aiService ACTIONS and the
+  // preload's ai/* topics (tests/aiService.test.cjs). Keys and request contents are never logged.
+  for(const action of ["settings","key","extract","cancel","transfer"])s.register("ai/"+action,async(event,reqId,...args)=>{
+    const topic="ai/"+action;
+    if(event.sender!==s.windowService.mainWindow?.webContents){event.sender.send(topic,reqId,{success:false,data:{code:"IPC_FORBIDDEN"}});return;}
+    const reply=await s.vaultWorkspaceService.aiService().request(action,args);
+    if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
+  });
   for (const action of ["get", "download", "install", "update", "cancel"]) {
     const topic = "release-alert/" + action;
     s.register(topic, async (event, reqId) => {

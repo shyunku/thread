@@ -172,3 +172,140 @@
     }
   }
 }
+
+// ---------- AI mode (#114.5 mock, final round 3 + "stop" waiting) ----------
+// The mode's violet; the light runs blue → violet → pink around the 1px border once every 7 s,
+// a blurred glow outside follows it at the same angle and breathes (0.42 ↔ 0.66 every 3.6 s).
+@property --qa-a {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+.tc-quick {
+  --mode: #a08cff;
+  --mode-ink: #cbbfff;
+  --mode-soft: #a08cff29;
+  transition: box-shadow .18s ease;
+
+  .qa-in, .qa-chips, .qa-phline { position: relative; }
+  input[readonly] { color: var(--secondary); }
+  .qa-plus.ai { color: var(--mode-ink); }
+  .qa-plus.ai:hover:not(:disabled) { background: var(--raise); }
+  .qa-chip.qa-aitog { font-weight: 600; }
+  .qa-chip.qa-aitog.on { background: var(--mode-soft); color: var(--mode-ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--mode) 50%, transparent); }
+  .qa-chip.qa-aitog.on:hover { background: #a08cff3d; }
+  .qa-chip:disabled { opacity: .5; cursor: default; transform: none; }
+  .qa-chip:focus-visible, .qa-plus:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+}
+.tc-quick .qa-ring, .tc-quick .qa-glow, .tc-quick .qa-scan { position: absolute; pointer-events: none; }
+.tc-quick .qa-ring {
+  inset: 0;
+  border-radius: 10px;
+  padding: 1px;
+  background: conic-gradient(from var(--qa-a), #6294ff5c 0deg, #6294ff 70deg, #a08cff 130deg, #d48cf5 170deg, #a08cff5c 235deg, #6294ff5c 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: qaRun 7s linear infinite;
+  animation-delay: var(--qa-d, 0s);
+}
+.tc-quick .qa-glow {
+  inset: -22px;
+  padding: 22px;
+  border-radius: 30px;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: qaGlowBreath 3.6s ease-in-out infinite;
+  b {
+    position: absolute;
+    inset: 22px;
+    border-radius: 10px;
+    background: conic-gradient(from var(--qa-a), transparent 0deg, #6294ff 70deg, #a08cff 130deg, #d48cf5 170deg, transparent 235deg);
+    filter: blur(11px);
+    animation: qaRun 7s linear infinite;
+    animation-delay: var(--qa-d, 0s);
+  }
+}
+// While the AI reads: the light stops (an even border), a light scans the field every 1.5 s.
+.tc-quick.waiting .qa-ring { animation: none; background: linear-gradient(100deg, #6294ff, #a08cff 55%, #d48cf5); }
+.tc-quick.waiting .qa-glow { display: none; }
+.tc-quick .qa-scan {
+  inset: 0;
+  border-radius: 10px;
+  background: linear-gradient(100deg, transparent 35%, #a08cff38 50%, transparent 65%);
+  background-size: 260% 100%;
+  animation: qaSweep 1.5s linear infinite;
+}
+.tc-quick .qa-waittx {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mode-ink);
+  font-size: 12px;
+  white-space: nowrap;
+  .c { display: inline-flex; align-items: center; gap: 4px; color: var(--muted); }
+  kbd { margin-left: 4px; }
+}
+// Failure: a red glow, one shake, and the reason above the field until it is edited.
+.tc-quick.fail { box-shadow: inset 0 0 0 1px #f0838bd0, 0 0 0 3px #f0838b24, 0 0 22px #f0838b45; }
+.tc-quick.shake { animation: qaShake .44s cubic-bezier(.36, .07, .19, .97) both; }
+.tc-quick .qa-tip {
+  position: absolute;
+  left: 46px;
+  bottom: calc(100% + 10px);
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  box-sizing: border-box;
+  padding: 0 11px 0 9px;
+  border: 1px solid #7a3a42;
+  border-radius: 8px;
+  background: #2a1a1e;
+  color: #ffd6da;
+  font-size: 12.5px;
+  white-space: nowrap;
+  box-shadow: 0 8px 22px #000a;
+  svg { color: var(--danger); }
+  &::after {
+    content: "";
+    position: absolute;
+    left: 14px;
+    bottom: -6px;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    background: #2a1a1e;
+    border-right: 1px solid #7a3a42;
+    border-bottom: 1px solid #7a3a42;
+    transform: rotate(45deg);
+  }
+  .lnk {
+    margin-left: 2px;
+    background: none;
+    color: #ffb3ba;
+    font-size: inherit;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    &:hover { color: #ffd6da; }
+  }
+}
+@keyframes qaRun { to { --qa-a: 360deg; } }
+@keyframes qaGlowBreath { 0%, 100% { opacity: .42; } 50% { opacity: .66; } }
+@keyframes qaSweep { from { background-position: 130% 0; } to { background-position: -130% 0; } }
+@keyframes qaShake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(3px); }
+  30%, 50%, 70% { transform: translateX(-6px); }
+  40%, 60% { transform: translateX(6px); }
+}
+// Reduced motion: the border stays an even gradient, the glow still, no scan and no shake.
+@media (prefers-reduced-motion: reduce) {
+  .tc-quick .qa-ring { animation: none; background: linear-gradient(100deg, #6294ff, #a08cff 55%, #d48cf5); }
+  .tc-quick .qa-glow { animation: none; opacity: .5; b { animation: none; background: linear-gradient(100deg, #6294ff, #a08cff 55%, #d48cf5); } }
+  .tc-quick .qa-scan { animation: none; background: #a08cff14; }
+  .tc-quick.shake { animation: none; }
+}

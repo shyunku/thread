@@ -168,6 +168,24 @@ const IpcSender = {
       return () => IpcSender.off("photo/state", listener);
     },
   },
+  // The quick add's AI mode (#114.5, main public/electron/ai/aiService.js). Every callback gets
+  // {success, data}; a refusal's data is {code} (AI_*). The API keys never reach the renderer: the
+  // settings view has per company {hasKey, hint, check}.
+  ai: {
+    // {provider, models, confirm, noticeSeen, attachPhotos, catalog, names, keys, locked}
+    settings: (callback) => sender("ai/settings", callback, "get"),
+    // patch: {provider?, models?: {<company>: name}, confirm?, noticeSeen?} -> the view.
+    setSettings: (patch, callback) => sender("ai/settings", callback, "set", patch),
+    // Keeps (key "" removes) a company's key, encrypted for this PC and account -> the view.
+    setKey: (provider, key, callback) => sender("ai/key", callback, "set", { provider, key }),
+    // A cheap call only a valid key answers; the view with keys[provider].check "ok" | "bad".
+    checkKey: (provider, callback) => sender("ai/key", callback, "check", { provider }),
+    // {text, stageIds} -> {tasks, provider, model}. requestId names it for cancel.
+    extract: (input, requestId, callback) => sender("ai/extract", callback, input, requestId),
+    cancel: (requestId, callback) => sender("ai/cancel", callback, requestId ?? null),
+    // "create" -> {qr, expiresAt, provider, model}; "open" {qr} -> the view with imported {provider, model}.
+    transfer: (action, input, callback) => sender("ai/transfer", callback, action, input || {}),
+  },
   // Due reminders (#91): main writes the notification text in the user's clock format.
   reminders: {
     setTimeFormat: (value) => sender("reminder/time-format", () => {}, value),

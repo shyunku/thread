@@ -138,6 +138,8 @@ class LocalVault {
   }
   // This vault's photo folder (#114): encrypted blob files only, removed with the vault.
   photoDirectory() { return path.join(this.#directory, "photos"); }
+  // This account's AI keys on this PC (#114.5): OS-protected envelopes, removed with the vault.
+  aiKeyFile() { return path.join(this.#directory, "ai-keys.json"); }
   // Removes this vault's folder (protected key, password envelope, data). Only for an
   // account the server has deleted (#92); the caller closes any open store first.
   destroy() {

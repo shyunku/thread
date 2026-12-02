@@ -33,6 +33,7 @@
 
   .un-i { display: grid; place-items: center; width: 16px; flex: none; color: var(--success); }
   .un-i.del { color: var(--muted); }
+  .un-i.add { color: #cbbfff; }
   .un-msg { display: flex; min-width: 0; }
   .un-nm { font-weight: 600; }
   .un-btn {

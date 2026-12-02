@@ -15,7 +15,7 @@ const isUndoKey = (event) =>
   (event.code === "KeyZ" || event.key?.toLowerCase() === "z");
 
 // Returns { notice, show, undo, dismissDone, clear }.
-// - show({ kind: "done" | "del", name, target: { tid, sid }, secret, undo }) shows it for
+// - show({ kind: "done" | "del" | "add", name, count, target: { tid, sid }, secret, undo }) shows it for
 //   a change just sent and returns settle(ok) for that change's answer: a refused change takes
 //   the notice away, and an undo pressed before the answer waits for it (it runs only once the
 //   change went through). Without `undo` the notice has no 되돌리기.
@@ -48,11 +48,11 @@ export default function useUndoNotice() {
     timer.current = setTimeout(() => entry.current === e && drop(), LEAVE_TIME);
   }, [drop]);
 
-  const show = useCallback(({ kind, name, target = {}, secret = false, undo = null }) => {
+  const show = useCallback(({ kind, name, count = 1, target = {}, secret = false, undo = null }) => {
     clearTimeout(timer.current);
     const e = { seq: ++seq.current, kind, target, secret, undo, ok: false, wanted: false, used: false, leaving: false };
     entry.current = e;
-    setNotice({ seq: e.seq, kind, name: name ?? "", canUndo: !!undo, leaving: false });
+    setNotice({ seq: e.seq, kind, name: name ?? "", count, canUndo: !!undo, leaving: false });
     timer.current = setTimeout(() => leave(e), NOTICE_TIME);
     return (ok) => {
       waiting.current.delete(e);

@@ -1081,3 +1081,60 @@ test("photos pasted into the quick add and never added are discarded when the ma
   delete IpcSender.photo;
   prepare.mockRestore();
 });
+
+// The quick add's AI mode (#114.5) with 추가 전에 확인 off: the tasks go in at once, their subtasks
+// after them, with an undo notice that deletes them again; read photos go into the first task only
+// with 설정 > 사진 "AI가 읽은 사진도 붙이기", else they are discarded.
+describe("AI mode: adding without the confirm window", () => {
+  const { resetAiStore } = require("./ai/aiStore");
+  const two = [
+    { title: "견적서 보내기", due: { date: "2026-10-26", time: null }, start: null, repeat: null, categoryIds: ["public", "secret"], important: false, memo: "", subtasks: [] },
+    { title: "디자인 리뷰 자료", due: null, start: null, repeat: null, categoryIds: [], important: true, memo: "3층", subtasks: ["시안 캡처", "피드백 정리"] },
+  ];
+  let attach;
+  beforeEach(() => {
+    resetAiStore();
+    attach = false;
+    IpcSender.ai = {
+      settings: (cb) => cb({ success: true, data: { provider: "openai", models: { openai: "gpt-6-luna" }, confirm: false, noticeSeen: true, attachPhotos: attach, keys: {} } }),
+      setSettings: (patch, cb) => cb({ success: true, data: {} }),
+      extract: (input, id, cb) => cb({ success: true, data: { tasks: input.text.includes("하나") ? [two[1]] : two, provider: "openai", model: "gpt-6-luna" } }),
+      cancel: (id, cb) => cb({ success: true, data: true }),
+    };
+  });
+  afterEach(() => { delete IpcSender.ai; });
+  const sendAi = async (text) => {
+    await act(async () => {}); // 설정 > AI has loaded
+    const input = screen.getByRole("textbox", { name: "새 할 일" });
+    fireEvent.keyDown(window, { key: "j", code: "KeyJ", ctrlKey: true });
+    await act(async () => {});
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await act(async () => {});
+  };
+
+  test("several: added in order with their subtasks; 할 일 N개를 추가했어요, and 되돌리기 deletes them all", async () => {
+    view();
+    await sendAi("다음 주 할 일 두 개");
+    const adds = IpcSender.req.task.addTask.mock.calls.map((c) => c[0]);
+    expect(adds).toHaveLength(2);
+    // Secret categories are not offered while locked, so the AI's secret id is dropped.
+    expect(adds[0]).toMatchObject({ title: "견적서 보내기", categories: { public: true }, due_date: new Date(2026, 9, 26, 23, 59, 59).getTime() });
+    expect(adds[1]).toMatchObject({ title: "디자인 리뷰 자료", memo: "3층", important: true, due_date: null });
+    const subs = IpcSender.req.task.createSubtask.mock.calls;
+    expect(subs.map((c) => [c[0].title, c[1]])).toEqual([["시안 캡처", adds[1].tid], ["피드백 정리", adds[1].tid]]);
+    expect(Number(subs[0][0].created_at)).toBeLessThan(Number(subs[1][0].created_at));
+    expect(notice()).toHaveTextContent("할 일 2개를 추가했어요");
+    fireEvent.click(undoButton());
+    expect(IpcSender.req.task.deleteTask.mock.calls.map((c) => c[0])).toEqual([adds[0].tid, adds[1].tid]);
+  });
+
+  test("one: '…'을 추가했어요; read photos go into it only when 붙이기 is on", async () => {
+    attach = true;
+    view();
+    await sendAi("하나만");
+    expect(notice()).toHaveTextContent("'디자인 리뷰 자료'를 추가했어요");
+    // No photo was pasted: nothing to put in.
+    expect(IpcSender.req.task.addTask.mock.calls[0][0].photos).toEqual([]);
+  });
+});

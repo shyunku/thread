@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { normalPeriodReminders, MINUTE_CHOICES } = require("@thread/e2ee/src/model/reminders");
+const aiCatalog = require("../ai/aiCatalog");
 
 const DEFAULTS = Object.freeze({
   autoStart: true,
@@ -19,6 +20,13 @@ const DEFAULTS = Object.freeze({
   photoCopy: true,
   photoFolder: "",
   photoAttachAi: false,
+  // The quick add's AI mode (#114.5), this PC only: the company, each company's model, "추가 전에
+  // 확인" and whether the first-time notice was shown. The API keys are per account (the vault's
+  // ai-keys.json), not here.
+  aiProvider: "openai",
+  aiModels: aiCatalog.DEFAULT_MODELS,
+  aiConfirm: true,
+  aiNoticeSeen: false,
   // Not here: the lock-screen skip at start (#111) is per account, a mark in its vault folder.
 });
 
@@ -34,6 +42,10 @@ function sanitize(raw) {
   }
   value.reminders = normalPeriodReminders(raw?.reminders);
   if (validFolder(raw?.photoFolder)) value.photoFolder = raw.photoFolder;
+  if (aiCatalog.isProvider(raw?.aiProvider)) value.aiProvider = raw.aiProvider;
+  value.aiModels = { ...aiCatalog.DEFAULT_MODELS };
+  for (const provider of aiCatalog.PROVIDERS)
+    if (aiCatalog.validModel(raw?.aiModels?.[provider])) value.aiModels[provider] = raw.aiModels[provider];
   return value;
 }
 
@@ -70,18 +82,27 @@ function validReminders(value) {
     (!("startMinutes" in value) || (["startBefore", "startAt"].every((k) => typeof value[k] === "boolean") && MINUTE_CHOICES.includes(value.startMinutes)));
 }
 
+// Some of the companies' models: { openai?: name, anthropic?: name, google?: name }.
+function validModels(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const keys = Object.keys(value);
+  return keys.length > 0 && keys.every((key) => aiCatalog.isProvider(key) && aiCatalog.validModel(value[key]));
+}
+
 function validatePatch(patch) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw Error("INVALID_SETTINGS");
   const keys = Object.keys(patch);
   if (!keys.length || keys.some((key) => !(key in DEFAULTS) || (key === "reminders" ? !validReminders(patch[key]) :
-    key === "photoFolder" ? !validFolder(patch[key]) : typeof patch[key] !== "boolean")))
+    key === "photoFolder" ? !validFolder(patch[key]) : key === "aiProvider" ? !aiCatalog.isProvider(patch[key]) :
+    key === "aiModels" ? !validModels(patch[key]) : typeof patch[key] !== "boolean")))
     throw Error("INVALID_SETTINGS");
   return patch;
 }
 
 function saveSettings(app, current, patch) {
   validatePatch(patch);
-  const next = sanitize({ ...current, ...patch, ...(patch.reminders && { reminders: { ...current?.reminders, ...patch.reminders } }) });
+  const next = sanitize({ ...current, ...patch, ...(patch.reminders && { reminders: { ...current?.reminders, ...patch.reminders } }),
+    ...(patch.aiModels && { aiModels: { ...current?.aiModels, ...patch.aiModels } }) });
   const file = settingsFile(app);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = file + ".tmp";
@@ -101,7 +122,8 @@ function initSettings(app) {
   return current;
 }
 function getSettings() {
-  return { ...(current || DEFAULTS) };
+  const value = current || DEFAULTS;
+  return { ...value, aiModels: { ...value.aiModels } };
 }
 // Hardware acceleration only changes on the next launch.
 function restartRequired() {

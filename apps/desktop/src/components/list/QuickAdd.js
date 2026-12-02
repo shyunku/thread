@@ -3,8 +3,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Task from "objects/Task";
 import Toast from "molecules/Toast";
 import { CategoryPicker, DatePicker, RepeatPicker, openPopupCount } from "molecules/pickers";
-import { CalendarIcon, CloseIcon, PlusIcon, RepeatIcon, ShieldIcon, StarIcon } from "molecules/pickers/icons";
+import { AlertIcon, CalendarIcon, CloseIcon, PlusIcon, RepeatIcon, ShieldIcon, SparkIcon, StarIcon } from "molecules/pickers/icons";
 import PhotoViewer from "../photo/PhotoViewer";
+import AiConfirm from "../ai/AiConfirm";
+import AiNotice from "../ai/AiNotice";
+import { aiCall, aiFailure, aiView, loadAiSettings, nameOf, openAiSettings, PROVIDER_NAMES, saveAiSettings, useAiSettings } from "../ai/aiStore";
+import { aiDrafts, entriesOf } from "../ai/aiTasks";
 import {
   PHOTO_LIMIT, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState, usePhotoPreview,
   usePhotoStates,
@@ -89,6 +93,17 @@ function PhotoChip({ id, onOpen, onRemove }) {
 }
 
 const composing = (event) => event.nativeEvent?.isComposing || event.keyCode === 229;
+const isModalOpen = () => !!document.querySelector(".modal.active");
+
+// The AI mode (#114.5): { on, phase: "idle" | "wait" | "fail" | "confirm", code, failAt, request,
+// result }, kept in the bar's store with the title so it stays across the views.
+const AI_OFF = Object.freeze({ on: false, phase: "idle", code: null, failAt: 0, request: null, result: null });
+// The request being waited for (any bar): its answer is used only while it is still this one
+// (Esc, turning the mode off or another request drops it).
+const aiRun = { current: null };
+let aiSeq = 0;
+// The light around the field keeps its place when the bar is drawn again (one lap = 7 s).
+const lapDelay = () => `${-Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) % 7000)}ms`;
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // New defaults on the same screen: each chip still at the old default takes the new one; chips
@@ -132,7 +147,17 @@ const reconcile = (state, screenKey, defaults) => {
 // staged in main and shows as a chip on the box's first line, above the input; up to PHOTO_LIMIT.
 // × discards it; adding puts the staged ones into the new task. They stay with the title in the
 // store (state.photos: stage ids) across views and screens.
-export default function QuickAdd({ defaults, contextKey, categories = [], onAdd, onCreateCategory, timeFormat, canStar = true, store }) {
+// AI mode (#114.5 mock quickAdd): the "✦ AI" chip first in the chips row (Ctrl J anywhere) turns
+// it on, the first time after a notice of what is sent where. Then Enter (or ✦) sends the text and
+// the photos to the company of 설정 > AI through main; while it reads, the field is read-only and
+// Esc stops it (the text stays). The answer opens the add-confirm window (AiConfirm), or with 추가
+// 전에 확인 off adds at once through onAddMany with the undo notice. A failure glows red, shakes
+// once and keeps its reason above the field until the field is edited. Chips the user changed
+// win over the AI for every task (aiTasks.aiDrafts). Photos pasted in AI mode are staged without
+// uploading; they go into the (first) task when 설정 > 사진 "AI가 읽은 사진도 붙이기" is on, else
+// they are discarded once added.
+// onAddMany(entries, { stageIds, attach, notice }): entries [{ task, subtasks }].
+export default function QuickAdd({ defaults, contextKey, categories = [], onAdd, onAddMany, onCreateCategory, timeFormat, canStar = true, store }) {
   const prefTf = useTimeFormat(), df = useDateFormat();
   const tf = timeFormat === "24" || timeFormat === "12" ? timeFormat : prefTf;
   const own = useState(null);
@@ -149,8 +174,17 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   });
   const { title, draft } = state;
   const photos = state.photos ?? [];
+  const ai = state.ai ?? AI_OFF;
   const update = (change) => setStored((s) => change(reconcile(s, screenKey, defaults)));
-  const setTitle = (text) => update((s) => ({ ...s, title: text }));
+  // An AI state change; a function gets the current one and may return it unchanged.
+  const setAi = (change) => setStored((s) => {
+    const base = s ?? reconcile(null, screenKey, defaults);
+    const cur = base.ai ?? AI_OFF;
+    const next = typeof change === "function" ? change(cur) : { ...cur, ...change };
+    return next === cur ? base : { ...base, ai: next };
+  });
+  // Editing the field takes a failure's reason away.
+  const setTitle = (text) => update((s) => ({ ...s, title: text, ...(s.ai?.phase === "fail" && { ai: { ...s.ai, phase: "idle", code: null } }) }));
   const setDraft = (next) => update((s) => ({ ...s, draft: typeof next === "function" ? next(s.draft) : next }));
   // Photo changes leave the screen's chips alone (a paste may finish after a screen change).
   const setPhotos = (change) => setStored((s) => {
@@ -176,7 +210,8 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
       const { images, refused } = await prepareImages(take);
       if (refused) Toast.error(photoErrorText(refused));
       if (!images.length) return;
-      const views = await photoCall("stage", images, {});
+      // In AI mode they are only read for now (uploaded once they go into a task).
+      const views = await photoCall("stage", images, aiOnRef.current ? { defer: true } : {});
       const ids = [];
       for (const view of Array.isArray(views) ? views : []) {
         putPhotoState(view);
@@ -190,7 +225,9 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     }
   };
   const dropPhoto = (id) => {
+    if (ai.phase === "wait") return;
     setPhotos((list) => list.filter((x) => x !== id));
+    if (ai.phase === "fail") setAi({ phase: "idle", code: null });
     photoCall("discard", [id]).catch(() => {});
     inputRef.current?.focus();
   };
@@ -208,6 +245,129 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
+  /* ------------------------------ AI mode (#114.5) ------------------------------ */
+  const aiSettings = useAiSettings();
+  const [notice, setNotice] = useState(false);
+  const [shaking, setShaking] = useState(false);
+  const [lap] = useState(lapDelay);
+  const aiOnRef = useRef(ai.on);
+  aiOnRef.current = ai.on;
+  const latest = useRef({});
+
+  const turnAi = (on) => {
+    if (!on && aiRun.current) {
+      aiCall("cancel", aiRun.current).catch(() => {});
+      aiRun.current = null;
+    }
+    setAi(on ? { on: true, phase: "idle", code: null, result: null } : { ...AI_OFF });
+    inputRef.current?.focus();
+  };
+  // The chip and Ctrl J. The first time, the notice asks before it is on.
+  const toggleAi = () => {
+    const cur = latest.current.ai;
+    if (cur.phase === "confirm") return;
+    if (!cur.on && !aiView().noticeSeen) { setNotice(true); return; }
+    turnAi(!cur.on);
+  };
+  const toggleRef = useRef(toggleAi);
+  toggleRef.current = toggleAi;
+  useEffect(() => {
+    const onKey = (event) => {
+      const isJ = event.code === "KeyJ" || String(event.key).toLowerCase() === "j";
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || !isJ) return;
+      if (event.defaultPrevented || event.repeat || openPopupCount() > 0 || isModalOpen()) return;
+      event.preventDefault();
+      toggleRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Esc while it reads: the request stops, the text stays.
+  const cancelAi = () => {
+    if (aiRun.current) aiCall("cancel", aiRun.current).catch(() => {});
+    aiRun.current = null;
+    setAi((cur) => (cur.phase === "wait" ? { ...cur, phase: "idle", request: null } : cur));
+    inputRef.current?.focus();
+  };
+  const cancelRef = useRef(cancelAi);
+  cancelRef.current = cancelAi;
+  const waiting = ai.on && ai.phase === "wait";
+  useEffect(() => {
+    if (!waiting) return undefined;
+    const onKey = (event) => {
+      if (event.key !== "Escape" || event.defaultPrevented || openPopupCount() > 0 || isModalOpen()) return;
+      event.preventDefault();
+      cancelRef.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [waiting]);
+
+  // A failure shakes the bar once (0.44 s); a new failure shakes it again.
+  useEffect(() => {
+    if (!ai.failAt || ai.phase !== "fail") return undefined;
+    setShaking(true);
+    const timer = setTimeout(() => setShaking(false), 440);
+    return () => clearTimeout(timer);
+  }, [ai.failAt, ai.phase]);
+
+  const clearBar = () => update((s) => ({ ...s, title: "", draft: defaults, photos: [] }));
+  // The AI's tasks into the list. Photos go into the (first) task or are discarded (onAddMany).
+  const addAiEntries = (entries, stageIds, attach, withNotice) => {
+    if (!entries.length) return;
+    onAddMany?.(entries, { stageIds, attach, notice: withNotice });
+  };
+  const aiAdd = async () => {
+    const now = latest.current;
+    const text = now.title.trim(), stageIds = [...now.photos];
+    if (!text && !stageIds.length) { inputRef.current?.focus(); return; }
+    if (now.ai.phase === "wait") return;
+    const id = `q${Date.now().toString(36)}${++aiSeq}`;
+    // The chips as they are now, against the screen's defaults they started from (aiDrafts).
+    const chips = { draft: now.chipDraft, base: now.base ?? now.defaults };
+    aiRun.current = id;
+    setAi({ phase: "wait", code: null, request: id, result: null });
+    const fresh = loadAiSettings();
+    try {
+      const result = await aiCall("extract", { text, stageIds }, id);
+      if (aiRun.current !== id) return;
+      const settings = await fresh;
+      if (aiRun.current !== id) return;
+      aiRun.current = null;
+      const drafts = aiDrafts(result?.tasks, chips, latest.current.categories.map((c) => c.id));
+      if (!drafts.length) throw Error("AI_NO_TASK");
+      const attach = settings.attachPhotos === true;
+      if (settings.confirm !== false) {
+        const name = (PROVIDER_NAMES[result.provider] ?? nameOf(settings)).name;
+        setAi({ phase: "confirm", request: null, result: { drafts, photos: stageIds, attach, source: [name, result.model].filter(Boolean).join(" · ") } });
+        return;
+      }
+      setAi({ phase: "idle", request: null, result: null });
+      addAiEntries(entriesOf(drafts, buildQuickTask, latest.current.canStar), stageIds, attach, true);
+      clearBar();
+    } catch (error) {
+      if (aiRun.current !== id) return;
+      aiRun.current = null;
+      const code = error?.message || "AI_FAILED";
+      if (code === "AI_CANCELLED") { setAi({ phase: "idle", request: null }); return; }
+      setAi({ phase: "fail", code, failAt: Date.now(), request: null });
+    }
+  };
+  const confirmAdd = (drafts, never) => {
+    const result = latest.current.ai.result;
+    if (!result) return;
+    addAiEntries(entriesOf(drafts, buildQuickTask, latest.current.canStar), result.photos, result.attach, false);
+    if (never) saveAiSettings({ confirm: false }).catch(() => Toast.error("설정을 저장하지 못했어요."));
+    setAi({ phase: "idle", result: null });
+    clearBar();
+    inputRef.current?.focus();
+  };
+  const confirmCancel = () => {
+    setAi({ phase: "idle", result: null });
+    inputRef.current?.focus();
+  };
+
   const byId = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
   const chosen = (draft.categoryIds ?? []).map((id) => byId[id]).filter(Boolean);
   const due = dueMs(draft.due);
@@ -215,7 +375,14 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   const repeat = due === null ? null : normalRepeat(draft.repeat);
   const dateText = due === null ? "" : start !== null ? periodChipText(start, due, tf, Date.now(), df) : formatDueChip(due, tf, Date.now(), df);
 
+  // The handlers above read the bar as it is now (they run from key listeners and after awaits).
+  latest.current = {
+    ai, title, draft, base: state.base, photos, categories, canStar, defaults,
+    chipDraft: { ...draft, important: canStar && !!draft.important, categoryIds: chosen.map((c) => c.id) },
+  };
+
   const add = () => {
+    if (ai.on) { void aiAdd(); return; }
     const text = title.trim();
     if (!text) return;
     onAdd?.(buildQuickTask(text, { ...draft, important: canStar && draft.important, categoryIds: chosen.map((c) => c.id) }, photos));
@@ -271,8 +438,22 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     const photo = photoState(id)?.photo ?? {};
     return { photoId: id, name: photo.name ?? "사진", size: photo.size, width: photo.width, height: photo.height, addedAt: photo.added_at };
   });
+  const failing = ai.on && ai.phase === "fail";
+  const failure = failing ? aiFailure(ai.code) : null;
+  const barClass = ["tc-quick", ai.on && "ai", waiting && "waiting", failing && "fail", failing && shaking && "shake"].filter(Boolean).join(" ");
+  const aiTip = `${ai.on ? "AI 모드 끄기" : "AI 모드 켜기"} · Ctrl J`;
+  const names = nameOf(aiSettings);
   return (
-    <div className="tc-quick" ref={barRef}>
+    <div className={barClass} ref={barRef} style={ai.on ? { "--qa-d": lap } : undefined}>
+      {/* The light around the field (AI mode): it travels round, stops while the AI reads (an
+          even border, a light scanning the field) and goes while a failure glows red. */}
+      {ai.on && !failing && (
+        <>
+          <i className="qa-glow" aria-hidden="true"><b /></i>
+          <i className="qa-ring" aria-hidden="true" />
+          {waiting && <i className="qa-scan" aria-hidden="true" />}
+        </>
+      )}
       {photos.length > 0 && (
         <div className="qa-phline" aria-label="붙인 사진">
           {photos.map((id) => (
@@ -281,32 +462,51 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
         </div>
       )}
       <div className="qa-in">
-        <button type="button" className="qa-plus" aria-label="할 일 추가" data-tip="할 일 추가" onClick={() => (title.trim() ? add() : inputRef.current?.focus())}>
-          <PlusIcon />
-        </button>
+        {ai.on ? (
+          <button type="button" className="qa-plus ai" aria-label="AI로 해석해서 추가" data-tip="AI로 해석해서 추가 · Enter" disabled={waiting}
+            onClick={() => (title.trim() || photos.length ? add() : inputRef.current?.focus())}>
+            <SparkIcon size={17} />
+          </button>
+        ) : (
+          <button type="button" className="qa-plus" aria-label="할 일 추가" data-tip="할 일 추가" onClick={() => (title.trim() ? add() : inputRef.current?.focus())}>
+            <PlusIcon />
+          </button>
+        )}
         <input
           ref={inputRef}
           type="text"
           aria-label="새 할 일"
-          placeholder="할 일 추가"
+          placeholder={ai.on ? "말하듯 적거나 사진을 붙여 넣으세요" : "할 일 추가"}
           value={title}
-          maxLength={500}
+          maxLength={ai.on ? 2000 : 500}
+          readOnly={waiting}
+          aria-busy={waiting || undefined}
+          aria-invalid={failing || undefined}
           onChange={(e) => setTitle(e.target.value)}
           onPaste={(e) => {
             const files = pastedPhotoFiles(e.clipboardData);
             if (!files.length) return;
             e.preventDefault();
-            void pastePhotos(files);
+            if (!waiting) void pastePhotos(files);
           }}
           onKeyDown={(e) => {
+            if (e.key === "Escape" && waiting) { e.preventDefault(); cancelAi(); return; }
             if (e.key !== "Enter" || composing(e)) return;
             e.preventDefault();
             add();
           }}
         />
-        <kbd>Ctrl N</kbd>
+        {waiting ? (
+          <span className="qa-waittx" role="status">해석하는 중…<span className="c"><kbd>Esc</kbd> 취소</span></span>
+        ) : (
+          <kbd className="qa-kbd" data-tip={ai.on ? "AI 모드 켜고 끄기" : undefined}>{ai.on ? "Ctrl J" : "Ctrl N"}</kbd>
+        )}
       </div>
       <div className="qa-chips">
+        <button type="button" className={"qa-chip qa-aitog" + (ai.on ? " on" : "")} aria-pressed={ai.on} aria-label="AI 모드" aria-keyshortcuts="Control+J"
+          data-tip={aiTip} disabled={ai.phase === "confirm"} onClick={toggleAi}>
+          <SparkIcon size={13} /><span>AI</span>
+        </button>
         {due !== null ? (
           <span className="qa-chip on has-x">
             <button type="button" className="qa-hit" aria-label={`${start !== null ? "기간" : "기한"} ${dateText}`} onClick={toggle("date")}>
@@ -377,8 +577,42 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           onClose={close}
         />
       )}
+      {failure && (
+        <div className="qa-tip" role="alert">
+          <AlertIcon size={14} />
+          <span>{failure.text}</span>
+          {failure.settings && <button type="button" className="lnk" onClick={openAiSettings}>설정 &gt; AI</button>}
+        </div>
+      )}
       {viewing !== null && photos.includes(viewing) && (
         <PhotoViewer items={viewerItems} index={photos.indexOf(viewing)} onClose={() => setViewing(null)} />
+      )}
+      {notice && (
+        <AiNotice
+          corp={names.corp}
+          name={names.name}
+          onCancel={() => { setNotice(false); inputRef.current?.focus(); }}
+          onSettings={() => { setNotice(false); openAiSettings(); }}
+          onOn={() => {
+            setNotice(false);
+            saveAiSettings({ noticeSeen: true }).catch(() => {});
+            turnAi(true);
+          }}
+        />
+      )}
+      {ai.on && ai.phase === "confirm" && ai.result && (
+        <AiConfirm
+          drafts={ai.result.drafts}
+          photos={ai.result.photos}
+          attachPhotos={ai.result.attach}
+          source={ai.result.source}
+          categories={categories}
+          onCreateCategory={onCreateCategory}
+          timeFormat={tf}
+          canStar={canStar}
+          onAdd={confirmAdd}
+          onCancel={confirmCancel}
+        />
       )}
     </div>
   );

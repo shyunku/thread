@@ -209,6 +209,8 @@ class VaultWorkspaceService{
  interceptApplication(topic,reqId,args){return require("./applicationRouting").intercept(this,topic,reqId,args);}
  // Task photos (#114): uploads, the copy folder, sweeps and the photo/* IPC answers.
  photoService(){return this.photos||(this.photos=new (require("./photoService").PhotoService)(this));}
+ // The quick add's AI mode (#114.5): 설정 > AI, the API keys of this account, the requests and the QR.
+ aiService(){return this.ai||(this.ai=new (require("../ai/aiService").AiService)(this));}
  outboxReviews(request){return this.context().controller.use(store=>require("./outboxReview").outboxReviews(store,request));}
  outboxDetail(request){return this.context().controller.use(store=>require("./outboxReview").outboxDetail(store,request));}
  groupConflict(action,request){

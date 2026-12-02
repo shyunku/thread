@@ -1,0 +1,95 @@
+// 설정 > AI (#114.5 mock aiPage: .set-dd / .set-select / .set-in / .privacy) and its QR dialogs.
+.ai-settings {
+  .settings-row__control { gap: 8px; }
+  .settings-badge { display: inline-flex; align-items: center; gap: 4px; svg { flex: none; } }
+  .set-dd { position: relative; }
+  .set-select {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    width: 240px;
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 8px 0 12px;
+    border: 1px solid #39414f;
+    border-radius: 8px;
+    background: #161a21;
+    color: var(--text);
+    font: 13px/1 Consolas, "Cascadia Mono", monospace;
+    cursor: pointer;
+    span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    svg { flex: none; color: var(--muted); }
+    &:hover, &.open { border-color: #4a5466; }
+    &:focus-visible { outline: 2px solid #83aaff; outline-offset: 1px; }
+  }
+  .set-in {
+    width: 240px;
+    height: 32px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid #39414f;
+    border-radius: 8px;
+    background: #10141a;
+    color: var(--text);
+    font: 13px Consolas, "Cascadia Mono", monospace;
+    outline: none;
+    &:focus { border-color: var(--accent); }
+    &::placeholder { color: var(--faint); }
+    &:disabled { opacity: .45; }
+    &.key { width: 280px; letter-spacing: .02em; }
+  }
+  .settings-row__desc .settings-button--link { display: inline; font-size: 12.5px; vertical-align: baseline; }
+  .ai-spin {
+    width: 11px;
+    height: 11px;
+    box-sizing: border-box;
+    border: 2px solid #4a5568;
+    border-top-color: var(--secondary);
+    border-radius: 50%;
+    animation: aiSpin .8s linear infinite;
+    @media (prefers-reduced-motion: reduce) { animation-duration: 2.4s; }
+  }
+}
+.ai-privacy {
+  display: flex;
+  gap: 9px;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border: 1px solid #2b3d5d;
+  border-radius: 10px;
+  background: #151d2b;
+  color: #c7d7f5;
+  font-size: 12.5px;
+  line-height: 1.6;
+  svg { flex: none; margin-top: 3px; color: #8fb0f0; }
+  b { color: var(--text); }
+}
+// The model menu (a Popover in document.body).
+.tp-pop.tp-menu.ai-model-menu {
+  width: 240px;
+  .tp-mi { font: 13px Consolas, "Cascadia Mono", monospace; }
+  .tp-mi.txt { font-family: "Oxanium", "Noto Sans KR", "Pretendard", sans-serif; }
+  .tp-ok { margin-left: 0; order: -1; }
+  .tp-ok.ph { visibility: hidden; }
+  .tp-mi small { margin-left: auto; color: var(--faint); font: 11.5px "Oxanium", "Noto Sans KR", "Pretendard", sans-serif; white-space: nowrap; }
+}
+.step-dialog.ai-qr {
+  // The QR at whole pixels per module (AiQrDialog): about 200px, larger for a long key.
+  .qr-box {
+    display: grid;
+    place-items: center;
+    width: fit-content;
+    min-width: 168px;
+    min-height: 168px;
+    margin: 4px auto 8px;
+    padding: 12px;
+    border-radius: 12px;
+    background: #fff;
+    img { display: block; image-rendering: pixelated; }
+    .qr-wait { color: #5a6475; font-size: 12.5px; }
+  }
+  .step-dialog__center { text-align: center; }
+  .step-dialog__choices label.disabled { opacity: .5; cursor: default; }
+}
+@keyframes aiSpin { to { transform: rotate(360deg); } }

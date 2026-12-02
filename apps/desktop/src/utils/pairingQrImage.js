@@ -1,6 +1,8 @@
 import jsQR from "jsqr";
-export async function readPairingImage(file){
- if(!file||!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024)throw Error("INVALID_QR_IMAGE");
+// The text of a QR in an image (a file, or a clipboard image), when it starts with `prefix`.
+// Decoded in the renderer (sandboxed); big images are scaled down to 2048px first.
+export async function readQrImage(file,{prefix,maxLength=2800,notFound="QR_NOT_FOUND"}={}){
+ if(!file||!["image/png","image/jpeg","image/webp","image/bmp","image/gif"].includes(file.type)||file.size>8*1024*1024)throw Error("INVALID_QR_IMAGE");
  const bitmap=await createImageBitmap(file);
  try{
   if(bitmap.width<1||bitmap.height<1||bitmap.width>8192||bitmap.height>8192)throw Error("QR_IMAGE_LIMIT");
@@ -10,7 +12,11 @@ export async function readPairingImage(file){
   context.drawImage(bitmap,0,0,canvas.width,canvas.height);
   const pixels=context.getImageData(0,0,canvas.width,canvas.height);
   const result=jsQR(pixels.data,canvas.width,canvas.height,{inversionAttempts:"attemptBoth"});
-  if(!result?.data?.startsWith("thread-pair:v1:")||result.data.length>2800)throw Error("PAIRING_QR_NOT_FOUND");
+  if(!result?.data?.startsWith(prefix)||result.data.length>maxLength)throw Error(notFound);
   return result.data;
  }finally{bitmap.close();}
+}
+export async function readPairingImage(file){
+ if(!file||!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>5*1024*1024)throw Error("INVALID_QR_IMAGE");
+ return readQrImage(file,{prefix:"thread-pair:v1:",notFound:"PAIRING_QR_NOT_FOUND"});
 }

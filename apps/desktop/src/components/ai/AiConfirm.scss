@@ -1,0 +1,365 @@
+@import "styles/constants.scss";
+// The AI mode's add-confirm window (#114.5 mock .aic-scrim / .aic, decided round 2-4): 600px,
+// centred over the main window below the title bar on a dim backdrop.
+.aic-scrim {
+  position: fixed;
+  inset: $top-bar-height 0 0;
+  display: grid;
+  place-items: center;
+  background: #05070ab3;
+}
+.tp-pop.aic {
+  --mode: #a08cff;
+  --mode-ink: #cbbfff;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 600px;
+  max-width: calc(100vw - 32px);
+  max-height: min(790px, calc(100vh - #{$top-bar-height} - 32px));
+  border-radius: 12px;
+  background: var(--pop, #1e2430);
+  color: var(--text);
+  box-shadow: 0 14px 36px #000a, inset 0 0 0 1px #2f3644;
+  font-size: 13px;
+  outline: none;
+  text-align: left;
+
+  svg { display: block; flex: none; }
+}
+// A plain button inside it, without outweighing the pickers' own button classes (.dp-btn, .pk-cbx).
+:where(.tp-pop.aic) :where(button) { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+
+.aic-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  flex: none;
+  padding: 0 8px 0 16px;
+  .ic { display: grid; color: var(--mode-ink); }
+  b { font-size: 14px; font-weight: 600; }
+}
+.aic-src { margin-left: auto; color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.aic .aic-x {
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--muted);
+  &:hover { background: var(--raise); color: var(--text); }
+}
+.aic-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 4px;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4354 transparent;
+}
+
+// Rows: a collapsed one (several tasks) and the open editor.
+.aic-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  outline: none;
+  & + .aic-row { margin-top: 2px; }
+  &:not(.ed):hover { background: #262c38; }
+  &:not(.ed):focus-visible { box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .pk-cbx { margin-top: 2px; cursor: pointer; svg { opacity: 0; } &.on svg { opacity: 1; } }
+  &.off .aic-tx { opacity: .42; }
+  &.off .aic-t { text-decoration: line-through; }
+  &.ed { display: block; padding: 12px 12px 14px; background: #1a1f29; box-shadow: inset 0 0 0 1px #343c4b; cursor: default; }
+  &.ed.off .aic-ti { color: var(--muted); text-decoration: line-through; }
+  .st {
+    width: 26px;
+    height: 26px;
+    display: grid;
+    place-items: center;
+    flex: none;
+    margin: 0 -4px 0 0;
+    border-radius: 7px;
+    color: var(--muted);
+    &:hover { background: var(--raise); color: var(--text); }
+    &.on { color: var(--star); }
+  }
+}
+.aic-tx { flex: 1; min-width: 0; }
+.aic-t { font-size: 14px; font-weight: 600; line-height: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.aic-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin-top: 3px;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 18px;
+  > span { display: inline-flex; align-items: center; gap: 5px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .sh { display: grid; }
+  .mut { color: var(--muted); }
+  .imp { color: var(--star); }
+}
+.aic-pen { flex: none; width: 26px; height: 26px; margin: -3px -4px 0 0; display: grid; place-items: center; border-radius: 7px; color: var(--muted); opacity: 0; }
+.aic-row:hover .aic-pen, .aic-row:focus-visible .aic-pen { opacity: 1; }
+
+.aic-eh {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  .pk-cbx { margin-top: 0; }
+}
+.aic-ti {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 8px;
+  border: 1px solid #3a4354;
+  border-radius: 7px;
+  background: var(--canvas);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  outline: none;
+  &:focus { border-color: var(--accent); }
+  &::placeholder { color: var(--faint); font-weight: 400; }
+}
+.aic .aic-up {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 7px;
+  color: var(--muted);
+  &:hover { background: var(--raise); color: var(--text); }
+}
+.aic-row.ed.many > .aic-chips, .aic-row.ed.many > .aic-more { margin-left: 26px; }
+
+// The chips (the quick add's .qa-chip, #114 mock .aic-chips): the × of a set chip always shows here.
+.aic-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+.aic .qa-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  max-width: 240px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--raise);
+  color: var(--secondary);
+  font-size: 12px;
+  white-space: nowrap;
+  transition: background-color .12s, color .12s, transform .08s;
+  &:hover { background: #2d3442; color: var(--text); }
+  &.on { background: var(--accent-soft); color: #a9c3ff; }
+  &.on:hover { background: #6294ff38; }
+  &.open { box-shadow: inset 0 0 0 1px #6294ffb0; }
+  &:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  > span { line-height: 24px; }
+  svg { width: 13px; height: 13px; }
+}
+.aic button.qa-chip:active { transform: scale(.94); }
+@media (prefers-reduced-motion: reduce) { .aic button.qa-chip:active { transform: none; } }
+.aic .qa-chip.has-x { position: relative; padding-right: 6px; }
+.aic .qa-hit {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 100%;
+  overflow: hidden;
+  > span { line-height: 24px; }
+  &:focus-visible { outline: none; text-decoration: underline; }
+}
+.aic .qa-x {
+  display: grid;
+  width: 16px;
+  height: 16px;
+  margin: 0 -2px 0 1px;
+  flex: none;
+  place-items: center;
+  border-radius: 4px;
+  color: #a9c3ff;
+  svg { width: 12px; height: 12px; }
+  &:hover { background: #6294ff40; color: #fff; }
+}
+.aic .qa-lb { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.aic .qa-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+.aic .qa-shield { display: grid; place-items: center; }
+
+// 하위 할 일 and 메모: a one-line preview, or the open editor with its heading.
+.aic-more { display: block; }
+.aic-bh {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+  margin: 14px 0 6px;
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 600;
+  .aic-up { margin-left: auto; width: 22px; height: 22px; }
+}
+.aic-more > .aic-bh:first-child { margin-top: 10px; }
+.aic .aic-prev {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #ffffff08;
+  color: var(--secondary);
+  font-size: 12.5px;
+  span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  &:hover { background: #ffffff10; color: var(--text); }
+  &:focus-visible { outline: none; box-shadow: inset 0 0 0 1.5px var(--accent); }
+}
+.aic-subs { border-radius: 9px; background: var(--surface); }
+.aic-sub {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 34px;
+  padding: 0 6px 0 12px;
+  & + .aic-sub { border-top: 1px solid var(--line); }
+  .b { width: 14px; height: 14px; flex: none; box-sizing: border-box; border: 1.5px solid #5a6475; border-radius: 50%; }
+}
+.aic-si {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  &::placeholder { color: var(--faint); }
+}
+.aic .aic-sx {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  color: var(--muted);
+  opacity: 0;
+  &:hover { background: var(--raise); color: var(--text); }
+  &:focus-visible { opacity: 1; }
+}
+.aic-sub:hover .aic-sx, .aic-sub:focus-within .aic-sx { opacity: 1; }
+.aic button.aic-sub.add {
+  display: flex;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding-left: 12px;
+  svg { width: 14px; }
+  &:hover { color: var(--text); }
+}
+.aic-mwrap {
+  position: relative;
+  border-radius: 9px;
+  background: var(--surface);
+  &:focus-within { box-shadow: inset 0 0 0 1px var(--accent); }
+}
+.aic-memo {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 76px;
+  margin: 0;
+  padding: 10px 12px 24px;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
+  overflow: hidden;
+  &::placeholder { color: var(--faint); }
+}
+.aic-mn { position: absolute; right: 10px; bottom: 6px; color: var(--muted); font-size: 11px; pointer-events: none; font-variant-numeric: tabular-nums; }
+
+// The photos the AI read (설정 > 사진 "AI가 읽은 사진도 붙이기").
+.aic-phl {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  margin: 4px 16px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  background: #ffffff08;
+  color: var(--muted);
+  font-size: 12px;
+  .th {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--raise);
+    img { display: block; width: 100%; height: 100%; object-fit: cover; }
+  }
+  .lnk { margin-left: auto; color: #8fb0f0; white-space: nowrap; &:hover { text-decoration: underline; } }
+}
+
+.aic-f {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 10px 12px 12px 16px;
+  border-top: 1px solid var(--line);
+  .sp { flex: 1; }
+  .dp-btn.pri { display: inline-flex; align-items: center; }
+  .dp-btn kbd {
+    margin-left: 7px;
+    font: inherit;
+    font-size: 10.5px;
+    font-weight: 400;
+    line-height: 1;
+    padding: 2px 4px;
+    border-radius: 4px;
+    border: 1px solid #ffffff55;
+    color: #ffffffcc;
+  }
+}
+.aic .aic-never {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  margin-left: -6px;
+  padding: 0 6px;
+  border-radius: 6px;
+  color: var(--secondary);
+  font-size: 12.5px;
+  &:hover { background: var(--raise); color: var(--text); }
+  .pk-cbx svg { opacity: 0; }
+  .pk-cbx.on svg { opacity: 1; }
+}

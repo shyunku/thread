@@ -91,6 +91,8 @@ const REQUEST_TOPICS = Object.freeze([
   "photo/add", "photo/stage", "photo/attach", "photo/discard", "photo/remove", "photo/retry", "photo/states",
   "photo/image", "photo/download", "photo/gallery", "photo/usage", "photo/secretSession", "photo/sweep",
   "photo/settings", "photo/folder",
+  // The quick add's AI mode (#114.5): main's aiService ACTIONS.
+  "ai/settings", "ai/key", "ai/extract", "ai/cancel", "ai/transfer",
   "release-alert/get",
   "release-alert/download",
   "release-alert/install",

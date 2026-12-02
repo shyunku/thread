@@ -55,3 +55,29 @@ test("known OS backends supported; invalid material and context rejected", () =>
     assert.throws(() => protector.unprotect(Buffer.from("not-json"), scope), /KEY_UNWRAP_FAILED/);
   }
 });
+// #114.5: other secrets (an AI company's API key) in their own envelope version.
+test("secret envelope round trip; a key envelope and a secret envelope never open as each other", () => {
+  const { protector } = fixture();
+  const secret = Buffer.from("sk-proj-fixture-0123456789abcdef");
+  const envelope = protector.protectSecret(secret, scope);
+  assert.deepEqual(protector.unprotectSecret(envelope, scope), secret);
+  assert.throws(() => protector.unprotect(envelope, scope), /KEY_CONTEXT_MISMATCH/);
+  assert.throws(() => protector.unprotectSecret(protector.protect(Buffer.alloc(32, 1), scope), scope), /KEY_CONTEXT_MISMATCH/);
+  for (const changed of [{ environment: "production" }, { accountId: "fixture-b" }, { purpose: "ai-key:anthropic" }])
+    assert.throws(() => protector.unprotectSecret(envelope, { ...scope, ...changed }), /KEY_CONTEXT_MISMATCH/);
+  // The envelope is the OS-protected JSON; the secret is not stored in the clear outside it.
+  assert.equal(JSON.parse(envelope.toString()).secret, secret.toString("base64"));
+});
+test("secret envelope: size limits and fail-closed checks", () => {
+  const { protector } = fixture();
+  const { SECRET_MAX } = require("../public/electron/modules/keyProtection");
+  assert.ok(protector.protectSecret(Buffer.alloc(SECRET_MAX, 65), scope));
+  for (const bad of [Buffer.alloc(0), Buffer.alloc(SECRET_MAX + 1, 65), "sk-text", null])
+    assert.throws(() => protector.protectSecret(bad, scope), /SECRET_MATERIAL_INVALID/);
+  assert.throws(() => protector.unprotectSecret(Buffer.from(JSON.stringify({ version: 2, ...scope, secret: "!!" })), scope), /KEY_ENVELOPE_INVALID/);
+  assert.throws(() => protector.unprotectSecret(Buffer.from(JSON.stringify({ version: 2, ...scope, secret: "" })), scope), /KEY_ENVELOPE_INVALID/);
+  assert.throws(() => protector.unprotectSecret(Buffer.from("not-json"), scope), /KEY_UNWRAP_FAILED/);
+  const f = fixture({ storage: { isEncryptionAvailable: () => false } });
+  assert.throws(() => f.protector.protectSecret(Buffer.from("x"), scope), /KEYSTORE_UNAVAILABLE/);
+  assert.equal(f.calls(), 0);
+});

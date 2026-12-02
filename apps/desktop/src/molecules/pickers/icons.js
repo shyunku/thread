@@ -104,3 +104,12 @@ export const BellOffIcon = (p) => (
 export const ChevIcon = ({ open = true, style, ...p }) => (
   <Svg size={14} style={{ transform: `rotate(${open ? 0 : -90}deg)`, ...style }} {...p}><path d="M6 9l6 6 6-6" /></Svg>
 );
+// The quick add's AI mode (#114.5 mock I.spark, I.lock, I.qr).
+export const SparkIcon = (p) => (
+  <Svg strokeWidth={1.7} {...p}><path d="M11 3.5l1.9 4.9 4.9 1.9-4.9 1.9L11 17.1l-1.9-4.9-4.9-1.9 4.9-1.9z" /><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z" /></Svg>
+);
+export const LockIcon = (p) => <Svg size={14} {...p}><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></Svg>;
+export const QrIcon = (p) => (
+  <Svg {...p}><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18v2M18 14h2" /></Svg>
+);
+export const UpIcon = (p) => <Svg size={14} {...p}><path d="M6 15l6-6 6 6" /></Svg>;

@@ -377,6 +377,50 @@ const TodoContent = ({ children }) => {
     });
   }, []);
 
+  // The quick add's AI mode (#114.5): the tasks it found, each with its subtasks (created in order
+  // after the task). attach: the staged photos go into the first task, else they are discarded
+  // once the tasks are sent. notice: the undo notice ("'…'을 추가했어요", "할 일 N개를 추가했어요")
+  // whose 되돌리기 deletes the tasks just added.
+  const onAddMany = useCallback((entries, { stageIds = [], attach = false, notice = false } = {}) => {
+    const list = (entries ?? []).filter((e) => e?.task instanceof Task);
+    if (!list.length) return;
+    if (attach && stageIds.length) list[0].task.photos = stageIds.map((stage) => ({ stage }));
+    const tids = list.map((e) => e.task.id);
+    const hidden = list.some((e) => (secretFilterRef.current ? !secretFilterRef.current(e.task) : false));
+    let left = list.length, added = 0;
+    const settle = notice ? showNotice({
+      kind: "add", name: list[0].task.title, count: list.length, target: { tid: tids[0] },
+      secret: list.some((e) => isSecretTask(e.task, current.current.categories)),
+      undo: () => tids.forEach((tid) => IpcSender.req.task.deleteTask(tid, undoFailed)),
+    }) : null;
+    const done = () => {
+      if (--left > 0) return;
+      settle?.(added > 0);
+      if (!attach && stageIds.length) photoCall("discard", stageIds).catch(() => {});
+      if (added > 0 && hidden) Toast.info("비밀 카테고리 할 일은 잠금을 풀면 보여요.");
+    };
+    list.forEach(({ task, subtasks }) => {
+      IpcSender.req.task.addTask(task.toEntity(), (reply = {}) => {
+        if (reply.success === false) {
+          failed("할 일을 추가하지 못했어요.")(reply);
+          done();
+          return;
+        }
+        added++;
+        // Subtasks in the given order: increasing created_at keeps it.
+        const at = Date.now();
+        subtasks.forEach((title, i) => {
+          const subtask = new Subtask(title, null);
+          subtask.createdAt = new Date(at + i);
+          IpcSender.req.task.createSubtask(subtask.toEntity(), task.id, failed("하위 할 일을 추가하지 못했어요."));
+        });
+        done();
+      });
+    });
+    // showNotice and the lists come through `current`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showNotice]);
+
   // A category made from a picker (quick add, the task menu): the next palette colour comes from
   // the picker. Resolves to its id once stored.
   const onCreateCategory = useCallback((title, color) => new Promise((resolve, reject) => {
@@ -763,13 +807,14 @@ const TodoContent = ({ children }) => {
       contextKey={quickKey}
       categories={pickable}
       onAdd={onTaskAdd}
+      onAddMany={onAddMany}
       onCreateCategory={onCreateCategory}
       timeFormat={prefs.timeFormat}
       canStar={canStar}
       store={[quickState, setQuickState]}
     />
   )), [searching, locked, selectedTodoMenuType, customCategory, secretUnlocked, today, canStar, quickKey, pickable, onTaskAdd,
-    onCreateCategory, prefs.timeFormat, quickState]);
+    onAddMany, onCreateCategory, prefs.timeFormat, quickState]);
   // Below 1000px the panel is a drawer; this header button opens it.
   const headerExtra = layout.overlayPanel ? <PanelOpenButton onOpen={() => layout.setPanelOpen(true)} /> : null;
   // The calendar and timeline draw their own header (title, month nav) with these.
@@ -836,6 +881,7 @@ const TodoContent = ({ children }) => {
                 contextKey={quickKey}
                 categories={pickable}
                 onAdd={onTaskAdd}
+                onAddMany={onAddMany}
                 onCreateCategory={onCreateCategory}
                 timeFormat={prefs.timeFormat}
                 canStar={canStar}
