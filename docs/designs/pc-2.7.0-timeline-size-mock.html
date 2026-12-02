@@ -634,7 +634,7 @@ Object.assign(I, {
 // a soft day bar with "하루", the range in the middle of the head with ‹ 오늘 › fixed on the left
 // (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
 const s = {
-  winW: 1440, winH0: 1290, size: 's15', axis: 'scale', today: 'edgeSoft', lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
+  winW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'final', lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -683,6 +683,7 @@ const TODAYS = {
   old: { grid: 'background:#6294ff0e', over: 'border-left:1px solid #6294ff40;border-right:1px solid #6294ff40;background:#6294ff07' },
   midSoft: { grid: 'background:linear-gradient(90deg, #6294ff00 0%, #6294ff17 50%, #6294ff00 100%)', over: 'border:0;background:none' },
   midMed: { grid: 'background:linear-gradient(90deg, #6294ff00 0%, #6294ff26 50%, #6294ff00 100%)', over: 'border:0;background:none' },
+  final: { grid: 'background:linear-gradient(90deg, #6294ff26 0%, #6294ff00 50%, #6294ff26 100%)', over: 'border:0;background:none' },
   edgeSoft: { grid: 'background:linear-gradient(90deg, #6294ff26 0%, #6294ff00 25%, #6294ff00 75%, #6294ff26 100%)', over: 'border:0;background:none' },
   edgeMed: { grid: 'background:linear-gradient(90deg, #6294ff40 0%, #6294ff00 25%, #6294ff00 75%, #6294ff40 100%)', over: 'border:0;background:none' },
 };
@@ -1247,26 +1248,14 @@ function lanesAt(key, lanes = s.lanes) {
   return lanesCap(Math.max(6, Math.floor((plotH - ax - 8) / SIZES[key].row)), lanes);
 }
 const sizeTxt = key => { const z = SIZES[key]; return `줄 ${z.row} · 막대 ${z.bar} · 이름 ${z.font}px · "하루" ${z.chipH}px/${z.chipFs}px · 반복 아이콘 ${z.ic} · 바깥 이름 간격 ${z.gap} · 둥글기 ${z.rb}/${z.rt} · 기한 막대 최소 ${z.tailMin}. 이 창에서 계단 ${lanesAt(key)}줄`; };
-const OPTS = [
-  { key: 'size', title: '타임라인 항목 크기', at: '.wf-body', sim: true, show: () => closePops(),
-    items: [['s0', '기존 (2.6.3)', '', 'old'], ['s10', '+10%', ''], ['s15', '+15%', '', 'rec'], ['s20', '+20%', '']], desc: (val, i) => sizeTxt(val) + (val === 's15' ? '. 요청하신 크기, 이름 13px이 목록 메타 글자(12~13px)와 비슷해짐' : '') },
-  { key: 'axis', title: '위쪽 날짜 줄(축) 글자', at: '.wf-axis',
-    items: [['old', '기존 (날짜 15px · 요일 12.5px · 시각 11px, 높이 46)', '항목만 커지고 축은 그대로. 시각 글자(11px)가 이름(13px)보다 작아짐', 'old'],
-      ['scale', '항목과 같이 키움', '', 'rec']], desc: (val) => val === 'scale' ? `같은 비율로: 날짜 ${AXES[s.size].b}px · 요일 ${AXES[s.size].fs}px · 시각 · 지금 ${AXES[s.size].sm}px, 높이 ${AXES[s.size].h}. "글자 전부"라는 요청에 맞고, 날짜 > 이름 > 시각 크기 순서가 그대로 유지됨` : null },
-  { key: 'today', title: '오늘 표시', at: '.wf-todayedge, .ax-d.today',
-    items: [['old', '기존', '칸 #6294ff 5%(0e) + 막대 위 덮개 3%(07) + 양 옆 1px 선 25%(40)', 'old'],
-      ['midSoft', '가운데 진하게 · 옅게', '#6294ff 가운데 9%(17) → 양 끝 0%, 선 없음, 막대 아래'],
-      ['midMed', '가운데 진하게 · 중간', '#6294ff 가운데 15%(26) → 양 끝 0%, 선 없음, 막대 아래'],
-      ['edgeSoft', '양 옆 진하게 · 옅게', '#6294ff 양 끝 15%(26) → 안쪽 25%에서 0%, 선 없음, 막대 아래. 칸 경계는 보이되 딱딱한 선이 없고, 가운데가 비어 지금 선 · 막대가 또렷함', 'rec'],
-      ['edgeMed', '양 옆 진하게 · 중간', '#6294ff 양 끝 25%(40) → 안쪽 25%에서 0%, 선 없음, 막대 아래']] },
-];
-const simRow = () => `<div class="n-sim">해 보기:<button data-sim="sparse" class="${s.data === 'sparse' ? 'on' : ''}">드문 2주 (스크린샷)</button><button data-sim="dense" class="${s.data === 'dense' ? 'on' : ''}">촘촘한 6주</button><button data-sim="tall" class="${s.winH0 === 1290 ? 'on' : ''}">창 1440 × 1290</button><button data-sim="small" class="${s.winH0 === 880 ? 'on' : ''}">1280 × 880</button></div>`;
+const OPTS = []; // everything is decided
+const simRow = () => `<div class="n-sim">화면 보기:<button data-sim="sparse" class="${s.data === 'sparse' ? 'on' : ''}">드문 2주 (스크린샷)</button><button data-sim="dense" class="${s.data === 'dense' ? 'on' : ''}">촘촘한 6주</button><button data-sim="tall" class="${s.winH0 === 1290 ? 'on' : ''}">창 1440 × 1290</button><button data-sim="small" class="${s.winH0 === 880 ? 'on' : ''}">1280 × 880</button></div>`;
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
-    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? simRow() : ''}${o.items.map(([val, nm, dsc, tag]) =>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
+    <div class="n-scroll">${simRow()}${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? simRow() : ''}${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc((o.desc && o.desc(val)) || dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
   </aside>`;
@@ -1410,7 +1399,7 @@ function choose(o, val) {
 }
 let shiftOn = false;
 // The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
-const PRIO = ['today', 'axis', 'size'];
+const PRIO = [];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
@@ -1476,7 +1465,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  if (!OPTS.length) return 'PC 2.6.3 타임라인(워터폴) 시안 (확정)\n정할 것은 모두 정했어요.';
+  if (!OPTS.length) return 'PC 2.7.0 타임라인 크기 시안 (확정)\n정할 것은 모두 정했어요.';
   return 'PC 2.7.0 타임라인 크기 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
