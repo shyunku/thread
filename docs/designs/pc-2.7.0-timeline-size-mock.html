@@ -1,0 +1,1555 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread PC 2.7.0 타임라인 크기 시안</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<style>
+  @font-face { font-family: 'Oxanium'; font-style: normal; font-weight: 300 700; font-display: swap;
+    ascent-override: 95%; descent-override: 5%; line-gap-override: 0%;
+    src: url(https://fonts.gstatic.com/s/oxanium/v21/RrQQboN_4yJ0JmiMe2LE0Q.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
+  :root {
+    --page: #0b0d10;
+    /* apps/desktop/src/styles/index.scss with the main-screen values; --main-x from TodoContent.scss. */
+    --canvas: #101216; --panel: #14171d; --surface: #1a1e25; --hover: #1d2129; --border: #2b303b;
+    --text: #edf1f7; --secondary: #a3acbb; --muted: #7f8a9c; --accent: #6294ff; --selected: #253858;
+    --success: #70d5a0; --danger: #f0838b;
+    --raise: #222731; --line: #232831; --faint: #5f697a; --accent-soft: #1b2741; --star: #f2c14e;
+    --side-x: 20px; --main-x: 40px; --ck: 20px; --ck-gap: 12px; --panel-x: 20px; --in: 12px;
+    --picked: #3d6fe6;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: var(--page); color: var(--text); font: 14px/1.5 Pretendard, "Malgun Gothic", "Segoe UI", sans-serif; word-break: keep-all; }
+  button, input, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  svg { display: block; flex: none; }
+
+  /* One screen: the main window at real size (1440 × 960, its height follows the grip or a short
+     browser), notes on the right at full height. */
+  .stage { display: flex; gap: 20px; align-items: flex-start; height: 100%; padding: 16px; }
+  .pieces { display: flex; flex-direction: column; flex: none; }
+  .win-grip { display: flex; align-items: center; justify-content: center; gap: 8px; height: 22px; color: #6b7587; font-size: 11.5px; cursor: ns-resize; user-select: none; }
+  .win-grip i { width: 48px; height: 4px; border-radius: 2px; background: #2f3542; }
+  .win-grip:hover i, body.resizing .win-grip i { background: #4a5468; }
+  body.resizing { cursor: ns-resize; user-select: none; }
+
+  .notes { display: flex; flex-direction: column; width: 380px; height: 100%; min-height: 0; flex: none; padding: 14px 0 0; border: 1px solid #2b303b; border-radius: 12px; background: #12151b; color: #a0aaba; font-size: 13px; }
+  .notes .n-top { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; border-bottom: 1px solid #242a35; }
+  .notes .n-copy { flex: none; padding: 6px 12px; border: 0; border-radius: 8px; background: #3d6fe0; color: #fff; font-size: 12.5px; font-weight: 600; }
+  .notes .n-copy.done { background: #2f9e6a; }
+  .notes .hint { margin: 0; color: #8b95a7; font-size: 12px; line-height: 1.45; }
+  .notes kbd { padding: 0 4px; border: 1px solid #3a4252; border-radius: 4px; font: inherit; font-size: 11px; color: #cfd6e2; }
+  .notes .n-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .notes .n-item { padding: 12px 0 10px; }
+  .notes .n-item + .n-item { border-top: 1px solid #2a303c; }
+  .notes h4 { margin: 2px 6px 4px; font-size: 13px; color: #edf1f7; font-weight: 600; }
+  .notes .n-row { display: grid; gap: 2px; width: 100%; cursor: pointer; margin: 2px 0; padding: 7px 8px; border-radius: 8px; color: #cfd6e2; font-size: 12.5px; }
+  .notes .n-row:hover { background: #1c222c; }
+  .notes .n-row.on { background: #22324f; color: #fff; }
+  .notes .n-nm { font-weight: 600; }
+  .notes .n-ds { color: #8b95a7; font-size: 12px; }
+  .notes .n-row.on .n-ds { color: #b9c6dc; }
+  .notes .n-cm { display: block; margin-top: 6px; width: 100%; min-height: 30px; padding: 5px 8px; border: 1px solid #3a4a66; border-radius: 6px; background: #151b26; color: #edf1f7; font-size: 12.5px; line-height: 1.5; outline: none; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .notes .n-cm:focus { border-color: #6fa0ff; }
+  .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; font-weight: 600; line-height: 17px; vertical-align: 1px; }
+  .badge.old { background: #2c323d; color: #aab4c4; }
+  .badge.rec { background: #1d4a35; color: #7fe0ae; }
+  .notes .n-new { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #242a35; cursor: pointer; user-select: none; }
+  .notes .n-new input { accent-color: #3ddc84; }
+  body.show-new .pieces .is-new { outline: 2px solid #3ddc84; outline-offset: -2px; }
+
+  /* Shift + hover pickers. */
+  body.shift-on .pieces .hot { outline: 1px dashed #9aa4b699; outline-offset: -1px; }
+  body.shift-on .pieces [data-opts] { outline: 2px dashed #6fa0ff; outline-offset: -2px; }
+  .opt-pop { position: fixed; z-index: 500; display: none; min-width: 180px; max-width: 420px; padding: 8px; border: 1px solid #3a5486; border-radius: 10px; background: #161b24f5; box-shadow: 0 12px 32px #000b; font-size: 12.5px; color: #cfd6e2; }
+  .opt-pop.on { display: block; }
+  .opt-pop b { display: block; margin: 0 4px 6px; font-size: 11.5px; color: #8b95a7; font-weight: 600; }
+  .opt-pop button { display: block; width: 100%; margin: 2px 0; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; }
+  .opt-pop button:hover { background: #232a37; }
+  .opt-pop button.on { background: #253858; color: #fff; }
+  .thread-tooltip { position: fixed; z-index: 400; padding: 6px 9px; border: 1px solid #46536a; border-radius: 6px; background: #101720; color: #edf1f7; font: 12px/1.4 "Oxanium", "Noto Sans KR", sans-serif; white-space: nowrap; pointer-events: none; display: none; }
+  .thread-tooltip.on { display: block; }
+
+  /* ---------- Window ---------- */
+  .win, .win button, .win input { font-family: "Oxanium", "Noto Sans KR", sans-serif; }
+  .win { position: relative; display: flex; flex-direction: column; width: 1440px; border: 1px solid #2b303b; border-radius: 10px; overflow: hidden; background: var(--canvas); color: var(--text); font-size: 14px; line-height: 1.5; }
+  :where(.win) :where(button) { appearance: none; margin: 0; padding: 0; border: 0; background: none; text-align: left; }
+  .top { height: 42px; flex: none; display: flex; align-items: center; background: #13161b; border-bottom: 1px solid var(--border); position: relative; }
+  .top .brand { display: flex; align-items: center; gap: 9px; padding: 0 12px; }
+  .top .brand img { width: 26px; height: 26px; }
+  .top .ver { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .top .search { position: absolute; left: 50%; transform: translateX(-50%); width: 470px; height: 28px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); display: flex; align-items: center; gap: 10px; padding: 0 12px; color: var(--secondary); font-size: 12px; }
+  .top .search .ph { flex: 1; color: var(--muted); }
+  .top kbd { font: inherit; font-size: 11px; color: var(--muted); border: 1px solid var(--border); border-radius: 4px; padding: 3px 5px; line-height: 1; }
+  .top .wc { display: flex; align-self: stretch; margin-left: auto; }
+  .top .wc span { width: 44px; display: grid; place-items: center; color: var(--secondary); }
+  .body { flex: 1; min-height: 0; display: flex; }
+
+  .side { width: 232px; flex: none; display: flex; flex-direction: column; background: var(--panel); padding: 12px calc(var(--side-x) - 10px) 10px; overflow: hidden; }
+  .side-clock { flex: none; margin: 0 0 14px; padding: 12px 14px 9px; border-radius: 10px; background: var(--surface); }
+  .side-clock .cd { display: block; font-size: 12px; line-height: 18px; color: var(--muted); }
+  .side-clock b { display: block; margin-top: 6px; font-size: 24px; line-height: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .side-clock b small { font-size: 16px; font-weight: 500; color: var(--muted); }
+  .side-scroll { flex: 1; min-height: 0; }
+  .grp { display: flex; align-items: center; height: 28px; margin-top: 16px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+  .side-row { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 13.5px; white-space: nowrap; }
+  .side-row.on { background: var(--raise); color: var(--text); }
+  .side-row .ic { width: 18px; height: 18px; display: grid; place-items: center; color: var(--muted); }
+  .side-row.on .ic { color: var(--text); }
+  .side-row .lbl { flex: 1; }
+  .side-row .n { font-size: 12px; color: var(--muted); }
+  .side-row .n.due { color: var(--danger); }
+  .side-row .dot { width: 8px; height: 8px; border-radius: 50%; }
+  .side .foot { flex: none; margin: 0 calc(10px - var(--side-x)) -10px; display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 var(--side-x); border-top: 1px solid var(--line); background: #0e1014; }
+  .side .foot .av { width: 32px; height: 32px; border-radius: 50%; background: #2a3242; display: grid; place-items: center; font-size: 13px; color: var(--secondary); }
+  .side .foot .who { flex: 1; font-size: 12.5px; line-height: 1.3; }
+  .side .foot .who b { display: block; font-size: 13px; }
+  .side .foot .who small { color: var(--muted); font-size: 11.5px; }
+
+  /* Pane head (ListHeader, viewParts.scss). */
+  .tc { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; overflow: hidden; }
+  .tc-head { flex: none; padding: var(--main-x) var(--main-x) 0; }
+  .tc-row1 { display: flex; align-items: center; gap: 8px; height: 32px; }
+  .tc-jump { display: flex; align-items: center; gap: 4px; height: 32px; margin-left: -8px; padding: 0 6px 0 8px; border-radius: 8px; font-size: 22px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .tc-jump:hover { background: var(--raise); }
+  .tc-jump .c { color: var(--muted); }
+  .tc-nav { display: flex; align-items: center; gap: 8px; margin-left: 8px; }
+  .tc-finding { margin: 2px 0 0; font-size: 13px; line-height: 20px; color: var(--secondary); white-space: nowrap; }
+  .tc-finding b { color: var(--danger); font-weight: 600; }
+  .tc-push { margin-left: auto; }
+  .tc-seg { display: flex; gap: 2px; height: 32px; padding: 2px; border-radius: 8px; background: var(--surface); }
+  .tc-seg span { display: grid; place-items: center; width: 32px; border-radius: 6px; color: var(--secondary); }
+  .tc-seg span.on { background: var(--raise); color: var(--text); }
+  .tc-ghost { display: grid; place-items: center; min-width: 32px; height: 32px; border-radius: 8px; color: var(--secondary); cursor: pointer; font-size: 13px; }
+  .tc-ghost.txt { padding: 0 10px; }
+  .tc-ghost:hover { background: var(--hover); }
+  .tc-row1 > .tc-ghost:last-child { margin-right: -8px; }
+
+  /* ---------- Timeline (TaskTimelineView.scss) ---------- */
+  .tv-cols { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 16px var(--main-x) 0; overflow: hidden; }
+  .tv-grid { flex: 1; min-height: 0; display: grid; column-gap: 12px; row-gap: 16px; }
+  .tv-col { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+  .tv-head { display: flex; align-items: center; gap: 6px; height: 36px; flex: none; color: var(--secondary); font-size: 12.5px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  .tv-head b { font-size: 18px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .tv-head em { font-style: normal; font-size: 11.5px; font-weight: 600; line-height: 18px; color: #fff; background: var(--accent); padding: 0 6px; border-radius: 5px; }
+  .tv-head .cnt { margin-left: auto; min-width: 22px; height: 20px; padding: 0 7px; display: grid; place-items: center; border-radius: 10px; background: var(--raise); color: var(--secondary); font-size: 11.5px; font-weight: 600; }
+  .tv-col.today .tv-head { border-bottom-color: var(--accent); }
+  .tv-band { position: relative; flex: none; margin-top: 8px; }
+  .tv-seg { position: absolute; left: 0; right: 0; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; line-height: 16px; color: var(--text); white-space: nowrap; overflow: hidden; cursor: pointer; z-index: 2; }
+  .tv-seg b { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; position: relative; top: 1px; }
+  .tv-seg .rng { flex: none; color: var(--muted); font-size: 11px; position: relative; top: 1px; }
+  .tv-seg .gl { flex: none; color: #8fb0f0; font-size: 10px; }
+  .tv-seg.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; box-shadow: none !important; }
+  .tv-seg.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .tv-seg.br { right: -12px; }
+  .tv-seg:hover { filter: brightness(1.15); }
+  /* New: one band strip for every shown day, above the rows. */
+  .tv-topband { position: relative; flex: none; margin-bottom: 12px; padding: 22px 0 0; }
+  .tv-topband .ticks { position: absolute; left: 0; right: 0; top: 0; display: flex; }
+  .tv-topband .ticks span { flex: 1; font-size: 11px; line-height: 18px; color: var(--muted); padding-left: 2px; border-left: 1px solid var(--line); }
+  .tv-topband .ticks span.today { color: #a9c3ff; }
+  .tv-topband .lanes { position: relative; }
+  .tv-topband .tv-seg { right: auto; }
+  .tv-body { position: relative; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: thin; scrollbar-color: #2b303b transparent; padding: 4px 0 24px; }
+  .tv-fade { position: absolute; left: 0; right: 0; bottom: 0; height: 40px; background: linear-gradient(#10121600, var(--canvas)); pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .tv-col.more .tv-fade { opacity: 1; }
+  .tv-hour { margin: 12px 0 6px; font-size: 12px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .tv-hour.blkh { color: #a9c3ff; }
+  .tv-box { border-radius: 10px; background: var(--surface); overflow: hidden; }
+  .tv-now { display: flex; align-items: center; gap: 8px; margin: 16px 0 4px; color: var(--danger); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+  .tv-now::after { content: ""; flex: 1; height: 1px; background: var(--danger); opacity: .7; }
+  .tv-empty { margin-top: 16px; color: var(--faint); font-size: 12.5px; }
+  .task-row { display: flex; gap: var(--ck-gap); padding: 12px; align-items: center; cursor: pointer; position: relative; }
+  .task-row:hover { background: var(--raise); }
+  .task-row.sel { background: var(--accent-soft); }
+  .task-row + .task-row::before { content: ""; position: absolute; left: calc(12px + var(--ck) + var(--ck-gap)); right: 12px; top: 0; height: 1px; background: var(--line); }
+  .task-row:hover::before, .task-row.sel::before, .task-row:hover + .task-row::before, .task-row.sel + .task-row::before { display: none; }
+  .ck { width: var(--ck); height: var(--ck); flex: none; display: grid; place-items: center; border-radius: 50%; border: 2px solid #5a6475 !important; color: #fff; cursor: pointer; }
+  .ck svg { opacity: 0; }
+  .ck:not(.done):hover { border-color: var(--accent) !important; background: #6294ff1f !important; }
+  .ck.done { background: var(--accent) !important; border-color: var(--accent) !important; }
+  .ck.done svg { opacity: 1; }
+  .task-row .tx { flex: 1; min-width: 0; }
+  .task-row .t { font-size: 13px; line-height: 20px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .task-row.done .t { color: var(--muted); text-decoration: line-through; }
+  .task-row .meta { display: flex; align-items: center; gap: 12px; margin-top: 2px; height: 18px; font-size: 12px; line-height: 18px; color: var(--muted); white-space: nowrap; overflow: hidden; }
+  .task-row .meta > span { display: inline-flex; align-items: center; gap: 5px; }
+  .task-row .meta .dot { width: 7px; height: 7px; border-radius: 50%; }
+  .task-row .meta b { font-weight: 400; }
+  .task-row .meta .span { color: #a9c3ff; }
+  .task-row .meta .over { color: var(--danger); }
+  .task-row.blk { box-shadow: inset 3px 0 0 var(--c); }
+  .task-row .st { color: var(--star); display: grid; place-items: center; }
+
+  /* Quick add (QuickAdd.scss). */
+  .tc-quick { flex: none; margin: 12px var(--main-x) var(--main-x); padding: 0 22px; border-radius: 10px; background: var(--surface); }
+  .qa-in { display: flex; align-items: center; gap: var(--ck-gap); height: 44px; color: var(--muted); font-size: 13.5px; }
+  .qa-plus { width: var(--ck); display: grid; place-items: center; color: var(--accent); }
+  .qa-in input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: none; background: none; color: var(--text); font-size: 13.5px; }
+  .qa-in input::placeholder { color: var(--muted); }
+  .qa-in kbd { font: inherit; font-size: 11px; line-height: 1; color: var(--muted); border: 1px solid #2b303b; border-radius: 4px; padding: 3px 5px; }
+  .qa-chips { display: flex; gap: 6px; padding: 0 0 12px calc(var(--ck) + var(--ck-gap)); }
+  .qa-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); color: var(--secondary); font-size: 12px; white-space: nowrap; }
+  .qa-chip.on { color: var(--text); }
+  .qa-dot { width: 7px; height: 7px; border-radius: 50%; }
+
+  /* Right panel. */
+  .splitter { width: 1px; flex: none; background: var(--line); }
+  .home-panel { flex: none; width: 360px; display: flex; flex-direction: column; background: var(--panel); }
+  .rp-tabs { display: flex; align-items: center; gap: 4px; height: 32px; margin: 20px 0 12px; padding: 0 calc(var(--panel-x) - 8px); }
+  .rp-tab { height: 32px; display: grid; place-items: center; padding: 0 10px; border-radius: 7px; font-size: 12.5px; color: var(--secondary); cursor: pointer; }
+  .rp-tab.on { background: var(--raise); color: var(--text); font-weight: 600; }
+  .rp-tab.off { color: var(--faint); cursor: default; }
+  .rp-x { margin-left: auto; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); cursor: pointer; }
+  .rp-body { flex: 1; min-height: 0; overflow-y: auto; padding: 6px var(--panel-x) 20px; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .rp-box { border-radius: 10px; background: var(--surface); }
+  .rp-block-h { display: flex; align-items: center; height: 20px; margin: 20px 0 8px; font-size: 12.5px; color: var(--secondary); font-weight: 600; }
+  .rp-block-h span { margin-left: auto; color: var(--muted); font-weight: 400; }
+  .rp-dt-title { display: flex; gap: var(--ck-gap); align-items: flex-start; margin: 0 0 16px; padding: 0 var(--in); }
+  .rp-dt-title > .ck { margin-top: 3px; }
+  .rp-title { flex: 1; font-size: 18px; line-height: 26px; font-weight: 700; }
+  .rp-prop { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 8px var(--in); font-size: 13px; }
+  .rp-prop + .rp-prop { border-top: 1px solid var(--line); }
+  .rp-prop .k { width: 60px; flex: none; color: var(--muted); font-size: 12.5px; }
+  .rp-prop .v .sub { color: var(--muted); font-size: 12px; }
+  .rp-ai { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 var(--in); font-size: 13px; cursor: pointer; }
+  .rp-ai + .rp-ai { border-top: 1px solid var(--line); }
+  .rp-ai:hover { background: var(--raise); }
+  .rp-tm { width: 64px; flex: none; font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .rp-tm.span { color: #8fb0f0; }
+  .rp-ai .dot { width: 7px; height: 7px; border-radius: 50%; flex: none; }
+  .rp-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tp-mm { padding: 8px 8px 6px; user-select: none; }
+  .tp-mm-h { display: flex; align-items: center; height: 28px; font-size: 13px; font-weight: 600; padding: 0 4px; }
+  .tp-mm-g { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; }
+  .tp-mm-w { color: var(--muted); font-size: 11px; line-height: 24px; }
+  .tp-mm-c { position: relative; height: 34px; display: grid; place-items: start center; padding-top: 2px; color: var(--secondary); }
+  .tp-mm-c b { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 7px; font-weight: inherit; }
+  .tp-mm-c i { position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
+  .tp-mm-w.sun, .tp-mm-c.sun { color: #f0838b; } .tp-mm-w.sat, .tp-mm-c.sat { color: #7aa5ff; }
+  .tp-mm-c.out { color: #4d5666; }
+  .tp-mm-c.today b { color: #a9c3ff; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
+  .tp-mm-c.shown b { background: #22345a; color: #cfe0ff; }
+
+  /* ---------- 2.6.2 looks (sidebar foot, right panel), over the 2.6.1 base ---------- */
+  .stage { gap: 20px; }
+  .pieces { width: 1440px; }
+  .win-cap { height: 22px; display: flex; align-items: center; justify-content: center; color: #6b7587; font-size: 11.5px; }
+  .side-row { cursor: pointer; user-select: none; }
+  .side-row:hover { background: var(--hover); }
+  .side-row.on { background: var(--raise); color: var(--text); }
+  .side-row.cat-row { gap: 7px; }
+  .side .foot .av-w { position: relative; flex: none; display: grid; }
+  .side .foot .sync-dot { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 2px #0e1014; }
+  .side .foot .who { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.3; }
+  .side .foot .who .name { display: block; font-size: 13px; font-weight: 600; color: var(--text); }
+  .side .foot .who small { display: block; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .side .foot .gear { width: 28px; height: 28px; margin-right: -5px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); cursor: pointer; }
+  .tc-title { margin: 0; font-size: 22px; line-height: 32px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .tc-jump .c { display: grid; place-items: center; }
+  .tc-seg span { cursor: pointer; }
+  .st { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 7px; color: #4d5666; cursor: pointer; }
+  .st.on { color: var(--star); }
+  .rp-tabs { flex: none; }
+  .rp-tab:first-child { padding-left: 8px; }
+  .rp-x:hover, .rp-ic:hover { background: var(--hover); color: var(--text); }
+  .rp-ic { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 7px; color: var(--muted); cursor: pointer; flex: none; }
+  .rp-ic.del:hover { color: var(--danger); }
+  .rp-tabs .rp-ic { margin-left: auto; } .rp-tabs .rp-ic + .rp-x { margin-left: 0; }
+  .rp-dt-title > .st { margin: -1px -6px -1px 0; }
+  .rp-title { min-width: 0; }
+  .rp-title.done { color: var(--muted); text-decoration: line-through; }
+  .rp-prop { position: relative; cursor: pointer; }
+  .rp-prop:first-child { border-radius: 10px 10px 0 0; } .rp-prop:last-child { border-radius: 0 0 10px 10px; }
+  .rp-prop:hover { background: var(--raise); }
+  .rp-prop .v { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  .rp-prop .v.over { color: var(--danger); }
+  .rp-chip { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px; border-radius: 6px; background: var(--raise); color: var(--secondary); font-size: 12px; white-space: nowrap; }
+  .rp-chip .rp-dot { width: 7px; height: 7px; border-radius: 50%; }
+  .rp-subt { display: flex; align-items: center; gap: var(--ck-gap); min-height: 36px; padding: 0 var(--in); font-size: 13px; }
+  .rp-subt.add { color: var(--muted); }
+  .rp-subt.add i { width: var(--ck); display: grid; place-items: center; font-style: normal; }
+  .rp-memo-box { min-height: 64px; padding: 12px var(--in); font-size: 13px; line-height: 1.6; color: var(--secondary); white-space: pre-line; }
+  .rp-memo-foot { display: flex; margin-top: 6px; padding: 0 var(--in); font-size: 11.5px; color: var(--muted); }
+  .rp-memo-foot .n { margin-left: auto; }
+  .rp-stamp { display: flex; align-items: center; min-height: 26px; margin-top: 16px; padding: 0 var(--in); font-size: 11.5px; color: var(--muted); }
+  .rp-agenda .rp-ai { display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 var(--in); font-size: 13px; cursor: pointer; }
+  .rp-agenda .rp-ai + .rp-ai { border-top: 1px solid var(--line); }
+  .rp-agenda .rp-ai:hover { background: var(--raise); }
+  .rp-agenda .rp-ai:first-child { border-radius: 10px 10px 0 0; } .rp-agenda .rp-ai:last-child { border-radius: 0 0 10px 10px; } .rp-agenda .rp-ai:only-child { border-radius: 10px; }
+  .rp-agenda .rp-dot { width: 7px; height: 7px; border-radius: 50%; flex: none; order: 1; }
+  .rp-agenda .rp-nm { order: 2; }
+  .rp-agenda .rp-tm { order: 3; width: auto; margin-left: auto; text-align: right; font-size: 11px; color: var(--muted); overflow: visible; }
+  .rp-agenda .rp-tm.over { color: var(--danger); } .rp-agenda .rp-tm.now { color: #8fb0f0; }
+  .rp-ai.done .rp-nm { color: var(--muted); text-decoration: line-through; }
+  .rp-agenda .rp-ai.done .rp-tm { color: var(--faint); }
+  .rp-none { padding: 12px var(--in); color: var(--faint); font-size: 12.5px; }
+  .tp-mm-nav { margin-left: auto; display: flex; gap: 2px; color: var(--muted); font-weight: 400; }
+  .tp-mm-arrow { width: 24px; height: 24px; display: grid; place-items: center; border-radius: 6px; cursor: pointer; }
+  .tp-mm-arrow:hover { background: var(--raise); color: var(--text); }
+  .tp-mm-c { cursor: pointer; }
+  .tp-mm-c b { position: relative; z-index: 1; }
+  .tp-mm-c.sun { color: #f0838b; } .tp-mm-c.sat { color: #7aa5ff; }
+  .tp-mm-c.out.sun { color: #7a4a50; } .tp-mm-c.out.sat { color: #44587f; }
+  .tp-mm-c.picked b { background: var(--picked); color: #fff; font-weight: 700; box-shadow: none; }
+  .tp-mm-c.today.picked b { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px #6294ff8c; }
+  .tp-mm-c:not(.picked):not(.shown):hover b { background: var(--raise); color: var(--text); }
+
+  /* The task menu (pickers.scss .tp-pop.tp-menu), a stub. */
+  .tp-pop { position: fixed; z-index: 300; box-sizing: border-box; background: #1e2430; box-shadow: 0 14px 36px #000a; color: var(--text); font-size: 13px; line-height: 1.5; border: 1px solid #2f3644; }
+  .tp-pop.tp-menu { width: 236px; padding: 6px; border-radius: 10px; font-family: "Oxanium", "Noto Sans KR", sans-serif; }
+  .tp-pop .tp-mi { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 10px; border-radius: 7px; color: var(--secondary); cursor: pointer; }
+  .tp-pop .tp-mi:hover { background: var(--raise); color: var(--text); }
+  .tp-pop .tp-mi.danger, .tp-pop .tp-mi.danger .tp-mic { color: var(--danger); }
+  .tp-pop .tp-mic { width: 16px; height: 16px; display: grid; place-items: center; flex: none; color: var(--muted); }
+  .tp-pop .tp-lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tp-pop .tp-kb { margin-left: auto; color: var(--faint); font-size: 11.5px; }
+  .tp-pop .tp-hd { padding: 8px 10px 2px; font-size: 11.5px; color: var(--muted); }
+  .tp-pop .tp-sp { height: 1px; margin: 5px 4px; background: #2b3240; }
+
+  /* ---------- View options (ListHeader view menu, 2.6.2 final: bold heads, radio / check marks) ---------- */
+  .tc-viewmenu { width: 236px; }
+  .tc-viewmenu .tp-hd { padding: 8px 10px 4px; font-size: 12px; font-weight: 700; color: var(--text); }
+  .tc-viewmenu .tp-mi { padding-left: 12px; }
+  .tc-viewmenu .tp-mi.on { background: #253858aa; color: #fff; }
+  .tc-viewmenu .vm-g + .vm-g { margin-top: 4px; padding-top: 2px; border-top: 1px solid var(--line); }
+  .tc-viewmenu .pk-rd { width: 14px; height: 14px; border-radius: 50%; border: 2px solid #5a6475; flex: none; }
+  .tc-viewmenu .tp-mi.on .pk-rd { border-color: var(--accent); background: var(--accent); box-shadow: inset 0 0 0 2.5px #1e2430; }
+  .tc-viewmenu .pk-cbx { width: 14px; height: 14px; border-radius: 4px; border: 2px solid #5a6475; display: grid; place-items: center; color: #fff; flex: none; }
+  .tc-viewmenu .pk-cbx.on { background: var(--accent); border-color: var(--accent); }
+  .tc-viewmenu .vm-g.vm-tl .tp-hd small { margin-left: 6px; font-weight: 400; color: var(--muted); }
+  .tc-ghost.on { background: var(--raise); color: var(--text); }
+  /* 줄 배치 toggle in the timeline head (설정 위치: 머리의 작은 토글). */
+  .tc-pack { display: flex; gap: 2px; height: 32px; padding: 2px; border-radius: 8px; background: var(--surface); margin-right: 4px; }
+  .tc-pack span { width: 32px; display: grid; place-items: center; border-radius: 6px; color: var(--secondary); cursor: pointer; }
+  .tc-pack span.on { background: var(--raise); color: var(--text); }
+  .tc-pack span:not(.on):hover { color: var(--text); }
+  /* Settings (SettingsModal, 2.6.2 mock looks): only 일반. */
+  .set-wrap { position: absolute; inset: 0; z-index: 80; display: grid; place-items: center; }
+  .set-scrim { position: absolute; inset: 0; background: #000a; }
+  .set-modal { position: relative; display: flex; width: min(1080px, calc(100% - 80px)); height: calc(100% - 160px); border: 1px solid #354051; border-radius: 14px; background: #151a23; overflow: hidden; box-shadow: 0 24px 60px #000c; }
+  .set-close { position: absolute; top: 14px; right: 14px; z-index: 2; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 7px; color: var(--secondary); cursor: pointer; }
+  .set-close:hover { background: var(--hover); color: var(--text); }
+  .settings-sidebar { display: flex; flex: 0 0 196px; flex-direction: column; padding: 18px 10px; border-right: 1px solid #262d39; background: #12161d; }
+  .settings-sidebar__title { padding: 2px 10px 14px; font-size: 15px; font-weight: 700; }
+  .set-menu { display: flex; flex-direction: column; gap: 2px; }
+  .set-mi { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 14px; }
+  .set-mi.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .menu-content { flex: 1; min-width: 0; padding: 22px 28px 32px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .settings-page__head { margin: 0 44px 18px 0; }
+  .settings-page__head h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; }
+  .settings-page__head p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
+  .settings-card { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+  .settings-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; }
+  .settings-row + .settings-row { border-top: 1px solid var(--border); }
+  .settings-row__text { flex: 1; min-width: 0; }
+  .settings-row__label { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .settings-row__desc { color: var(--secondary); font-size: 12.5px; line-height: 1.5; }
+  .settings-row__control { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+  .settings-segmented { display: inline-flex; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: #161a21; }
+  .settings-segmented button { height: 28px; padding: 0 12px; border-radius: 6px; color: var(--secondary); font-size: 12.5px; }
+  .settings-segmented button.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .settings-toggle { position: relative; width: 38px; height: 22px; flex: 0 0 38px; border-radius: 11px; background: #39414f; }
+  .settings-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c9d1dd; }
+  .settings-toggle.on { background: var(--accent); } .settings-toggle.on::after { left: 19px; background: #fff; }
+
+  /* ---------- Waterfall timeline ---------- */
+  .wf { position: relative; flex: 1; min-height: 0; margin: 16px var(--main-x) 0; user-select: none; }
+  .wf-plot { position: absolute; top: 0; bottom: 0; left: 0; right: 0; overflow: hidden; }
+  .wf-grid { position: absolute; inset: 0; pointer-events: none; }
+  .wf-grid i { position: absolute; top: 0; bottom: 0; width: 1px; }
+  .wf-grid .gd { background: #232831; }
+  .wf-grid .gd.soft { background: #1a1e25; top: 26px; }
+  .wf-grid .gm { background: #333a47; }
+  .wf-grid .gh { top: 26px; background: #171a20; }
+  .wf-grid .gt { top: 46px; width: auto; background: #6294ff0e; }
+  .wf-axis { position: absolute; left: 0; right: 0; top: 0; height: 46px; border-bottom: 1px solid var(--line); cursor: grab; }
+  .ax-d { position: absolute; top: 2px; height: 24px; display: flex; align-items: center; gap: 5px; font-size: 12.5px; color: var(--secondary); white-space: nowrap; }
+  .ax-d b { font-size: 15px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .ax-d .m { color: var(--muted); }
+  .ax-d.sun .wd { color: #d9777f; } .ax-d.sat .wd { color: #7397e6; }
+  .ax-d em { font-style: normal; font-size: 11px; font-weight: 600; line-height: 17px; color: #fff; background: var(--accent); padding: 0 6px; border-radius: 5px; }
+  .ax-d.today b { color: #a9c3ff; }
+  .ax-d.tight b { padding: 0 4px; border-radius: 4px; background: var(--accent); color: #fff; }
+  .ax-h { position: absolute; top: 26px; height: 20px; padding-left: 5px; font-size: 11px; line-height: 19px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .ax-n { position: absolute; top: 28px; min-width: 18px; transform: translateX(-50%); font-size: 11px; line-height: 16px; text-align: center; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .ax-n.sun { color: #b86a71; } .ax-n.sat { color: #6585c9; }
+  .ax-n.today { color: #fff; background: var(--accent); border-radius: 4px; font-weight: 600; }
+  .ax-now { position: absolute; top: 28px; transform: translateX(-50%); z-index: 3; padding: 0 6px; border-radius: 5px; background: #3a1f24; color: #ffb3b9; font-size: 11px; font-weight: 600; line-height: 16px; white-space: nowrap; box-shadow: 0 0 0 3px var(--canvas); }
+  /* 지금 and today over the bars: a red line with dark edges, the day's edges in blue. */
+  .wf-nowline { position: absolute; top: 44px; bottom: 0; width: 2px; margin-left: -1px; background: #f0838b; box-shadow: 0 0 0 1px #10121699; pointer-events: none; z-index: 4; }
+  .wf-todayedge { position: absolute; top: 47px; bottom: 0; border-left: 1px solid #6294ff40; border-right: 1px solid #6294ff40; background: #6294ff07; pointer-events: none; z-index: 3; }
+  .wf-body { position: absolute; left: 0; right: 0; bottom: 0; overflow: hidden; cursor: grab; }
+  .wf.dragging, .wf.dragging * { cursor: grabbing !important; }
+  .wf.dragging .wf-row:hover { background: none; }
+  .wf-rows { position: absolute; left: 0; right: 0; top: 0; }
+  .wf-row { position: absolute; left: 0; right: 0; }
+  .wf-row:hover { background: #ffffff05; }
+  .wf-row.sel { background: #6294ff12; }
+
+  /* Bars: every bar (period, short due bar, date-only) has the same height; its name, inside or
+     outside, has a line box of that height at the same top, so both centres meet. */
+  /* --ink: the glyphs of Oxanium + Noto Sans KR sit 0.5px under their line box's middle. */
+  .wf { --bt: 5px; --bh: 22px; --lt: 5px; --lh: 22px; --ink: -0.5px; }
+  .wf.lk-c { --bt: 20px; --bh: 6px; --lt: 2px; --lh: 16px; }
+  .wf-bar, .wf-tail { position: absolute; top: var(--bt); height: var(--bh); border-radius: 6px; cursor: pointer; }
+  .wf-bar { display: flex; align-items: center; gap: 4px; padding: 0 8px; overflow: hidden; }
+  .wf-bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .wf-bar.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+  .wf-lbl { position: absolute; top: var(--lt); height: var(--lh); display: flex; align-items: center; gap: 4px; overflow: hidden; cursor: pointer; }
+  .wf-t { display: block; min-width: 0; height: var(--lh); line-height: var(--lh); font-size: 11.5px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; position: relative; top: var(--ink, 0px); }
+  .wf-t.imp { color: var(--star); }
+  .wf-lbl.over .wf-t { color: var(--danger); }
+  .wf-lbl:hover .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff55; }
+  .wf-bar .gl { flex: none; height: var(--lh); line-height: var(--lh); color: #8fb0f0; font-size: 10px; position: relative; top: var(--ink, 0px); }
+  .wf-ic { flex: none; height: var(--lh); display: grid; place-items: center; color: var(--muted); }
+  .wf-bar:hover, .wf-tail:hover { filter: brightness(1.2); }
+  .wf .dim { opacity: .38; }
+  .wf .sel.wf-bar, .wf .sel.wf-tail { outline: 2px solid #6fa0ff; outline-offset: 1px; }
+  .wf .sel.wf-lbl .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #6fa0ff; }
+  /* A short due bar fades in from the left and ends in a solid edge at the due. */
+  .wf-tail { -webkit-mask-image: linear-gradient(90deg, #0000004d 0, #000 85%); mask-image: linear-gradient(90deg, #0000004d 0, #000 85%); border-radius: 0 3px 3px 0; }
+  .wf.lk-c .wf-tail { border-radius: 0 3px 3px 0; }
+  .wf.lk-c .wf-bar { padding: 0; border-radius: 3px; }
+  .wf.lk-c .wf-bar.cl { border-radius: 0 3px 3px 0; }
+  .wf-hint { position: absolute; top: 6px; z-index: 3; max-width: 46%; height: 20px; display: flex; align-items: center; gap: 5px; padding: 0 7px; border-radius: 6px; background: var(--surface); color: var(--muted); font-size: 11px; line-height: 20px; white-space: nowrap; overflow: hidden; cursor: pointer; }
+  .wf-hint b { font-weight: 500; color: var(--secondary); overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+  .wf-hint b.imp { color: #c9a640; }
+  .wf-hint span { flex: none; }
+  .wf-hint.l { left: 6px; } .wf-hint.r { right: 10px; }
+  .wf-hint:hover { background: var(--raise); color: var(--text); }
+  .wf-hint.dimh { opacity: .5; }
+  .wf-fade { position: absolute; top: 0; bottom: 0; width: 14px; pointer-events: none; z-index: 2; }
+  .wf-fade.l { left: 0; background: linear-gradient(90deg, var(--canvas), #10121600); }
+  .wf-fade.r { right: 0; background: linear-gradient(270deg, var(--canvas), #10121600); }
+  .wf-vbar { position: absolute; top: 4px; right: 1px; bottom: 4px; width: 8px; z-index: 5; display: none; cursor: default; }
+  .wf-vbar i { position: absolute; left: 2px; right: 2px; border-radius: 3px; background: #2b303b; }
+  .wf-vbar:hover i, .wf.vdrag .wf-vbar i { background: #3a4252; }
+
+  /* ---------- Round 3 ---------- */
+  /* Head: ‹ 오늘 › before the range, at the far right, or the range in a fixed-width box. */
+  .tc-nav.first { margin-left: -8px; margin-right: 10px; }
+  .tc-nav.first + .tc-title .tc-jump { margin-left: 0; }
+  .tc-nav.right { margin-left: 0; margin-right: 4px; }
+  .tc-jump.fixedw .tc-jump-t { display: inline-block; min-width: 236px; font-variant-numeric: tabular-nums; }
+  /* Bars: no outer radius trick needed for the thin top / bottom lines (backgrounds). */
+  .wf-day { flex: none; height: 16px; padding: 0 4px; border-radius: 4px; background: #ffffff12; color: var(--secondary); font-size: 10px; font-weight: 500; line-height: 16px; }
+  .wf-bar.pill { justify-content: center; padding: 0 11px; border-radius: 11px; }
+  /* 긴 기간 위쪽 고정 줄: the long periods' band over the rows. */
+  .wf-band { position: absolute; left: 0; right: 0; top: 0; z-index: 1; display: none; background: #121519; border-bottom: 1px solid #2b303b; box-shadow: 0 6px 12px -8px #000c; }
+
+  /* ---------- Final ---------- */
+  .pieces { width: auto; }
+  /* Head: ‹ 오늘 › on the left, the range centred in the row (the narrow layout drops hdr-center). */
+  .tc-row1 { position: relative; }
+  .tc-ctl { display: flex; align-items: center; gap: 8px; }
+  .tc-head.hdr-center .tc-title { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
+  .tc-head.hdr-center .tc-nav.first + .tc-title .tc-jump { margin-left: 0; }
+  .win-wgrip { display: inline-flex; align-items: center; gap: 6px; padding: 0 8px; border-radius: 6px; color: #6b7587; font-size: 11.5px; cursor: ew-resize; user-select: none; }
+  .win-wgrip:hover { background: #1a1e25; color: #a0aaba; }
+  .wf-bar.bare { padding: 0; }
+
+  /* 막대 둥글기: --rb for bars, --rt for a due's short bar (right end); a clipped side stays square. */
+  .wf .wf-bar, .wf .wf-tail { border-radius: var(--rb, 6px); }
+  .wf .wf-tail { border-radius: 0 var(--rt, 3px) var(--rt, 3px) 0; }
+  .wf .wf-bar.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+  .wf .wf-bar.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+
+  /* 해 보기 in the notes. */
+  .notes .n-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 2px 6px 8px; color: #8b95a7; font-size: 12px; }
+  .notes .n-sim button { padding: 3px 8px; border: 1px solid #2f3846; border-radius: 6px; background: #171c24; color: #cfd6e2; font-size: 11.5px; }
+  .notes .n-sim button.on { background: #22324f; border-color: #3a5486; color: #fff; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<div class="opt-pop" id="optpop"></div>
+<div class="thread-tooltip" id="tip"></div>
+<script>
+const ICON = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAoLSURBVGhD7dhrUFNnGgdwu91dd2cHE+5JyDlJCLcASYBwDyTBBIQi4q2yitaq9S5Wt17AruLarm21trWXVbfV1kutWne3dW1ttVUL1rvWqqgtIiJ4RVpFRHLe83+fHXU/Zaa3nd3C7PCbeb/l/+T/zJzz4T09enTr1q1bt5+D7iBPFA/wscI+uVzYJVeEvSvNCXmmfU7Q6BtzAtzfVARkX68I7nOjQl3UVqEuaq8QCu8fQ2FHhbFQunciC6SK+Hyp3JInlSe7OyoyPFK5M0eqyHNK5X2dUnmJUy4f55DHTXNKyb7//x8TP5MyxcPYLR4i0p8g0h8j0h8h0h8k0lUTiR8SaVcSacqJQgczUnu8FPYQJ6GYSFdMFF5MFFlMFF1MFNePyNKXKLGQKLWAyJFP5Mkl6ptL9LCHaKSbaJKbaLqLaJ4L1ZXZksO3z08iVvHBusOQ9V8SiVWcxJ0yhE8YhI8YhA8ZxH/K988HgLiVQ1gjQVP+DVT55xGafg4a10Vo3deg97Qg0tOKqNzbMOXegcUjIcnt5Rm9Je5ySsh3ShjglFDqYBjjYHjcIdMCN9HiHPDns+VS314/iubTjmhxL7y6fUT3Su9gED6+X1zYIkN4n0H4uwxhswxhowxhvQzhHUD8G4f4lgRN2RWoMk5BnfIVRGcTjDnNiHLfQKy7DRa3FzYP43aPzF0uGQUuGQNdMkY4ZYxzyHjcwfCkg2GJi2i5C+wvGd54334/SNjJVt19VO4V3yVD3AmIOwBxO4e4jUN8n0PYhPvF18kQ18gQ32IQ32QQVwO6DRy6l9qgKToNtelziMknEJ5eh+iMRpgzr8FmvwF7VivPsd9Cgb0NA+23MSLrDiZmS5jtAv7sApY4GNa5iVY52Drfft/LtoJ+Jexg9WI1kXYbg3plB0KebkXIzOsInXEFqnnXEPbyzXvlxc0c4hpAt1KG+LoM4a8yxBUydMtlGFZzGNfICBt+FKqAldAHvI1o1RZuUW9HononUjVVPEu7H07tEfQWjiFPOIUifS2GRjfi8cRv8UK2hLU5RGsc8vlND9OvfXt+p+j3uJ+wg10Le49IOVOCX0krevVrRq+CJih610FhPwll5hEE5n8B9dQGiCu80K3hEJcD4qsydK/K0L8mw/CaDONyIPJtDv3MBuhUGxCj2Mytqh1IVu3imeo9cGgOISfsGDxhx5EfdgqF2loUa+swQKjHoxGXscwu0yYXrq/N5718e343oge029iXQc8T+U1m8JsowW9UOxSlN6EY0gxF8UUo8+ugzD4BRcJeBNr3QV12AfrlHIZlHPoXGQz/PuEvMRiXyohazRG54DqiwrbAGrANqZpqZIcdRI72GHK1J5GvPY2+wlkMEOtRom/EcMNljDBcxcx4Rmsd8onKHvQL35rfS7tOmqF6g8i/knHlTIZeZQx+47zoNbINimHfQjHoKpT9GqHsUwtl5lEo43cjOO8IdPNvIvwVjvBFDMbnGIyLGSIWM0QtYYhdxWGafRXmwK1IC90NR9ghuLXH75UvEs5ioO48hugvYLjhEsZENGN8VAufE0+0yNYxy7ffD4qtpF9rlsk71W8SBS4kUlbIpJguc7+JEvd77A5XjGjlit+3cMXAy1xZWM+V7lNckbwP/kmfQTv6AiIXcUQslBHxtISohQzRzzDEL2Iwv8ERV1yDFMU2nh12kOdqT/K+4td8oO48L9E38lLDJT7G2ExTotvoyXiiGab2nfkRvKdvvx9Fu5H/VvM6Xgx5Bc1BzxEFzL+7CFGv6US9JhEpHuOkGOkl5dA28h9wjZQFdVA6v4QyoRrqolOInisjdgGHaS5D7DwG858YrIs4rHPbkKqtohz1MSoQ66i/rolKDFdpRHgLPRZ5iyZHt9O0mDvXZpm8L1Tq6De+vX4yzWoeGLKUpwc+RS7lXMmpnC45lWXcqRwrOZWj2p3KR1odCtfxJ5TWXaQwb+MK0xb4CesRZNmCmLIbsP6RI34mg3k2Q8IcmdueIkod0DDNE3TQ2SfstKu//oJzsP6Cc6j+knO0sTmnLOZ2ermZ/H17/E/5G7dkBFiqyT9uO/eP/QjKmK3wEzfAP3IzYoZfQtIfOBKmMCROZUiZTWSp5Pm+MzpVSHqNJzjjDAWnHuXBKUcQlHQAgdY9CIj8GEH6f8DUrwEp4zlso2WkTSCyjpKH+M7oVCFZdZ7QrAsUknmGh2ScQXD6KYSknoAq8QuExlRDJX4Ac58mZAzjsA8lShnU1RZIr/OoHZdIZa/jKvtZqOx10KSfg5BSC23iSWij9kJv+BRpube4sy+R033H4zujUwX3b8hTZTWRKvMsV2XWQZtxHmL6BejSGxCeXA+j5TQMhiokWRrInc2/Lcz6mV/SH9JzM3kCh1ym0NjDXJ12Gtq0Oohp9TCkNyI6tQkxSQ2IMZ1Aauxl6mNj833zne7BreRRvAMKyT3Kgw1V0FiPQbR9BaOtHqbkJpiTmpBkuUSpMWfPVPagX/rmO13P1czjv51I2Cpx1YSvEBK1i4fp9iA89jhizbVItDQgw9pCmabz1b7ZLqHnepYbuOXuFRM8fDdH1LIbCM87AoP6E8To9iMpugbZcVfIYWrY55vtEn63gecEvUckvivz6I0yEt/lSF3LYZt8EXHRVTCH7ERWxNfkiqrtmgsoZ10xh64D6d7mFLOKwbaMwf4ig2cJR8FsL7LtNUhW76dM4VDXXCC0x/txmjH1FLGeKP41GSnPMzgWMOTNZhgwDRg5iWOI+zqlqnbv8c12CYKpJk5r3E/GoefIupghcyGHawbDQ1MYBo9meLREwrSHicZl3zz1ky8nPwejtSEu0vw1RYoHyZR0BOmjW5A3naNoDDCkRMLIfgwT8mTM6U00yyZN8c13Oqu1JS7BepWSzI1kMxxHsnYvsu216F/SgRGDOB7NYxjvYJiRQTTdItVs6kEP+s7oVHbrrbishDZyWlopJ+6q3DvqnHz3zus0HMCgzCsYk8MxIQ0os3KaHCm1TxZua3xndKoc6624/IQOKkrwUrGlDf3jv0GxqREF+pPorapCv8gajE/wYmo00SQt63hCxXW+MzrVAIs3fkiil4YlSlSa0IFSSztKza0YGnsNAyPOoo/mcxRqD2GiTqLJweiYpGzvWgtMjGsXxtkk78RkTuMTJYxPkDAuwYuxltsYFdeCYZHn8ZB2LwapaqlMyZtnBnI/3xmdinrQA7OT5QOV6USzkhlm2CRMtzGUJUmYYm3H2NjrGGqsRYnQSGMD2jb65ruEhSksf2kW0aIMogUpDPNSGCqSGZ5I9KLMcgsT4m5RaXhD+0j1xRjfbJexNF0qez0bWOUketlOtDiT6Ok0ovkpRFPjvc2PxDTk+Wa6nDecPHm1A6tWZMs1SzPlhmfT5cOVyXh2lvm21ve3Xd4u53/hw1S3bt3+f/0LyVJMzbV4YhcAAAAASUVORK5CYII=';
+const sv = (d, z = 16, w = 1.8) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  close: (z = 16) => `<svg width="${z}" height="${z}" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8.707l3.646 3.647.708-.707L8.707 8l3.647-3.646-.707-.708L8 7.293 4.354 3.646l-.707.708L7.293 8l-3.646 3.646.707.708L8 8.707z"/></svg>`,
+  check: sv('<path d="M5 12l5 5 9-10"/>', 12, 3.2),
+  plus: (z = 16) => sv('<path d="M12 5v14M5 12h14"/>', z, 2.2),
+  minus: (z = 16) => sv('<path d="M5 12h14"/>', z, 2.2),
+  search: sv('<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>', 14),
+  sun: (z = 16) => sv('<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>', z),
+  week: (z = 16) => sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', z),
+  cal: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>', 13),
+  star: (on, z = 16) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="${on ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.3l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.6l-5.2 2.7 1-5.8L3.6 9.4l5.8-.8z"/></svg>`,
+  all: sv('<path d="M4 6h16M4 12h16M4 18h10"/>'),
+  gear: sv('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+  repeat: sv('<path d="M17 2l3 3-3 3"/><path d="M4 11V9a4 4 0 0 1 4-4h12M7 22l-3-3 3-3"/><path d="M20 13v2a4 4 0 0 1-4 4H4"/>', 11, 2),
+  sliders: sv('<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>', 15),
+  vList: sv('<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>'),
+  vCal: sv('<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  vTime: sv('<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="16" rx="1.5"/><rect x="17" y="4" width="4" height="16" rx="1.5"/>'),
+  // The waterfall: bars stepping down to the right.
+  vFall: sv('<path d="M3.5 6h7M8 12h8.5M13.5 18h7"/>', 16, 2.6),
+  chev: sv('<path d="M6 9l6 6 6-6"/>', 14),
+  prev: sv('<path d="M15 6l-6 6 6 6"/>'),
+  next: (z = 16) => sv('<path d="M9 6l6 6-6 6"/>', z),
+  trash: (z = 16) => sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/>', z),
+  open: sv('<path d="M14 4h6v6M20 4l-8 8M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', 15),
+  later: sv('<path d="M5 12h12M13 8l4 4-4 4"/><path d="M20 5v14"/>', 15),
+  later7: sv('<path d="M3 12h10M9 8l4 4-4 4"/><path d="M16 5v14M20 5v14"/>', 15),
+  clear: sv('<circle cx="12" cy="12" r="8"/><path d="M8 16l8-8"/>', 15),
+  bell: sv('<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>', 15),
+  tag: sv('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>', 15),
+  copy: sv('<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>', 15),
+  min: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5h10" stroke="currentColor"/></svg>',
+  max: '<svg width="10" height="10" viewBox="0 0 10 10"><rect x=".5" y=".5" width="9" height="9" fill="none" stroke="currentColor"/></svg>',
+  x10: '<svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 0l10 10M10 0 0 10" stroke="currentColor"/></svg>',
+};
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+
+// ---------- Time (the mock's "now": 2026-12-01 Tue 16:30) ----------
+const NOW = new Date(2026, 11, 1, 16, 30).getTime();
+const YEAR = 2026;
+const DAY = 864e5, HOUR = 36e5;
+const ds = v => new Date(v).setHours(0, 0, 0, 0);
+const addDays = (v, n) => { const d = new Date(ds(v)); d.setDate(d.getDate() + n); return d.getTime(); };
+const TODAY = ds(NOW);
+const WD = '일월화수목금토';
+const pad = n => String(n).padStart(2, '0');
+const at = (y, m, d, h = 23, mi = 59) => new Date(y, m - 1, d, h, mi, h === 23 && mi === 59 ? 59 : 0).getTime();
+const day0 = (y, m, d) => new Date(y, m - 1, d).getTime();
+const hasT = ms => { const d = new Date(ms); return !(d.getHours() === 23 && d.getMinutes() === 59); };
+const hasST = ms => { const d = new Date(ms); return !(d.getHours() === 0 && d.getMinutes() === 0); };
+const dayDiff = (a, b) => Math.round((ds(a) - ds(b)) / DAY);
+const clockL = ms => { const d = new Date(ms), h = d.getHours(); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${pad(d.getMinutes())}`; };
+const clockS = ms => { const d = new Date(ms), h = d.getHours(), m = d.getMinutes(); return `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}${m ? ':' + pad(m) : '시'}`; };
+const clockRange = (a, b) => { const x = clockS(a), y = clockS(b); return x.slice(0, 2) === y.slice(0, 2) ? `${x} ~ ${y.slice(3)}` : `${x} ~ ${y}`; };
+const otherYear = ms => new Date(ms).getFullYear() !== YEAR;
+// Short numeric dates as the user's setting (default "12.01"; the year only in another year).
+const numDate = (ms, withYear) => { const d = new Date(ms), b = `${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; return withYear ? `${String(d.getFullYear()).slice(2)}.${b}` : b; };
+const mdS = ms => numDate(ms, otherYear(ms));
+const mdK = ms => { const d = new Date(ms); return `${otherYear(ms) ? d.getFullYear() + '년 ' : ''}${d.getMonth() + 1}월 ${d.getDate()}일`; };
+const ymd = ms => { const d = new Date(ms); return `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())}`; };
+const dayWord = ms => { const dd = dayDiff(ms, NOW); if (dd === 0) return '오늘'; if (dd === 1) return '내일'; if (dd === -1) return '어제'; if (dd > 1 && dd < 7) return WD[new Date(ms).getDay()]; return mdS(ms); };
+
+// ---------- Data (synthetic) ----------
+const CATS = { work: { title: '업무', color: '#4fc3d9' }, home: { title: '개인', color: '#44c98b' }, study: { title: '공부', color: '#f2c14e' }, gym: { title: '운동', color: '#ff9f5a' } };
+const TASKS = [
+  { id: 'p1', t: '연말 결산 준비', cat: 'work', start: day0(2026, 11, 23), end: at(2026, 12, 11), memo: '부서별 자료는 12/8까지 받기.' },
+  { id: 'z1', t: '분기 보고서 제출', cat: 'work', end: at(2026, 11, 28, 18, 0), done: true },
+  { id: 'p2', t: '이사 준비', cat: 'home', start: day0(2026, 11, 29), end: at(2026, 12, 6), imp: true },
+  { id: 'o1', t: '치과 예약 전화', cat: 'home', end: at(2026, 11, 30) },
+  { id: 'o2', t: '도서관 책 반납', cat: 'study', end: at(2026, 11, 30, 18, 0) },
+  { id: 'a0', t: '아침 스트레칭', cat: 'gym', end: at(2026, 12, 1, 7, 30), done: true },
+  { id: 'a1', t: '주간 회의', cat: 'work', start: at(2026, 12, 1, 10, 0), end: at(2026, 12, 1, 11, 0), done: true },
+  { id: 'a2', t: '디자인 리뷰', cat: 'work', start: at(2026, 12, 1, 14, 0), end: at(2026, 12, 1, 17, 0) },
+  { id: 'a3', t: '장보기 · 우유, 달걀', cat: 'home', end: at(2026, 12, 1, 20, 0) },
+  { id: 'b2', t: '영어 단어 30개', cat: 'study', end: at(2026, 12, 1, 22, 0), rep: 'day' },
+  { id: 'a4', t: '세금 납부', cat: 'home', end: at(2026, 12, 1), imp: true },
+  { id: 'b1', t: '고객사 미팅', cat: 'work', start: at(2026, 12, 2, 10, 0), end: at(2026, 12, 2, 12, 0), imp: true },
+  { id: 'b3', t: '헬스 PT', cat: 'gym', start: at(2026, 12, 2, 19, 0), end: at(2026, 12, 2, 20, 0) },
+  { id: 'c1', t: '학회 참석', cat: 'study', start: at(2026, 12, 3, 9, 0), end: at(2026, 12, 4, 18, 0) },
+  { id: 'c2', t: '보고서 초안 공유', cat: 'work', end: at(2026, 12, 3, 15, 0) },
+  { id: 'f1', t: '분리수거', cat: 'home', end: at(2026, 12, 3), rep: 'week' },
+  { id: 'd1', t: '건강검진', cat: 'home', start: at(2026, 12, 4, 8, 30), end: at(2026, 12, 4, 10, 30) },
+  { id: 'd2', t: '부모님 댁 저녁', cat: 'home', end: at(2026, 12, 5, 18, 0) },
+  { id: 'e1', t: '제주 여행', cat: 'home', start: day0(2026, 12, 6), end: at(2026, 12, 8) },
+  { id: 'e2', t: '월간 결산', cat: 'work', end: at(2026, 12, 7, 17, 0) },
+  { id: 'f2', t: '팀 워크숍', cat: 'work', start: day0(2026, 12, 9), end: at(2026, 12, 10) },
+  { id: 'g1', t: '자격증 필기 시험', cat: 'study', end: at(2026, 12, 13, 9, 0), imp: true },
+  { id: 'g2', t: '겨울 휴가', cat: 'home', start: day0(2026, 12, 24), end: at(2026, 12, 31) },
+  { id: 'n1', t: '읽을 책 목록 정리', cat: 'study', end: null },
+  { id: 'n2', t: '책상 정리', cat: 'home', end: null },
+  { id: 'n3', t: '노트북 백업', cat: 'work', end: null },
+];
+const task = id => TASKS.find(x => x.id === id);
+const isPeriod = t => t.start != null && t.end != null;
+const multiDay = t => isPeriod(t) && dayDiff(t.end, t.start) >= 1;
+const isOver = t => !t.done && t.end != null && t.end < NOW;
+const repName = t => t.rep === 'day' ? '매일' : t.rep === 'week' ? `매주 ${WD[new Date(t.end).getDay()]}요일` : '';
+// "디자인 리뷰 · 오후 2시 ~ 5시" (the app's tooltip of a band bar, periodText).
+function whenTxt(t) {
+  if (isPeriod(t)) {
+    if (multiDay(t)) {
+      const a = `${mdS(t.start)}${hasST(t.start) ? ' ' + clockS(t.start) : ''}`, b = `${mdS(t.end)}${hasT(t.end) ? ' ' + clockS(t.end) : ''}`;
+      return `${a} ~ ${b}`;
+    }
+    const w = dayWord(t.start), c = hasT(t.end) ? clockRange(t.start, t.end) : `${clockS(t.start)} ~ 하루 끝`;
+    return w === '오늘' ? c : `${w} ${c}`;
+  }
+  const w = dayWord(t.end), c = hasT(t.end) ? clockS(t.end) : '하루 끝';
+  return w === '오늘' ? c : `${w} ${c}`;
+}
+
+Object.assign(I, {
+  tick: (z = 10) => sv('<path d="M20 6 9 17l-5-5"/>', z, 2.4),
+  gGen: sv('<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/>', 16),
+  gData: sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/>', 16),
+  gSys: sv('<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>', 16),
+  gAcc: sv('<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', 16),
+  gInfo: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/>', 16),
+});
+
+// ---------- About three months of synthetic tasks (round 3) ----------
+// Long periods by hand; days from 11/16 to 2/26 get random dues, blocks, date-only dues and a few
+// short periods (a fixed seed, so every run is the same). The hand-made week around today stays.
+(() => {
+  let seed = 7;
+  const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const NAMES = {
+    work: ['주간 보고', '고객사 메일 회신', '코드 리뷰', '스프린트 회고', '예산안 검토', '1:1 미팅', '릴리스 점검', '디자인 시안 피드백', '분기 계획 정리', '채용 면접', '계약서 검토', '세미나 발표 준비'],
+    home: ['장보기', '세탁소 맡기기', '은행 업무', '병원 예약', '택배 반품', '가족 모임', '대청소', '관리비 납부', '친구 생일 선물', '차량 점검'],
+    study: ['영어 회화 수업', '알고리즘 문제 풀이', '독서 모임', '온라인 강의 듣기', '논문 요약', '단어 복습'],
+    gym: ['헬스 PT', '러닝 5km', '요가 수업', '수영', '등산'],
+  };
+  const endOf = d => new Date(d).setHours(23, 59, 59, 0);
+  let n = 0;
+  [['논문 읽기 스터디', 'study', day0(2026, 11, 16), endOf(day0(2026, 12, 18))],
+    ['헬스 3개월 챌린지', 'gym', day0(2026, 12, 1), endOf(day0(2027, 2, 28))],
+    ['신규 서비스 기획', 'work', day0(2026, 12, 14), endOf(day0(2027, 1, 22))],
+    ['연말 정산 서류 준비', 'home', day0(2027, 1, 5), endOf(day0(2027, 1, 30))],
+    ['자격증 실기 준비', 'study', day0(2027, 1, 12), endOf(day0(2027, 2, 20))],
+    ['프로젝트 B 개발', 'work', day0(2027, 1, 18), endOf(day0(2027, 2, 26))],
+  ].forEach(([t, cat, start, end]) => TASKS.push({ id: 'L' + n++, t, cat, start, end }));
+  const add = (cat, x) => { x.id = 'g' + n++; x.cat = cat; x.t = pick(NAMES[cat]); if (rnd() < .08) x.imp = true; if (x.end < NOW && rnd() > .08) x.done = true; TASKS.push(x); };
+  for (let d = day0(2026, 11, 16); d <= day0(2027, 2, 26); d = addDays(d, 1)) {
+    if (d >= day0(2026, 11, 28) && d <= day0(2026, 12, 10)) continue;
+    const we = [0, 6].includes(new Date(d).getDay()), cat = () => pick(Object.keys(NAMES));
+    if (rnd() < (we ? .15 : .42)) { const h = 8 + Math.floor(rnd() * 13); add(cat(), { end: new Date(d).setHours(h, rnd() < .3 ? 30 : 0, 0, 0) }); }
+    if (rnd() < (we ? .12 : .25)) { const h = 9 + Math.floor(rnd() * 9), len = 1 + Math.floor(rnd() * 3); add(cat(), { start: new Date(d).setHours(h, 0, 0, 0), end: new Date(d).setHours(h + len, 0, 0, 0) }); }
+    if (rnd() < (we ? .05 : .1)) add(cat(), { end: endOf(d) });
+    if (rnd() < .03) { const len = 2 + Math.floor(rnd() * 3); add(cat(), { start: d, end: endOf(addDays(d, len - 1)) }); }
+  }
+})();
+
+// ---------- State ----------
+// Everything is decided: 계단 반복 rows (빈 자리에 채우기 in the view options' timeline item), bars in
+// the soft fill with a 1px line at each real end and 1px top and bottom lines, the date-only due as
+// a soft day bar with "하루", the range in the middle of the head with ‹ 오늘 › fixed on the left
+// (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
+const s = {
+  winW: 1440, winH0: 1290, size: 's15', axis: 'scale', today: 'edgeSoft', lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
+  sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
+  prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
+};
+
+// ---------- Main window ----------
+const topBar = () => `<div class="top"><div class="brand"><img src="${ICON}" alt=""><span class="ver">Thread 2.7.0</span></div>
+  <div class="search">${I.search}<span class="ph">할 일, 메모, 카테고리 검색…</span><kbd>Ctrl K</kbd></div>
+  <div class="wc"><span>${I.min}</span><span>${I.max}</span><span>${I.x10}</span></div></div>`;
+const startedByToday = t => isPeriod(t) && !t.done && ds(t.start) <= TODAY && t.end >= NOW;
+function sidebar() {
+  const open = TASKS.filter(t => !t.done);
+  const rows = [['모든 할 일', I.all, open.length], ['오늘', I.sun(), open.filter(t => t.end != null && (dayDiff(t.end, NOW) <= 0 || startedByToday(t))).length], ['다음 7일', I.week(), open.filter(t => t.end != null && dayDiff(t.end, NOW) < 7).length], ['중요', I.star(false), open.filter(t => t.imp).length]];
+  return `<aside class="side"><div class="side-clock"><span class="cd">2026년 12월 1일 화요일</span><b>오후 4:30<small>:00</small></b></div>
+    <div class="side-scroll">${rows.map(([l, ic, n], i) => `<div class="side-row ${i === 0 ? 'on' : ''}"><span class="ic">${ic}</span><span class="lbl">${l}</span><span class="n">${n}</span></div>`).join('')}
+      <div class="grp"><span>카테고리</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic"><span class="dot" style="background:${c.color}"></span></span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
+    <div class="foot"><span class="av-w"><span class="av">김</span><i class="sync-dot"></i></span><span class="who"><span class="name">김하늘</span><small>haneul@example.com</small></span><span class="gear" data-act="gear" data-tip="설정">${I.gear}</span></div></aside>`;
+}
+function rangeTitle(a, b) {
+  const x = new Date(a), y = new Date(b);
+  if (ds(a) === ds(b)) return mdK(a);
+  return `${mdK(a)} – ${x.getFullYear() !== y.getFullYear() ? y.getFullYear() + '년 ' : ''}${x.getMonth() === y.getMonth() && x.getFullYear() === y.getFullYear() ? '' : `${y.getMonth() + 1}월 `}${y.getDate()}일`;
+}
+const viewSeg = () => `<div class="tc-seg"><span data-tip="목록">${I.vList}</span><span data-tip="캘린더">${I.vCal}</span><span class="on" data-tip="타임라인">${I.vFall}</span></div>`;
+const quickAdd = day => `<div class="tc-quick"><div class="qa-in"><span class="qa-plus">${I.plus()}</span><input placeholder="할 일 추가" spellcheck="false" autocomplete="off"><kbd>Ctrl N</kbd></div>
+  <div class="qa-chips"><span class="qa-chip on">${I.cal}<span>${mdK(day)}</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div></div>`;
+
+// ---------- The waterfall ----------
+// The item size (타임라인 항목 크기) and the axis text (위쪽 날짜 줄): set by applySize() on every render.
+let AXH = 47, ROW = 32, GAP = 8; // GAP: a name outside its bar keeps this much from it
+const SIZES = {
+  // ink: the glyphs' offset from their line box at that font size (measured), so names stay centred.
+  s0: { f: 1, ink: -0.5, row: 32, bar: 22, font: 11.5, chipH: 16, chipFs: 10, chipP: 4, chipR: 4, ic: 11, gap: 8, pad: 8, fgap: 4, rb: 4, rt: 2, tailMin: 18, barMin: 8, glyph: 10 },
+  s10: { f: 1.1, ink: 0, row: 36, bar: 24, font: 12.5, chipH: 18, chipFs: 11, chipP: 4, chipR: 4, ic: 12, gap: 9, pad: 9, fgap: 4, rb: 4, rt: 2, tailMin: 20, barMin: 9, glyph: 11 },
+  s15: { f: 1.15, ink: -0.5, row: 37, bar: 25, font: 13, chipH: 18, chipFs: 11.5, chipP: 5, chipR: 5, ic: 13, gap: 9, pad: 9, fgap: 5, rb: 5, rt: 2, tailMin: 21, barMin: 9, glyph: 11.5 },
+  s20: { f: 1.2, ink: -1, row: 38, bar: 26, font: 14, chipH: 19, chipFs: 12, chipP: 5, chipR: 5, ic: 13, gap: 10, pad: 10, fgap: 5, rb: 5, rt: 2, tailMin: 22, barMin: 10, glyph: 12 },
+};
+// The axis at each item size (when it grows with them); h: its height, split: where the hours start.
+const AXES = {
+  s0: { h: 46, split: 26, fs: 12.5, b: 15, sm: 11, emlh: 17, smlh: 16 },
+  s10: { h: 51, split: 29, fs: 13.5, b: 16.5, sm: 12, emlh: 19, smlh: 18 },
+  s15: { h: 53, split: 30, fs: 14.5, b: 17, sm: 12.5, emlh: 20, smlh: 18 },
+  s20: { h: 55, split: 31, fs: 15, b: 18, sm: 13, emlh: 20, smlh: 19 },
+};
+// 오늘 표시: the day's column under the bars (grid) and the layer over them (over).
+const TODAYS = {
+  old: { grid: 'background:#6294ff0e', over: 'border-left:1px solid #6294ff40;border-right:1px solid #6294ff40;background:#6294ff07' },
+  midSoft: { grid: 'background:linear-gradient(90deg, #6294ff00 0%, #6294ff17 50%, #6294ff00 100%)', over: 'border:0;background:none' },
+  midMed: { grid: 'background:linear-gradient(90deg, #6294ff00 0%, #6294ff26 50%, #6294ff00 100%)', over: 'border:0;background:none' },
+  edgeSoft: { grid: 'background:linear-gradient(90deg, #6294ff26 0%, #6294ff00 25%, #6294ff00 75%, #6294ff26 100%)', over: 'border:0;background:none' },
+  edgeMed: { grid: 'background:linear-gradient(90deg, #6294ff40 0%, #6294ff00 25%, #6294ff00 75%, #6294ff40 100%)', over: 'border:0;background:none' },
+};
+let SZ = SIZES.s0, AX = AXES.s0, AF = 1;
+// 계단 줄 수: as many as fit, or at most 12 / 16 (12 also for the zigzag).
+const lanesCap = (fit, lanes = s.lanes) => lanes === 'c16' ? Math.min(fit, 16) : lanes === 'c12' || lanes === 'z12' ? Math.min(fit, 12) : fit;
+const nameFont = () => `500 ${SZ.font}px Oxanium, "Noto Sans KR", sans-serif`;
+const chipW = () => tw('하루', `500 ${SZ.chipFs}px Oxanium, "Noto Sans KR", sans-serif`) + 2 * SZ.chipP;
+function applySize() {
+  SZ = SIZES[s.size]; AX = s.axis === 'scale' ? AXES[s.size] : AXES.s0; AF = s.axis === 'scale' ? SZ.f : 1;
+  // A new lane height puts the rows straight at their places (no glide from the old size).
+  if (ROW !== SZ.row) dispY.clear();
+  ROW = SZ.row; GAP = SZ.gap; AXH = AX.h + 1;
+  const T = TODAYS[s.today], el = document.getElementById('szcss') || document.head.appendChild(Object.assign(document.createElement('style'), { id: 'szcss' }));
+  el.textContent = `
+  .wf { --bt:${(SZ.row - SZ.bar) / 2}px; --bh:${SZ.bar}px; --lt:${(SZ.row - SZ.bar) / 2}px; --lh:${SZ.bar}px; --ink:${SZ.ink}px; }
+  .wf-t { font-size:${SZ.font}px; }
+  .wf-bar { padding:0 ${SZ.pad}px; gap:${SZ.fgap}px; } .wf-bar.bare { padding:0; }
+  .wf-lbl { gap:${SZ.fgap}px; }
+  .wf-ic svg { width:${SZ.ic}px; height:${SZ.ic}px; }
+  .wf-day { height:${SZ.chipH}px; line-height:${SZ.chipH}px; font-size:${SZ.chipFs}px; padding:0 ${SZ.chipP}px; border-radius:${SZ.chipR}px; }
+  .wf-bar .gl { font-size:${SZ.glyph}px; }
+  .wf-axis { height:${AX.h}px; }
+  .ax-d { top:2px; height:${AX.split - 2}px; font-size:${AX.fs}px; } .ax-d b { font-size:${AX.b}px; } .ax-d em { font-size:${AX.sm}px; line-height:${AX.emlh}px; }
+  .ax-h { top:${AX.split}px; height:${AX.h - AX.split}px; line-height:${AX.h - AX.split - 1}px; font-size:${AX.sm}px; }
+  .ax-n, .ax-now { top:${AX.split + 2}px; font-size:${AX.sm}px; line-height:${AX.smlh}px; }
+  .wf-grid .gh, .wf-grid .gd.soft { top:${AX.split}px; }
+  .wf-grid .gt { top:${AX.h}px; ${T.grid}; }
+  .wf-nowline { top:${AX.h - 2}px; }
+  .wf-todayedge { top:${AX.h + 1}px; ${T.over}; }`;
+}
+const MIN_PPH = 0.75, MAX_PPH = 400; // 6 weeks … under 2 hours in the 765px plot
+const v = { t0: TODAY - DAY, pph: 4.5, y: 0 };
+let C = null, pendingReset = false, pendingFollow = false;
+const ppm = () => v.pph / HOUR;
+const spanMs = () => (C ? C.w : 765) / ppm();
+const clampT = t => clamp(t, TODAY - 120 * DAY, TODAY + 365 * DAY);
+const bandH = () => (C && C.L.band ? C.L.band.H : 0);
+const maxY = () => (C ? Math.max(0, C.L.H + 14 - (C.bodyH - bandH())) : 0);
+const clampY = y => clamp(y, 0, maxY());
+const cv = document.createElement('canvas').getContext('2d');
+const twCache = new Map();
+function tw(text, font = '500 11.5px Oxanium, "Noto Sans KR", sans-serif') {
+  const k = font + '|' + text; let w = twCache.get(k);
+  if (w == null) { cv.font = font; w = cv.measureText(text).width; twCache.set(k, w); }
+  return w;
+}
+// The name (yellow for 중요), the repeat mark and, for a date-only due drawn as a soft day, "하루".
+const dayMark = t => !isPeriod(t) && !hasT(t.end) && s.donly === 'soft';
+const labelW = t => tw(t.t, nameFont()) + (t.rep ? SZ.ic + SZ.fgap : 0) + (dayMark(t) ? chipW() + SZ.fgap : 0);
+const labelIn = t => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span>${t.rep ? `<i class="wf-ic">${I.repeat}</i>` : ''}${dayMark(t) ? '<span class="wf-day">하루</span>' : ''}`;
+function geom(t) {
+  if (isPeriod(t)) return { kind: 'bar', a: t.start, b: t.end };
+  if (!hasT(t.end)) return { kind: 'bar', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
+  return { kind: 'tail', a: t.end - HOUR, b: t.end };
+}
+const shownTasks = () => TASKS.filter(t => t.end != null && !(t.done && s.hideDone));
+function defaultView(w = C ? C.w : 765) { const span = 7 * DAY; return { t0: TODAY - DAY, span, pph: w / (span / HOUR) }; }
+const packOn = () => s.pack === 'pack';
+const byA = (p, q) => p.g.a - q.g.a || p.g.b - q.g.b;
+
+// ----- Rows over time (flow) -----
+// The room an item takes at the default zoom, its name included (so lanes keep when zooming).
+function roomOf(i) {
+  const p0 = defaultView().pph / HOUR, lw = (labelW(i.t) + 30) / p0;
+  if (i.g.donly && s.donly === 'pill') { const mid = (i.g.a + i.g.b) / 2, half = (labelW(i.t) + 36) / 2 / p0; return [Math.min(i.g.a, mid - half), Math.max(i.g.b, mid + half)]; }
+  if (i.g.kind === 'bar' && (i.g.b - i.g.a) * p0 >= labelW(i.t) + 24) return [i.g.a, i.g.b];
+  return [i.g.a, i.g.b + lw];
+}
+const fits = (lane, [a, b]) => lane.every(([x, y]) => b + HOUR <= x || a >= y + HOUR);
+// 빈 자리에 채우기: each item in the first lane where it fits.
+function firstFit(list) {
+  const lanes = [];
+  for (const i of list) {
+    const sp = roomOf(i); let k = lanes.findIndex(l => fits(l.sp, sp));
+    if (k < 0) { k = lanes.length; lanes.push({ sp: [], items: [] }); }
+    lanes[k].sp.push(sp); lanes[k].items.push(i);
+  }
+  return lanes.map(l => l.items);
+}
+// 계단 반복: as many lanes as the chart shows; each next item one lane below the last, back to the top
+// after the bottom one; a lane still taken (a long period) is skipped.
+// 12줄 · 지그재그: one lane down per item and, at the bottom, back up one lane at a time (a lane
+// still taken is skipped in the same direction; one is added when none is free).
+function zigzag(list, K) {
+  const lanes = Array.from({ length: K }, () => ({ sp: [], items: [] }));
+  let prev = -1, dir = 1;
+  for (const i of list) {
+    const sp = roomOf(i);
+    let k = prev + dir;
+    if (k >= K) { dir = -1; k = K - 2; } else if (k < 0) { dir = 1; k = 1; }
+    let found = -1;
+    for (let t = 0; t < K && found < 0; t++) { const c = ((k + dir * t) % K + K) % K; if (fits(lanes[c].sp, sp)) found = c; }
+    if (found < 0) { found = lanes.findIndex((l, j) => j >= K && fits(l.sp, sp)); if (found < 0) { lanes.push({ sp: [], items: [] }); found = lanes.length - 1; } }
+    lanes[found].sp.push(sp); lanes[found].items.push(i); prev = Math.min(found, K - 1);
+  }
+  while (lanes.length && !lanes[lanes.length - 1].items.length) lanes.pop();
+  return lanes.map(l => l.items);
+}
+function stair(list, K) {
+  const lanes = Array.from({ length: K }, () => ({ sp: [], items: [] }));
+  let prev = -1;
+  for (const i of list) {
+    const sp = roomOf(i);
+    let k = prev + 1 >= K ? 0 : prev + 1, tries = 0;
+    while (tries < lanes.length && !fits(lanes[k].sp, sp)) { k = (k + 1) % lanes.length; tries++; }
+    if (tries >= lanes.length) { lanes.push({ sp: [], items: [] }); k = lanes.length - 1; }
+    lanes[k].sp.push(sp); lanes[k].items.push(i); prev = k;
+  }
+  while (lanes.length && !lanes[lanes.length - 1].items.length) lanes.pop();
+  return lanes.map(l => l.items);
+}
+const laneRows = (lanes, p) => lanes.map((items, k) => ({ key: p + k, y: k * ROW, h: ROW, items: items.sort(byA) }));
+function layout() {
+  let flow = shownTasks().map(t => ({ t, g: geom(t) })).sort(byA), band = null;
+  if (s.flow === 'band') {
+    const long = i => i.g.kind === 'bar' && !i.g.donly && i.g.b - i.g.a > 3 * DAY;
+    const rows = laneRows(firstFit(flow.filter(long)), 'b');
+    band = { rows, H: rows.length ? rows.length * ROW + 8 : 0 };
+    flow = flow.filter(i => !long(i));
+  }
+  let rows;
+  if (s.flow === 'stair') {
+    const K = lanesCap(Math.max(6, Math.floor((((C && C.bodyH) || 647) - 8) / ROW)));
+    rows = laneRows(packOn() ? firstFit(flow) : s.lanes === 'z12' ? zigzag(flow, K) : stair(flow, K), packOn() ? 'p' : 's');
+  } else {
+    if (s.flow === 'view') {
+      // 보이는 범위 기준: what the view shows first (periods over all of it on top), then what comes
+      // after it, then what is past.
+      const t0 = v.t0, t1 = v.t0 + spanMs(), inV = i => i.g.b >= t0 && i.g.a <= t1, over = i => i.g.a < t0 && i.g.b > t1;
+      flow = [...flow.filter(i => inV(i) && over(i)), ...flow.filter(i => inV(i) && !over(i)), ...flow.filter(i => i.g.a > t1), ...flow.filter(i => i.g.b < t0).reverse()];
+    }
+    rows = packOn() ? laneRows(firstFit(flow), 'p') : flow.map((i, k) => ({ key: i.t.id, y: k * ROW, h: ROW, items: [i] }));
+  }
+  return { rows, H: rows.length * ROW, band };
+}
+// Where the rows go when a move in time ends: 기존 and 긴 기간 띠 follow the first task the view
+// shows (기존 skips periods over all of it, so they end up above); 보이는 범위 starts at the top;
+// 계단 반복 fits on one screen and stays.
+function followY() {
+  if (!C || s.flow === 'stair') return null;
+  if (s.flow === 'view') return 0;
+  const t0 = v.t0, t1 = v.t0 + spanMs();
+  const r = C.L.rows.find(r => r.items.some(i => i.g.b >= t0 && i.g.a <= t1 && !(s.flow === 'old' && i.g.a < t0 && i.g.b > t1)));
+  return r ? Math.max(0, r.y - 4) : null;
+}
+function settle() {
+  if (!C) return;
+  if (s.flow === 'view') { C.L = layout(); }
+  const y = followY();
+  if (y != null && Math.abs(clampY(y) - v.y) > 1) { anim.vy = { start: performance.now(), dur: 380, y0: v.y, y1: clampY(y) }; }
+  kick();
+}
+
+// ----- Bars -----
+// A 1px line along the top and the bottom, the whole length, a little stronger near a real end.
+function edgeLine(c, w, l, r, strong = 'b3', mid = '59') {
+  const k = Math.min(36, w * .3), S = c + strong, M = c + mid;
+  return `linear-gradient(90deg, ${l ? S : M} 0px, ${M} ${k.toFixed(1)}px, ${M} ${(w - k).toFixed(1)}px, ${r ? S : M} ${w.toFixed(1)}px)`;
+}
+const lined = (g, fill) => `background:${g} left top/100% 1px no-repeat, ${g} left bottom/100% 1px no-repeat, ${fill}`;
+const ends = (c, l, r) => [l && `inset 1px 0 0 ${c}`, r && `inset -1px 0 0 ${c}`].filter(Boolean).join(', ') || 'none';
+// A period: 1px lines at both real ends. A date-only due: its day, softer, with both ends too (it is
+// all inside that day). A due: a 1px line at the due, the top and bottom lines fading out to the left.
+function paint(t, kind, donly, w, l, r) {
+  const c = CATS[t.cat].color;
+  if (donly) return `${lined(edgeLine(c, w, l, r, '99', '40'), `${c}14`)};box-shadow:${ends(c + 'b3', l, r)}`;
+  if (kind === 'tail') return `${lined(`linear-gradient(90deg, ${c}00 0px, ${c}b3 100%)`, `${c}40`)};box-shadow:inset -1px 0 0 ${c}`;
+  return `${lined(edgeLine(c, w, l, r), `${c}38`)};box-shadow:${ends(c, l, r)}`;
+}
+const doneCls = t => t.done ? 'dim wf-done' : '';
+
+function waterfall() {
+  const title = `<h1 class="tc-title"><span class="tc-jump" data-tip="날짜로 가기"><span class="tc-jump-t" data-wtitle></span><span class="c">${I.chev}</span></span></h1>`;
+  const nav = `<span class="tc-nav first" data-navbox><span class="tc-ghost" data-act="nav" data-d="-1" data-navprev data-tip="하루 전 · Shift 한 주 전">${I.prev}</span><span class="tc-ghost txt" data-act="nav" data-d="0" data-tip="지금으로">오늘</span><span class="tc-ghost" data-act="nav" data-d="1" data-tip="하루 뒤 · Shift 한 주 뒤">${I.next()}</span></span>`;
+  const tail = `<span class="tc-ctl" data-ctl>${viewSeg()}<span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span></span>`;
+  const row1 = `${nav}${title}<span class="tc-push"></span>${tail}`;
+  return `<div class="tc">
+    <div class="tc-head hdr-center" data-hdr><div class="tc-row1">${row1}</div>
+      <p class="tc-finding" data-wfind></p></div>
+    <div class="wf lk-a" data-wf style="--rb:${SZ.rb}px;--rt:${SZ.rt}px">
+      <div class="wf-plot">
+        <div class="wf-grid" data-grid></div>
+        <div class="wf-axis" data-axis></div>
+        <div class="wf-body" style="top:${AXH}px" data-body>
+          <div class="wf-rows" data-rows></div>
+          <div class="wf-band is-new" data-band></div>
+          <i class="wf-fade l"></i><i class="wf-fade r"></i>
+          <div class="wf-vbar" data-vbar><i></i></div>
+        </div>
+        <div class="wf-todayedge" data-today></div>
+        <div class="wf-nowline" data-now></div>
+      </div>
+    </div>
+    ${quickAdd(s.calDay)}
+  </div>`;
+}
+
+// Measure the chart after a render, keep the visible span when the plot width changes.
+function setupChart() {
+  const wf = document.querySelector('[data-wf]');
+  if (!wf) { C = null; return; }
+  const q = sel => wf.querySelector(sel);
+  const plot = q('.wf-plot'), w = plot.clientWidth;
+  const first = !setupChart.done;
+  if (C && C.w && C.w !== w) v.pph *= w / C.w;
+  C = { wf, plot, w, bodyH: q('[data-body]').clientHeight, axis: q('[data-axis]'), grid: q('[data-grid]'), rows: q('[data-rows]'), band: q('[data-band]'), now: q('[data-now]'), today: q('[data-today]'),
+    vbar: q('[data-vbar]'), title: document.querySelector('[data-wtitle]'), find: document.querySelector('[data-wfind]') };
+  C.L = layout();
+  if (first || pendingReset) { resetView(); if (first) { v.t0 = TODAY - DAY; v.pph = C.w / (14 * 24); } setupChart.done = true; pendingReset = false; }
+  if (pendingFollow) { pendingFollow = false; const y = followY(); v.y = y == null ? 0 : y; }
+  v.y = clampY(v.y);
+}
+function firstRowY(t0, t1) {
+  const r = C.L.rows.find(r => r.items.some(i => i.g.b >= t0 && i.g.a <= t1));
+  return !r || r.y < 8 ? 0 : r.y - 4;
+}
+function resetView() {
+  const d = defaultView();
+  v.t0 = d.t0; v.pph = d.pph;
+  anim.zoom = anim.move = anim.fling = anim.vy = null;
+  if (C) { if (s.flow === 'view') C.L = layout(); const y = followY(); v.y = clampY(y == null ? 0 : y); }
+}
+
+// ----- One frame of the chart -----
+function axisHtml(W, X, t1) {
+  const pxDay = DAY * ppm();
+  let html = '';
+  const d0 = ds(v.t0);
+  if (pxDay >= 48) {
+    for (let d = d0; d < t1; d = addDays(d, 1)) {
+      const L = X(d), R = X(addDays(d, 1)), dt = new Date(d), today = d === TODAY;
+      const narrow = pxDay < 90, showM = dt.getDate() === 1 || (d === d0 && !narrow) || pxDay >= 220;
+      const wd = narrow && dt.getDate() === 1 ? '' : pxDay >= 150 ? WD[dt.getDay()] + '요일' : WD[dt.getDay()], pill = today && pxDay >= 90;
+      const w = tw(`${showM ? `${dt.getMonth() + 1}월 ` : ''}${dt.getDate()} ${wd}`, `600 ${(13.5 * AF).toFixed(2)}px Oxanium, "Noto Sans KR", sans-serif`) + (pill ? 40 * AF : 0) + 6;
+      let lx = Math.max(L, 0) + 8;
+      if (lx + w > R - 4) lx = R - 4 - w;
+      html += `<div class="ax-d ${today ? 'today' : ''} ${today && !pill ? 'tight' : ''} ${dt.getDay() === 0 ? 'sun' : dt.getDay() === 6 ? 'sat' : ''}" style="left:${lx.toFixed(1)}px">${showM ? `<span class="m">${dt.getFullYear() !== YEAR && (dt.getDate() === 1 || d === d0) ? dt.getFullYear() + '년 ' : ''}${dt.getMonth() + 1}월</span>` : ''}<b>${dt.getDate()}</b><span class="wd">${wd}</span>${pill ? '<em>오늘</em>' : ''}</div>`;
+    }
+    const step = [0.25, 0.5, 1, 2, 3, 6, 12].find(h => h * v.pph >= 54 * AF);
+    if (step) for (let t = d0; t < t1; t += step * HOUR) {
+      const hr = new Date(t); if (t < v.t0 - step * HOUR || (hr.getHours() === 0 && hr.getMinutes() === 0)) continue;
+      html += `<span class="ax-h" style="left:${X(t).toFixed(1)}px">${clockS(t)}</span>`;
+    }
+  } else {
+    for (let m = new Date(d0).setDate(1); m < t1; m = new Date(new Date(m).getFullYear(), new Date(m).getMonth() + 1, 1).getTime()) {
+      const dm = new Date(m), next = new Date(dm.getFullYear(), dm.getMonth() + 1, 1).getTime();
+      const L = X(m), R = X(next), txt = `${dm.getFullYear() !== YEAR ? dm.getFullYear() + '년 ' : ''}${dm.getMonth() + 1}월`;
+      const w = tw(txt, `600 ${(14 * AF).toFixed(2)}px Oxanium, "Noto Sans KR", sans-serif`) + 6;
+      let lx = Math.max(L, 0) + 8; if (lx + w > R - 4) lx = R - 4 - w;
+      html += `<div class="ax-d" style="left:${lx.toFixed(1)}px"><b>${txt}</b></div>`;
+    }
+    for (let d = d0; d < t1; d = addDays(d, 1)) {
+      const dt = new Date(d), wd = dt.getDay();
+      if (pxDay < 15 && wd !== 0 && d !== TODAY) continue;
+      html += `<span class="ax-n ${d === TODAY ? 'today' : ''} ${wd === 0 ? 'sun' : wd === 6 ? 'sat' : ''}" style="left:${(X(d) + pxDay / 2).toFixed(1)}px">${dt.getDate()}</span>`;
+    }
+  }
+  const nx = X(NOW);
+  if (nx > -40 && nx < W + 40) html += `<span class="ax-now" style="left:${nx.toFixed(1)}px">지금 ${clockS(NOW)}</span>`;
+  return html;
+}
+function gridHtml(W, X, t1) {
+  const pxDay = DAY * ppm();
+  let html = '';
+  const tl = X(TODAY), tr = X(TODAY + DAY);
+  if (tr > 0 && tl < W) html += `<i class="gt" style="left:${tl.toFixed(1)}px;width:${(tr - tl).toFixed(1)}px"></i>`;
+  if (pxDay >= 48) {
+    const step = [0.25, 0.5, 1, 2, 3, 6, 12].find(h => h * v.pph >= 54 * AF);
+    if (step) for (let t = ds(v.t0); t < t1; t += step * HOUR) { const hr = new Date(t); if (hr.getHours() || hr.getMinutes()) html += `<i class="gh" style="left:${X(t).toFixed(1)}px"></i>`; }
+    for (let d = ds(v.t0); d < t1; d = addDays(d, 1)) html += `<i class="gd" style="left:${X(d).toFixed(1)}px"></i>`;
+  } else {
+    for (let d = ds(v.t0); d < t1; d = addDays(d, 1)) {
+      const dt = new Date(d);
+      html += `<i class="${dt.getDate() === 1 ? 'gm' : dt.getDay() === 0 ? 'gd' : 'gd soft'}" style="left:${X(d).toFixed(1)}px"></i>`;
+    }
+  }
+  return html;
+}
+const tipOf = t => `${esc(t.t)} · ${esc(whenTxt(t))}${t.rep ? ' · ' + repName(t) : ''}${t.imp ? ' · 중요' : ''}`;
+// The items of a row. `next`: where the next item of the lane starts (names stop before it).
+function itemHtml(i, W, X, next) {
+  const t = i.t, g = i.g, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t);
+  const roomR = Math.min(W - 6, next - 8);
+  const lab = (left, maxW = roomR - left, cls = '') => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${g.kind === 'tail' && isOver(t) ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
+  if (g.donly && s.donly === 'pill') {
+    // A pill the size of the name, in the middle of its day.
+    const pw = labelW(t) + 32, mid = X((g.a + g.b) / 2), L = mid - pw / 2;
+    if (L + pw < 0 || L > W) return '';
+    return `<div class="wf-bar pill ${dc} ${sel}" style="left:${L.toFixed(1)}px;width:${pw.toFixed(1)}px;${paint(t, 'bar', true, pw, true, true)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>`;
+  }
+  if (g.kind === 'bar') {
+    const L = X(g.a), R = X(g.b);
+    if (R < 0 || L > W + 2) return '';
+    const dl = Math.max(L, -1), dr = Math.min(Math.max(R, L + SZ.barMin), W + 1), cl = L < -1, cr = R > W + 1;
+    const vis = Math.min(dr, W) - Math.max(dl, 0), need = labelW(t) + 2 * SZ.pad + (cl ? 12 : 0);
+    let inner = '', out = '';
+    if (need <= vis || dr >= W - 30) inner = vis > 22 ? labelIn(t) : '';
+    else if (vis >= 4) { const lw = labelW(t) + 4; out = dr + GAP + lw > roomR && dl - GAP - lw > 6 ? lab(dl - GAP - lw, lw, 'end') : lab(dr + GAP); }
+    return `<div class="wf-bar ${inner ? '' : 'bare'} ${g.donly ? 'donly' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${out}`;
+  }
+  const Xd = X(g.b), lw = labelW(t) + 4;
+  if (Xd < 0 || Xd > W + 10) return '';
+  const a = Math.min(X(g.a), Xd - SZ.tailMin);
+  const bar = `<div class="wf-tail ${dc} ${sel}" style="left:${a.toFixed(1)}px;width:${(Xd - a).toFixed(1)}px;${paint(t, 'tail', false, Xd - a, false, true)}" data-tid="${t.id}" data-tip="${tipOf(t)}"></div>`;
+  if (Xd + GAP + lw > roomR && a - GAP - lw > 6) return bar + lab(a - GAP - lw, lw, 'end');
+  return bar + lab(Xd + GAP);
+}
+function rowHtml(r, y, W, X, hints = s.flow !== 'stair' && s.flow !== 'view') {
+  let html = '';
+  r.items.forEach((i, k) => { const n = r.items[k + 1]; html += itemHtml(i, W, X, n ? X(n.g.a) : Infinity); });
+  if (hints && !r.items.some(i => X(i.g.b) >= 0 && X(i.g.a) <= W)) {
+    const right = r.items.find(i => X(i.g.a) > W), left = [...r.items].reverse().find(i => X(i.g.b) < 0);
+    const pick = right && left ? (X(right.g.a) - W < -X(left.g.b) ? right : left) : right || left;
+    if (pick) {
+      const t = pick.t, nm = `<b class="${t.imp ? 'imp' : ''}">${esc(t.t)}</b>`;
+      html += pick === right
+        ? `<div class="wf-hint r is-new ${t.done ? 'dimh' : ''}" data-goto="${t.id}" data-tip="${esc(t.t)}(으)로 이동">${nm}<span>${mdS(isPeriod(t) ? t.start : t.end)} ▸</span></div>`
+        : `<div class="wf-hint l is-new ${t.done ? 'dimh' : ''}" data-goto="${t.id}" data-tip="${esc(t.t)}(으)로 이동"><span>◂ ${mdS(t.end)}</span>${nm}</div>`;
+    }
+  }
+  const sel = r.items.some(i => i.t.id === s.sel);
+  return `<div class="wf-row ${sel ? 'sel' : ''}" style="top:${y.toFixed(1)}px;height:${r.h}px">${html}</div>`;
+}
+const spanLabel = ms => ms < 36 * HOUR ? `${Math.round(ms / HOUR)}시간` : ms < 21 * DAY ? `${Math.round(ms / DAY)}일` : `${Math.round(ms / DAY / 7)}주`;
+function visibleDays() { const t1 = v.t0 + spanMs(); return [ds(v.t0 + 1), ds(t1 - 1)]; }
+let lastHead = '', lastShown = '';
+function headerUpdate(t1) {
+  const [a, b] = visibleDays();
+  let openN = 0, overN = 0;
+  for (const t of TASKS) { if (t.done || t.end == null) continue; if (t.end < NOW) overN++; if (t.end >= v.t0 && t.end < t1) openN++; }
+  const title = rangeTitle(a, b), find = `${spanLabel(t1 - v.t0)} · ${openN ? `남은 할 일 ${openN}개` : '남은 할 일이 없어요'}${overN ? ` · <b>기한 지난 할 일 ${overN}개</b>` : ''}`;
+  if (title + find !== lastHead) { lastHead = title + find; if (C.title) C.title.textContent = title; if (C.find) C.find.innerHTML = find; fitHead(); }
+  const key = a + ':' + b;
+  if (key !== lastShown) { lastShown = key; document.querySelectorAll('.tp-mm-c[data-day]').forEach(el => { const d = +el.dataset.day; el.classList.toggle('shown', d >= a && d <= b); }); }
+}
+// Rows glide to new places (보이는 범위 re-sorting, a new layout) instead of jumping.
+const dispY = new Map();
+let lastGlide = 0, gliding = false;
+function renderChart() {
+  if (!C) return;
+  const W = C.w, bh = bandH(), H = C.bodyH - bh, t1 = v.t0 + spanMs();
+  const X = t => (t - v.t0) * ppm();
+  const now = performance.now(), k = 1 - Math.exp(-Math.min(64, now - (lastGlide || now - 16)) / 90);
+  lastGlide = now; gliding = false;
+  C.axis.innerHTML = axisHtml(W, X, t1);
+  C.grid.innerHTML = gridHtml(W, X, t1);
+  let html = '';
+  for (const r of C.L.rows) {
+    let y = dispY.has(r.key) ? dispY.get(r.key) : r.y;
+    if (Math.abs(y - r.y) < .5) y = r.y; else { y += (r.y - y) * k; gliding = true; }
+    dispY.set(r.key, y);
+    if (y + r.h < v.y - 2 || y > v.y + H + 2) continue;
+    html += rowHtml(r, y, W, X);
+  }
+  C.rows.innerHTML = html;
+  C.rows.style.transform = `translateY(${(bh - v.y).toFixed(1)}px)`;
+  if (C.L.band && bh) { C.band.style.display = 'block'; C.band.style.height = bh + 'px'; C.band.innerHTML = C.L.band.rows.map(r => rowHtml(r, r.y + 4, W, X, true)).join(''); }
+  else C.band.style.display = 'none';
+  const nx = X(NOW), tl = X(TODAY), tr = X(TODAY + DAY);
+  C.now.style.display = nx >= 0 && nx <= W ? '' : 'none';
+  C.now.style.left = nx + 'px';
+  C.today.style.display = tr > 0 && tl < W ? '' : 'none';
+  C.today.style.left = tl + 'px'; C.today.style.width = Math.max(0, tr - tl) + 'px';
+  const total = C.L.H + 14;
+  if (total > H) {
+    const th = Math.max(28, H * H / total), top = bh + (v.y / (total - H)) * (H - 8 - th);
+    C.vbar.style.display = 'block'; C.vbar.firstChild.style.cssText = `top:${top}px;height:${th}px`;
+  } else C.vbar.style.display = 'none';
+  headerUpdate(t1);
+  markChart();
+}
+
+// The range sits in the middle of the head row; when it would come within 12px of ‹ 오늘 › or the
+// right-hand buttons, it goes back right after ‹ 오늘 ›.
+function fitHead() {
+  const head = document.querySelector('[data-hdr]');
+  if (!head) return;
+  const row = head.querySelector('.tc-row1').getBoundingClientRect(), nav = head.querySelector('[data-navbox]').getBoundingClientRect();
+  const ctl = head.querySelector('[data-ctl]').getBoundingClientRect(), w = head.querySelector('.tc-jump').offsetWidth, mid = row.left + row.width / 2;
+  head.classList.toggle('hdr-center', mid - w / 2 >= nav.right + 12 && mid + w / 2 <= ctl.left - 12);
+}
+
+// ----- Animation: wheel zoom (eased toward a target, around the mouse), moves, fling -----
+const anim = { zoom: null, move: null, fling: null, vy: null };
+let raf = 0, dirty = false;
+const kick = () => { dirty = true; if (!raf) raf = requestAnimationFrame(tick); };
+const ease = p => p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2;
+const frames = []; // per-frame zoom/pan values, read by the checks
+function tick() {
+  raf = 0;
+  if (!C) { anim.zoom = anim.move = anim.fling = anim.vy = null; return; }
+  const now = performance.now();
+  let more = false, toSettle = false;
+  const moving = !!(anim.zoom || anim.move || anim.fling || anim.vy) || gliding;
+  const z = anim.zoom;
+  if (z) {
+    const dt = Math.min(48, now - z.prev); z.prev = now;
+    const lp = Math.log(v.pph), lt = Math.log(z.target);
+    const nl = Math.abs(lt - lp) < 0.002 ? lt : lp + (lt - lp) * (1 - Math.exp(-dt / 85));
+    v.pph = Math.exp(nl); v.t0 = clampT(z.at - z.ax / ppm());
+    if (nl === lt) { anim.zoom = null; toSettle = true; } else more = true;
+  }
+  const m = anim.move;
+  if (m) {
+    const p = Math.min(1, (now - m.start) / m.dur), e = ease(p);
+    v.pph = Math.exp(m.lp0 + (m.lp1 - m.lp0) * e);
+    v.t0 = clampT(m.c0 + (m.c1 - m.c0) * e - C.w / 2 / ppm());
+    if (m.y1 != null) v.y = m.y0 + (m.y1 - m.y0) * e;
+    if (p >= 1) { if (m.settle) toSettle = true; anim.move = null; } else more = true;
+  }
+  const yv = anim.vy;
+  if (yv) {
+    const p = Math.min(1, (now - yv.start) / yv.dur);
+    v.y = yv.y0 + (yv.y1 - yv.y0) * ease(p);
+    if (p >= 1) anim.vy = null; else more = true;
+  }
+  const f = anim.fling;
+  if (f) {
+    const dt = Math.min(48, now - f.last); f.last = now;
+    v.t0 = clampT(v.t0 - f.vx * dt / ppm()); v.y = clampY(v.y - f.vy * dt);
+    const k = Math.exp(-dt / 260); f.vx *= k; f.vy *= k;
+    if (Math.abs(f.vx) < 0.015 && Math.abs(f.vy) < 0.015) { if (f.settle) toSettle = true; anim.fling = null; } else more = true;
+  }
+  v.y = clampY(v.y);
+  if (dirty || moving) { dirty = false; renderChart(); frames.push([now, v.pph, v.t0, v.y]); if (frames.length > 600) frames.shift(); }
+  if (toSettle && !drag) settle();
+  if ((more || gliding) && !raf) raf = requestAnimationFrame(tick);
+}
+function animateTo({ center, pph = v.pph, y = null }, dur = 420) {
+  anim.zoom = anim.fling = anim.vy = null;
+  anim.move = { start: performance.now(), dur, c0: v.t0 + spanMs() / 2, c1: center, lp0: Math.log(v.pph), lp1: Math.log(clamp(pph, MIN_PPH, MAX_PPH)), y0: v.y, y1: y == null ? null : clampY(y), settle: y == null || s.flow === 'view' };
+  kick();
+}
+// 오늘: now back where the default range puts it, at the current zoom.
+function goToday() {
+  const d = defaultView(), frac = (NOW - d.t0) / d.span, span = spanMs(), t0 = NOW - frac * span;
+  animateTo({ center: t0 + span / 2 });
+}
+function goToTask(id) {
+  const row = C.L.rows.find(r => r.items.some(i => i.t.id === id)), it = row && row.items.find(i => i.t.id === id);
+  if (!it) return;
+  const span = spanMs(), len = it.g.b - it.g.a;
+  const center = len < span * .7 ? (it.g.a + it.g.b) / 2 + (it.g.kind === 'bar' ? 0 : span * .12) : it.g.a + span * .35;
+  let y = null;
+  if (row.y < v.y || row.y + row.h > v.y + C.bodyH) y = row.y - C.bodyH / 2;
+  animateTo({ center, y });
+}
+// The panel's month: a picked day goes where the default range puts today.
+function goToDay(day) {
+  const d = defaultView(), frac = (TODAY - d.t0) / d.span, span = spanMs();
+  animateTo({ center: day - frac * span + span / 2 });
+}
+// ---------- Right panel (2.6.2: 캘린더 tab, 할 일 상세) ----------
+function miniMonth() {
+  const y = 2026, m = 11, first = new Date(y, m, 1), gs = addDays(first.getTime(), -first.getDay());
+  const weeks = Math.ceil((first.getDay() + new Date(y, m + 1, 0).getDate()) / 7);
+  const [a, b] = C ? visibleDays() : [TODAY - DAY, TODAY + 5 * DAY];
+  const marks = new Set();
+  TASKS.forEach(t => { if (t.done || t.end == null) return; for (let k = ds(t.start ?? t.end); k <= ds(t.end); k = addDays(k, 1)) marks.add(k); });
+  let cells = '';
+  for (let i = 0; i < weeks * 7; i++) {
+    const ms = addDays(gs, i), d = new Date(ms), wd = d.getDay();
+    const cls = ['tp-mm-c', d.getMonth() !== m && 'out', wd === 0 ? 'sun' : wd === 6 ? 'sat' : '', ms === TODAY && 'today', ms === s.calDay && 'picked', ms >= a && ms <= b && 'shown'];
+    cells += `<span class="${cls.filter(Boolean).join(' ')}" data-act="calday" data-day="${ms}"><b>${d.getDate()}</b>${marks.has(ms) ? '<i></i>' : ''}</span>`;
+  }
+  return `<div class="tp-mm"><div class="tp-mm-h"><span>${y}년 ${m + 1}월</span><span class="tp-mm-nav"><span class="tp-mm-arrow">${I.prev}</span><span class="tp-mm-arrow">${I.next()}</span></span></div>
+    <div class="tp-mm-g">${[...WD].map((w, i) => `<span class="tp-mm-w ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}${cells}</div></div>`;
+}
+function dayTm(t, day) {
+  if (ds(t.end) !== day) return { txt: `~${mdS(t.end)}`, kind: 'span' };
+  const endTxt = hasT(t.end) ? clockS(t.end) : '하루 끝';
+  if (!isPeriod(t)) return { txt: endTxt, kind: '' };
+  if (multiDay(t)) return { txt: `~${endTxt}`, kind: 'dl' };
+  return { txt: hasT(t.end) ? clockRange(t.start, t.end) : `${clockS(t.start)} ~ 하루 끝`, kind: 'd1' };
+}
+function calendarTab() {
+  const day = s.calDay, d = new Date(day);
+  const covers = t => t.end != null && (ds(t.end) === day || (isPeriod(t) && ds(t.start) <= day && day <= ds(t.end)));
+  const key = t => ds(t.end) === day ? t.end : t.start;
+  const list = TASKS.filter(covers).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || key(a) - key(b));
+  return `<div class="rp-box">${miniMonth()}</div>
+    <div class="rp-block-h">${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})${day === TODAY ? ' · 오늘' : ''}<span>${list.filter(t => !t.done).length}개 남음</span></div>
+    <div class="rp-box rp-agenda">${list.length ? list.map(t => { const m = dayTm(t, day), now = !t.done && isPeriod(t) && t.start <= NOW && NOW <= t.end;
+      return `<div class="rp-ai ${t.done ? 'done' : ''}" data-act="sel" data-tid="${t.id}"><span class="rp-tm ${isOver(t) ? 'over' : ''} ${now ? 'now' : ''}">${m.txt}</span><span class="rp-dot" style="background:${CATS[t.cat].color}"></span><span class="rp-nm">${esc(t.t)}</span></div>`; }).join('') : '<div class="rp-none">이날은 할 일이 없어요</div>'}</div>`;
+}
+const endDetail = ms => hasT(ms) ? `${ymd(ms)} ${clockL(ms)}` : `${ymd(ms)} · 하루 끝`;
+const startDetail = ms => hasST(ms) ? `${ymd(ms)} ${clockL(ms)}` : `${ymd(ms)} · 하루 시작`;
+function detail(t) {
+  const c = CATS[t.cat];
+  const dates = isPeriod(t)
+    ? `<div class="rp-prop"><span class="k">시작</span><span class="v">${startDetail(t.start)}</span></div><div class="rp-prop"><span class="k">끝</span><span class="v ${isOver(t) ? 'over' : ''}">${endDetail(t.end)}</span></div>`
+    : `<div class="rp-prop"><span class="k">기한</span><span class="v ${isOver(t) ? 'over' : ''}">${t.end == null ? '<span class="sub">없음</span>' : endDetail(t.end)}</span></div>`;
+  return `<div class="rp-dt-title"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button><div class="rp-title ${t.done ? 'done' : ''}">${esc(t.t)}</div><button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 20)}</button></div>
+    <div class="rp-box">${dates}<div class="rp-prop"><span class="k">반복</span><span class="v">${t.rep ? repName(t) : '<span class="sub">안 함</span>'}</span></div>
+      <div class="rp-prop"><span class="k">카테고리</span><span class="v"><span class="rp-chip"><span class="rp-dot" style="background:${c.color}"></span>${c.title}</span><span class="rp-chip">${I.plus(14)}</span></span></div></div>
+    <div class="rp-block-h">하위 할 일</div><div class="rp-box"><div class="rp-subt add"><i>${I.plus(14)}</i><span>하위 할 일 추가</span></div></div>
+    <div class="rp-block-h">메모</div><div class="rp-box rp-memo-box">${t.memo ? esc(t.memo) : '<span style="color:var(--faint)">메모를 적어 두세요</span>'}</div>
+    <div class="rp-memo-foot"><span class="n">${(t.memo || '').length} / 10,000</span></div>
+    <div class="rp-stamp"><span>만든 날 11월 20일 · 마지막 수정 오늘 오후 3:12</span></div>`;
+}
+function panel() {
+  const t = s.sel && task(s.sel);
+  return `<div class="home-panel"><div class="rp-tabs"><span class="rp-tab ${t ? 'on' : 'off'}">할 일 상세</span><span class="rp-tab ${t ? '' : 'on'}" data-act="unsel">캘린더</span>
+    ${t ? `<span class="rp-ic del" data-tip="할 일 삭제">${I.trash(16)}</span><span class="rp-x" data-act="unsel" data-tip="상세 닫기">${I.close(18)}</span>` : ''}</div>
+    <div class="rp-body">${t ? detail(t) : calendarTab()}</div></div>`;
+}
+// The task menu (TaskContextMenu), a stub: 열기 and 중요 work, the rest only close it.
+function menuHtml() {
+  if (!s.menu) return '';
+  const t = task(s.menu.tid), mi = (ic, lb, kb = '', cls = '', act = '') => `<div class="tp-mi ${cls}" data-act="mi" data-m="${act}"><span class="tp-mic">${ic}</span><span class="tp-lb">${lb}</span>${kb ? `<span class="tp-kb">${kb}</span>` : ''}</div>`;
+  return `<div class="tp-pop tp-menu" data-menu style="left:${s.menu.x}px;top:${s.menu.y}px">
+    ${mi(I.open, '열기', 'Enter', '', 'open')}<div class="tp-sp"></div><div class="tp-hd">기한</div>
+    ${mi(I.sun(15), '오늘')}${mi(I.week(15), '내일')}${t.end != null ? mi(I.later, '하루 미루기') + mi(I.later7, '일주일 미루기') : ''}${mi(I.week(15), '날짜 · 기간 정하기…')}${t.end != null ? mi(I.clear, '기한 없애기') : ''}${mi(I.bell, '알림', I.next(14))}
+    <div class="tp-sp"></div>${mi(I.star(t.imp, 15), t.imp ? '중요 해제' : '중요로 표시', '', '', 'imp')}${mi(I.tag, '카테고리', I.next(14))}${mi(I.copy, '복제')}
+    <div class="tp-sp"></div>${mi(I.trash(15), '삭제', 'Del', 'danger')}</div>`;
+}
+// ---------- View options (the sliders button; ListHeader SECTIONS + 완료 숨기기) ----------
+const SECTIONS = [
+  { head: '묶기', key: 'group', items: [['date', '날짜별'], ['none', '묶지 않기 (기한 순)']] },
+  { head: '기한 없음 묶음', key: 'noneTop', items: [[false, '맨 아래'], [true, '맨 위']] },
+  { head: '정렬 (묶음 안에서)', key: 'sort', items: [['due', '기한 순'], ['created', '생성일 순']] },
+  { head: '줄', key: 'density', items: [['normal', '보통 (두 줄)'], ['compact', '촘촘 (한 줄)']], toggle: ['showRemain', '남은 시간 보이기'] },
+];
+// With 계단 반복 the setting's first choice is the stairs themselves.
+const packChoices = () => [['task', s.flow === 'stair' ? '계단 반복' : '할 일마다 한 줄'], ['pack', '빈 자리에 채우기']];
+function viewMenu() {
+  if (!s.vm) return '';
+  const mark = (on, check) => check ? `<span class="pk-cbx ${on ? 'on' : ''}">${on ? I.tick() : ''}</span>` : '<span class="pk-rd"></span>';
+  const item = (on, l, act, k, val, check) => `<div class="tp-mi ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" data-v="${val}">${mark(on, check)}<span class="tp-lb">${l}</span></div>`;
+  // 설정 위치 = 보기 옵션: a timeline-only group on top (only in the timeline).
+  const tl = s.packAt === 'menu' ? `<div class="vm-g vm-tl is-new"><div class="tp-hd">타임라인 줄 배치<small>타임라인만</small></div>${packChoices().map(([val, l]) => item(s.pack === val, l, 'pack', 'pack', val)).join('')}</div>` : '';
+  return `<div class="tp-pop tp-menu tc-viewmenu" data-viewmenu>${tl}${SECTIONS.map(sec =>
+    `<div class="vm-g"><div class="tp-hd">${sec.head}</div>${sec.items.map(([val, l]) => item(s.prefs[sec.key] === val, l, 'vmset', sec.key, val)).join('')}${sec.toggle ? item(!!s.prefs[sec.toggle[0]], sec.toggle[1], 'vmset', sec.toggle[0], 'toggle', true) : ''}</div>`).join('')}
+    <div class="tp-sp"></div>${item(s.hideDone, '완료한 할 일 숨기기', 'vmset', 'hideDone', 'toggle', true)}</div>`;
+}
+// ---------- 설정 > 일반 (only what the mock needs) ----------
+const srow = (label, desc, ctrl, cls = '') => `<div class="settings-row ${cls}"><div class="settings-row__text"><div class="settings-row__label">${label}</div>${desc ? `<div class="settings-row__desc">${desc}</div>` : ''}</div><div class="settings-row__control">${ctrl}</div></div>`;
+const segCtl = (opts, cur, act = '') => `<div class="settings-segmented">${opts.map(([val, l]) => `<button class="${cur === val ? 'on' : ''}" ${act ? `data-act="${act}" data-v="${val}"` : ''}>${l}</button>`).join('')}</div>`;
+function settingsHtml() {
+  if (!s.settings) return '';
+  const menu = [['일반', I.gGen], ['데이터 및 보안', I.gData], ['시스템', I.gSys], ['계정', I.gAcc], ['정보', I.gInfo]];
+  return `<div class="set-wrap"><div class="set-scrim" data-act="setX"></div><div class="set-modal"><span class="set-close" data-act="setX">${I.close(18)}</span>
+    <aside class="settings-sidebar"><div class="settings-sidebar__title">설정</div><nav class="set-menu">${menu.map(([l, ic], i) => `<span class="set-mi ${i === 0 ? 'on' : ''}">${ic}<span>${l}</span></span>`).join('')}</nav></aside>
+    <main class="menu-content"><div class="settings-page"><header class="settings-page__head"><h2>일반</h2><p>앱의 기본 동작을 정합니다.</p></header>
+      <div class="settings-card">
+        ${srow('시작할 때 보기', '앱을 열면 처음 보여 줄 화면', segCtl([['l', '목록'], ['c', '캘린더'], ['t', '타임라인']], 'l'))}
+        ${srow('주 시작 요일', '캘린더의 첫 번째 열', segCtl([[0, '일요일'], [1, '월요일']], 0))}
+        ${s.packAt === 'settings' ? srow('타임라인 줄 배치', '할 일마다 한 줄, 또는 시간이 겹치지 않으면 한 줄에 여러 개', segCtl(packChoices(), s.pack, 'pack'), 'set-pack is-new') : ''}
+        ${srow('시각 형식', '오후 3시 / 15시', segCtl([['12', '12시간'], ['24', '24시간']], '12'))}
+        ${srow('업데이트 후 변경 내용 보기', '새 버전으로 바뀐 뒤 처음 열 때 바뀐 점을 창으로 보여 줘요.', '<span class="settings-toggle on"></span>')}
+      </div></div></main></div></div>`;
+}
+const mainWin = () => `<div class="win" style="width:${s.winW}px;height:${s.winH}px">${topBar()}<div class="body">${sidebar()}${waterfall()}<div class="splitter"></div>${panel()}</div>${settingsHtml()}</div>
+  <div class="win-cap"><span class="win-wgrip" data-wgrip title="두 번 누르면 1440px">⟷ 창 ${s.winW} × ${s.winH} · 좌우로 끌어서 너비 바꾸기</span></div>`;
+
+// ---------- Notes ----------
+const closePops = () => { s.vm = false; s.settings = false; s.menu = null; };
+// How many 계단 lanes the chart holds at a size (the plot's height less that size's axis).
+function lanesAt(key, lanes = s.lanes) {
+  const plotH = C ? C.bodyH + AXH : 1024, ax = (s.axis === 'scale' ? AXES[key] : AXES.s0).h + 1;
+  return lanesCap(Math.max(6, Math.floor((plotH - ax - 8) / SIZES[key].row)), lanes);
+}
+const sizeTxt = key => { const z = SIZES[key]; return `줄 ${z.row} · 막대 ${z.bar} · 이름 ${z.font}px · "하루" ${z.chipH}px/${z.chipFs}px · 반복 아이콘 ${z.ic} · 바깥 이름 간격 ${z.gap} · 둥글기 ${z.rb}/${z.rt} · 기한 막대 최소 ${z.tailMin}. 이 창에서 계단 ${lanesAt(key)}줄`; };
+const OPTS = [
+  { key: 'size', title: '타임라인 항목 크기', at: '.wf-body', sim: true, show: () => closePops(),
+    items: [['s0', '기존 (2.6.3)', '', 'old'], ['s10', '+10%', ''], ['s15', '+15%', '', 'rec'], ['s20', '+20%', '']], desc: (val, i) => sizeTxt(val) + (val === 's15' ? '. 요청하신 크기, 이름 13px이 목록 메타 글자(12~13px)와 비슷해짐' : '') },
+  { key: 'axis', title: '위쪽 날짜 줄(축) 글자', at: '.wf-axis',
+    items: [['old', '기존 (날짜 15px · 요일 12.5px · 시각 11px, 높이 46)', '항목만 커지고 축은 그대로. 시각 글자(11px)가 이름(13px)보다 작아짐', 'old'],
+      ['scale', '항목과 같이 키움', '', 'rec']], desc: (val) => val === 'scale' ? `같은 비율로: 날짜 ${AXES[s.size].b}px · 요일 ${AXES[s.size].fs}px · 시각 · 지금 ${AXES[s.size].sm}px, 높이 ${AXES[s.size].h}. "글자 전부"라는 요청에 맞고, 날짜 > 이름 > 시각 크기 순서가 그대로 유지됨` : null },
+  { key: 'today', title: '오늘 표시', at: '.wf-todayedge, .ax-d.today',
+    items: [['old', '기존', '칸 #6294ff 5%(0e) + 막대 위 덮개 3%(07) + 양 옆 1px 선 25%(40)', 'old'],
+      ['midSoft', '가운데 진하게 · 옅게', '#6294ff 가운데 9%(17) → 양 끝 0%, 선 없음, 막대 아래'],
+      ['midMed', '가운데 진하게 · 중간', '#6294ff 가운데 15%(26) → 양 끝 0%, 선 없음, 막대 아래'],
+      ['edgeSoft', '양 옆 진하게 · 옅게', '#6294ff 양 끝 15%(26) → 안쪽 25%에서 0%, 선 없음, 막대 아래. 칸 경계는 보이되 딱딱한 선이 없고, 가운데가 비어 지금 선 · 막대가 또렷함', 'rec'],
+      ['edgeMed', '양 옆 진하게 · 중간', '#6294ff 양 끝 25%(40) → 안쪽 25%에서 0%, 선 없음, 막대 아래']] },
+];
+const simRow = () => `<div class="n-sim">해 보기:<button data-sim="sparse" class="${s.data === 'sparse' ? 'on' : ''}">드문 2주 (스크린샷)</button><button data-sim="dense" class="${s.data === 'dense' ? 'on' : ''}">촘촘한 6주</button><button data-sim="tall" class="${s.winH0 === 1290 ? 'on' : ''}">창 1440 × 1290</button><button data-sim="small" class="${s.winH0 === 880 ? 'on' : ''}">1280 × 880</button></div>`;
+const comments = {};
+const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
+function notes() {
+  return `<aside class="notes">
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
+    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? simRow() : ''}${o.items.map(([val, nm, dsc, tag]) =>
+      `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc((o.desc && o.desc(val)) || dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
+    <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
+  </aside>`;
+}
+const grow = el => { const box = el.closest('.n-scroll'), top = box ? box.scrollTop : 0; el.style.height = 'auto'; el.style.height = el.scrollHeight + (el.offsetHeight - el.clientHeight) + 'px'; if (box) box.scrollTop = top; };
+
+// ---------- Render ----------
+const maxWinH = () => Math.max(600, innerHeight - 32 - 22);
+function render() {
+  const a = document.activeElement, fk = a && a.dataset && a.dataset.fk ? [a.dataset.fk, a.selectionStart, a.selectionEnd] : null;
+  const keepN = document.querySelector('.n-scroll')?.scrollTop ?? 0;
+  s.winH = Math.min(s.winH0, maxWinH());
+  applySize();
+  document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}${menuHtml()}${viewMenu()}`;
+  const ns = document.querySelector('.n-scroll'); if (ns) ns.scrollTop = keepN;
+  document.querySelectorAll('.n-cm').forEach(grow);
+  lastHead = ''; lastShown = '';
+  setupChart();
+  renderChart();
+  if (gliding) kick();
+  const menu = document.querySelector('[data-menu]');
+  if (menu) { const r = menu.getBoundingClientRect(); menu.style.left = Math.min(r.left, innerWidth - r.width - 8) + 'px'; menu.style.top = Math.max(8, Math.min(r.top, innerHeight - r.height - 8)) + 'px'; }
+  // The view options open under their button, right edges lined up (bottom-end, 4px).
+  const vm = document.querySelector('[data-viewmenu]'), btn = document.querySelector('[data-vmbtn]');
+  if (vm && btn) { const r = btn.getBoundingClientRect(); vm.style.left = (r.right - vm.offsetWidth) + 'px'; vm.style.top = (r.bottom + 4) + 'px'; }
+  document.body.classList.toggle('show-new', s.showNew);
+  markHot();
+  if (fk) { const el = document.querySelector(`[data-fk="${fk[0]}"]`); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fk[1], fk[2]); } catch (e) {} } }
+}
+
+// ---------- Events ----------
+document.addEventListener('click', e => {
+  if (e.target.closest('.opt-pop') || document.body.classList.contains('shift-on')) return;
+  const a = e.target.closest('.win [data-act], [data-menu] [data-act], [data-viewmenu] [data-act]');
+  if (!a) return;
+  const k = a.dataset.act;
+  if (k === 'nav') { const d = +a.dataset.d; if (d === 0) goToday(); else animateTo({ center: v.t0 + spanMs() / 2 + d * (e.shiftKey ? 7 : 1) * DAY }, 380); return; }
+  if (k === 'sel') s.sel = a.dataset.tid;
+  else if (k === 'unsel') s.sel = null;
+  else if (k === 'ck') { e.stopPropagation(); const t = task(a.dataset.tid); t.done = !t.done; }
+  else if (k === 'star') { const t = task(a.dataset.tid); t.imp = !t.imp; }
+  else if (k === 'calday') { s.calDay = +a.dataset.day; render(); goToDay(s.calDay); return; }
+  else if (k === 'mi') { const t = task(s.menu.tid); if (a.dataset.m === 'open') s.sel = t.id; if (a.dataset.m === 'imp') t.imp = !t.imp; s.menu = null; }
+  else if (k === 'vm') { s.vm = !s.vm; s.menu = null; }
+  else if (k === 'vmset') { const key = a.dataset.k; if (key === 'hideDone') s.hideDone = !s.hideDone; else if (a.dataset.v === 'toggle') s.prefs[key] = !s.prefs[key]; else s.prefs[key] = a.dataset.v === 'true' ? true : a.dataset.v === 'false' ? false : a.dataset.v; }
+  else if (k === 'pack') { s.pack = a.dataset.v; pendingFollow = true; }
+  else if (k === 'gear') { s.settings = true; s.vm = false; }
+  else if (k === 'setX') s.settings = false;
+  render();
+});
+
+// Drag: move in time and over the rows (the name column and the scroll thumb move the rows only),
+// with a fling on release; a press without a move opens the task (or jumps to an arrow's task).
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  if (s.menu && !e.target.closest('[data-menu]')) { s.menu = null; render(); return; }
+  if (s.vm && !e.target.closest('[data-viewmenu], [data-vmbtn]')) { s.vm = false; render(); return; }
+  if (e.button !== 0 || shiftOn || !C) return;
+  const area = e.target.closest('.wf-plot');
+  if (!area) return;
+  e.preventDefault();
+  anim.zoom = anim.move = anim.fling = anim.vy = null;
+  const mode = e.target.closest('[data-vbar]') ? 'vbar' : 'pan';
+  drag = { mode, x0: e.clientX, y0: e.clientY, t0: v.t0, vy0: v.y, moved: false, tid: e.target.closest('[data-tid]')?.dataset.tid, go: e.target.closest('[data-goto]')?.dataset.goto, hist: [[performance.now(), e.clientX, e.clientY]] };
+});
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+  if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+  if (!drag.moved) { drag.moved = true; C.wf.classList.add('dragging'); if (drag.mode === 'vbar') C.wf.classList.add('vdrag'); hideTip(); }
+  if (drag.mode === 'vbar') { const total = C.L.H + 14, H = C.bodyH, th = Math.max(28, H * H / total); v.y = clampY(drag.vy0 + dy * (total - H) / (H - 8 - th)); }
+  else { if (drag.mode === 'pan') v.t0 = clampT(drag.t0 - dx / ppm()); v.y = clampY(drag.vy0 - dy); }
+  drag.hist.push([performance.now(), e.clientX, e.clientY]); if (drag.hist.length > 6) drag.hist.shift();
+  kick();
+});
+addEventListener('pointerup', e => {
+  const d = drag; drag = null;
+  if (!d || !C) return;
+  C.wf.classList.remove('dragging', 'vdrag');
+  if (!d.moved) { if (d.go) goToTask(d.go); else if (d.tid) { s.sel = d.tid; render(); } return; }
+  const h = d.hist, a = h[0], b = h[h.length - 1], dt = b[0] - a[0];
+  const horiz = d.mode === 'pan' && Math.abs(e.clientX - d.x0) > Math.abs(e.clientY - d.y0);
+  if (d.mode !== 'vbar' && dt > 0 && performance.now() - b[0] < 90) {
+    anim.fling = { vx: d.mode === 'pan' ? (b[1] - a[1]) / dt : 0, vy: (b[2] - a[2]) / dt, last: performance.now(), settle: horiz };
+    kick();
+  } else if (horiz) settle();
+});
+// Wheel: zoom around the mouse (eased); a sideways scroll (trackpad) moves in time.
+let wheelSettle = 0;
+document.addEventListener('wheel', e => {
+  const area = e.target.closest('.wf-plot');
+  if (!area || !C) return;
+  e.preventDefault();
+  if (shiftOn) return;
+  let dy = e.deltaY, dx = e.deltaX;
+  if (e.deltaMode === 1) { dy *= 16; dx *= 16; } else if (e.deltaMode === 2) { dy *= 400; dx *= 400; }
+  anim.move = anim.fling = anim.vy = null;
+  if (Math.abs(dx) > Math.abs(dy)) { v.t0 = clampT(v.t0 + dx / ppm()); kick(); clearTimeout(wheelSettle); wheelSettle = setTimeout(settle, 160); return; }
+  const r = C.plot.getBoundingClientRect(), ax = clamp(e.clientX - r.left, 0, C.w);
+  const z = anim.zoom || { target: v.pph, prev: performance.now() - 16 };
+  z.target = clamp(z.target * Math.exp(-clamp(dy, -400, 400) * 0.0016), MIN_PPH, MAX_PPH);
+  z.ax = ax; z.at = v.t0 + ax / ppm();
+  anim.zoom = z; kick();
+}, { passive: false });
+// Right-click: the task menu on a task; nothing on the empty chart.
+document.addEventListener('contextmenu', e => {
+  if (!e.target.closest('.win')) return;
+  const el = e.target.closest('.win [data-tid]');
+  if (e.target.closest('.wf, .tv-cols') || el) e.preventDefault();
+  if (!el || shiftOn) return;
+  s.menu = { x: e.clientX + 2, y: e.clientY + 2, tid: el.dataset.tid };
+  render();
+});
+addEventListener('resize', () => render());
+
+// App tooltips ([data-tip]).
+const tipEl = document.getElementById('tip');
+let tipTimer = 0, tipAt = null;
+const hideTip = () => { clearTimeout(tipTimer); tipEl.classList.remove('on'); tipAt = null; };
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('.win [data-tip]');
+  if (el === tipAt) return;
+  hideTip();
+  if (!el || document.body.classList.contains('shift-on') || drag) return;
+  tipAt = el;
+  tipTimer = setTimeout(() => {
+    if (!el.isConnected || drag) return;
+    tipEl.textContent = el.dataset.tip; tipEl.classList.add('on');
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth;
+    tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, r.left + r.width / 2 - w / 2)) + 'px';
+    tipEl.style.top = (r.bottom + 6) + 'px';
+  }, 350);
+});
+
+// ---------- Shift + hover pickers and the notes ----------
+function choose(o, val) {
+  s[o.key] = val;
+  s.menu = null;
+  if (o.show) o.show();
+  render();
+}
+let shiftOn = false;
+// The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
+const PRIO = ['today', 'axis', 'size'];
+function markOpts(root) {
+  for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
+}
+function markChart() { if (C) markOpts(C.wf); }
+function markHot() {
+  document.querySelectorAll('.pieces .hot').forEach(el => el.classList.remove('hot'));
+  document.querySelectorAll('.pieces [data-opts]').forEach(el => delete el.dataset.opts);
+  markOpts(document);
+  if (!shiftOn) return;
+  document.querySelectorAll('.win *').forEach(el => {
+    if (el.dataset.opts) return;
+    const cs = getComputedStyle(el);
+    if (el.matches('input, button') || cs.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer') el.classList.add('hot');
+  });
+}
+// Shift + hover opens the candidates where the mouse is; it stays open when the mouse moves onto
+// it or Shift is released; a click elsewhere, Esc or another area closes it.
+const optPop = document.getElementById('optpop');
+let optAt = null;
+const hideOpt = () => { optPop.classList.remove('on'); optAt = null; optPop.dataset.o = ''; };
+function showOpt(el, x, y) {
+  const i = +el.dataset.opts, o = OPTS[i]; optAt = el;
+  optPop.innerHTML = '<b>' + (i + 1) + '. ' + o.title + '</b>' + o.items.map(([val, nm, , tag]) => '<button class="' + (s[o.key] === val ? 'on' : '') + '" data-v="' + val + '">' + esc(nm) + badges(tag) + '</button>').join('');
+  optPop.dataset.o = i; optPop.classList.add('on');
+  const w = optPop.offsetWidth, h = optPop.offsetHeight;
+  optPop.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - 12)) + 'px';
+  optPop.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - 12)) + 'px';
+}
+(() => {
+  const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); if (on) hideTip(); markHot(); };
+  document.addEventListener('keydown', e => { if (e.key === 'Shift') setShift(true); if (e.key === 'Escape') { hideOpt(); if (s.menu) { s.menu = null; render(); } } });
+  document.addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); });
+  window.addEventListener('blur', () => setShift(false));
+  document.addEventListener('mousemove', e => {
+    if (!e.shiftKey || optPop.contains(e.target) || drag) return;
+    if (!shiftOn) setShift(true);
+    const tc = document.querySelector('[data-today][data-opts]'), r = tc && tc.style.display !== 'none' ? tc.getBoundingClientRect() : null;
+    const own = e.target.closest('.pieces [data-opts]');
+    const el = own && own.matches('.wf-bar, .wf-tail, .wf-lbl') ? own : (r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom ? tc : null) || own;
+    if (!el || el === optAt) return;
+    // Same decision (a chart frame re-draws its items): keep the open one where it is.
+    if (optPop.classList.contains('on') && optPop.dataset.o === el.dataset.opts) optAt = el;
+    else showOpt(el, e.clientX, e.clientY);
+  });
+  document.addEventListener('pointerdown', e => { if (optAt && !optPop.contains(e.target)) hideOpt(); }, true);
+  optPop.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    e.stopPropagation();
+    const i = +optPop.dataset.o, x = parseFloat(optPop.style.left) + 12, y = parseFloat(optPop.style.top) + 12;
+    choose(OPTS[i], b.dataset.v);
+    const el = document.querySelector('.pieces [data-opts="' + i + '"]');
+    if (el) showOpt(el, x, y); else hideOpt();
+  });
+})();
+document.addEventListener('input', e => { if (e.target.matches('.n-cm')) { comments[e.target.dataset.cm] = e.target.value; grow(e.target); } });
+document.addEventListener('click', e => {
+  if (e.target.closest('.n-cm')) return;
+  const row = e.target.closest('.n-row');
+  if (!row) return;
+  const o = OPTS[+row.dataset.no];
+  if (row.classList.contains('on')) render(); else choose(o, row.dataset.v);
+  const f = document.querySelector(`.n-cm[data-cm="${row.dataset.no}:${row.dataset.v}"]`);
+  if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
+});
+function resultText() {
+  if (!OPTS.length) return 'PC 2.6.3 타임라인(워터폴) 시안 (확정)\n정할 것은 모두 정했어요.';
+  return 'PC 2.7.0 타임라인 크기 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+}
+document.addEventListener('click', e => {
+  const copy = e.target.closest('[data-ncopy]');
+  if (!copy) return;
+  const text = resultText();
+  const done = () => { copy.textContent = '복사됨'; copy.classList.add('done'); setTimeout(() => { copy.textContent = '결과 복사'; copy.classList.remove('done'); }, 1400); };
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+});
+document.addEventListener('change', e => { if (e.target.matches('[data-nnew]')) { s.showNew = e.target.checked; render(); } });
+const at2 = (m, d, h, mi = 0) => new Date(m >= 11 ? 2026 : 2027, m - 1, d, h, mi).getTime();
+const end2 = (m, d) => new Date(m >= 11 ? 2026 : 2027, m - 1, d, 23, 59, 59).getTime();
+const day2 = (m, d) => new Date(m >= 11 ? 2026 : 2027, m - 1, d).getTime();
+// 드문 2주: 24 tasks in November (done; they move the stairs on), 7 in the two weeks shown, 3 later.
+const SPARSE = (() => {
+  const names = [['work', '주간 보고'], ['home', '장보기'], ['study', '영어 회화 수업'], ['gym', '헬스 PT'], ['work', '코드 리뷰'], ['home', '세탁소 맡기기'], ['study', '독서 모임'], ['work', '1:1 미팅']];
+  const list = [];
+  for (let k = 0; k < 24; k++) { const [cat, t] = names[k % names.length], d = 4 + k; list.push(k % 3 === 1 ? { id: 'p' + k, t, cat, start: at2(11, d, 10), end: at2(11, d, 12), done: true } : { id: 'p' + k, t, cat, end: at2(11, d, 9 + (k % 9)), done: k !== 20 }); }
+  return list.concat([
+    { id: 's1', t: '디자인 리뷰', cat: 'work', start: at2(12, 1, 14), end: at2(12, 1, 17) },
+    { id: 's2', t: '주간 보고', cat: 'work', end: at2(12, 2, 17) },
+    { id: 's3', t: '고객사 미팅', cat: 'work', start: at2(12, 3, 10), end: at2(12, 3, 12), imp: true },
+    { id: 's4', t: '분리수거', cat: 'home', end: end2(12, 5), rep: 'week' },
+    { id: 's5', t: '부모님 댁 저녁', cat: 'home', end: at2(12, 6, 18) },
+    { id: 's6', t: '연말 결산 준비', cat: 'work', start: day2(12, 7), end: end2(12, 18) },
+    { id: 's7', t: '팀 워크숍', cat: 'work', start: day2(12, 9), end: end2(12, 10) },
+    { id: 's8', t: '자격증 필기 시험', cat: 'study', end: at2(12, 19, 9), imp: true },
+    { id: 's9', t: '겨울 휴가', cat: 'home', start: day2(12, 24), end: end2(12, 31) },
+    { id: 's10', t: '읽을 책 목록 정리', cat: 'study', end: null },
+  ]);
+})();
+// 촘촘한 6주: 11/23 ~ 1/3, about four a weekday and one or two a weekend day, five long periods.
+const DENSE = (() => {
+  let seed = 11;
+  const rnd = () => { seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const pick = a => a[Math.floor(rnd() * a.length)];
+  const NAMES = { work: ['주간 보고', '고객사 메일 회신', '코드 리뷰', '스프린트 회고', '예산안 검토', '1:1 미팅', '릴리스 점검', '채용 면접'], home: ['장보기', '세탁소', '은행 업무', '병원 예약', '택배 반품', '대청소', '관리비 납부'], study: ['영어 회화', '알고리즘 풀이', '독서 모임', '온라인 강의'], gym: ['헬스 PT', '러닝 5km', '요가', '수영'] };
+  const list = [['연말 결산 준비', 'work', day2(11, 23), end2(12, 11)], ['이사 준비', 'home', day2(11, 29), end2(12, 6)], ['신규 서비스 기획', 'work', day2(12, 8), end2(12, 30)], ['헬스 챌린지', 'gym', day2(12, 1), end2(12, 31)], ['겨울 휴가', 'home', day2(12, 24), end2(12, 31)]].map(([t, cat, start, end], k) => ({ id: 'dl' + k, t, cat, start, end }));
+  let n = 0;
+  for (let d = day2(11, 23); d <= day2(1, 3); d = addDays(d, 1)) {
+    const we = [0, 6].includes(new Date(d).getDay()), cnt = we ? 1 + (rnd() < .5 ? 1 : 0) : 3 + (rnd() < .6 ? 1 : 0);
+    for (let k = 0; k < cnt; k++) {
+      const cat = pick(Object.keys(NAMES)), t = pick(NAMES[cat]), r = rnd(), h = 8 + Math.floor(rnd() * 12);
+      const x = r < .55 ? { end: new Date(d).setHours(h, rnd() < .3 ? 30 : 0, 0, 0) } : r < .85 ? { start: new Date(d).setHours(h, 0, 0, 0), end: new Date(d).setHours(Math.min(23, h + 1 + Math.floor(rnd() * 2)), 0, 0, 0) } : { end: new Date(d).setHours(23, 59, 59, 0) };
+      Object.assign(x, { id: 'dg' + n++, t, cat }); if (rnd() < .07) x.imp = true; if (x.end < NOW && rnd() > .1) x.done = true;
+      list.push(x);
+    }
+  }
+  return list;
+})();
+function useData(k) { s.data = k; TASKS.length = 0; (k === 'dense' ? DENSE : SPARSE).forEach(t => TASKS.push({ ...t })); s.sel = null; }
+document.addEventListener('click', e => {
+  const sim = e.target.closest('[data-sim]'); if (!sim) return;
+  const k = sim.dataset.sim;
+  if (k === 'sparse' || k === 'dense') useData(k);
+  else if (k === 'tall') { s.winW = 1440; s.winH0 = 1290; } else { s.winW = 1280; s.winH0 = 880; }
+  pendingFollow = true; render();
+});
+useData('sparse');
+render();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { twCache.clear(); render(); });
+
+// The window's width (the grip under it): the head shows its narrow layout below about 1215px.
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest('[data-wgrip]'); if (!g) return;
+  e.preventDefault();
+  const x0 = e.clientX, w0 = s.winW;
+  const move = ev => { const w = Math.round(Math.max(1180, Math.min(1440, w0 + ev.clientX - x0))); if (w !== s.winW) { s.winW = w; render(); } };
+  const up = () => { removeEventListener('pointermove', move); removeEventListener('pointerup', up); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up);
+});
+document.addEventListener('dblclick', e => { if (e.target.closest('[data-wgrip]')) { s.winW = 1440; render(); } });
+</script>
+</body>
+</html>
