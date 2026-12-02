@@ -20,7 +20,7 @@ EC2 호스트 한 대에서 Docker Compose(프로젝트 이름 `thread`)로 서�
 | --- | --- | --- | --- |
 | `mysql` | MySQL 8.0. API와 RMS가 같은 DB를 쓴다 | `127.0.0.1:3309` (SSH 터널 접속용) | `mysql-data` |
 | `redis` | 로그인 세션(refresh token 회전·폐기) | 없음 | `redis-data` |
-| `app-server` | Go API. 인증, v3 암호문 동기화 | `4033` (`https://api.threadapp.kr`) | 없음 |
+| `app-server` | Go API. 인증, v3 암호문 동기화, 암호화 사진 저장 | `4033` (`https://api.threadapp.kr`) | `api-blobs`(암호화 사진 파일, DB 백업에 포함되지 않음) |
 | `rms` | 릴리스 관리 서버. 구 방식 릴리스와 `/tuf/` 서명 저장소 | `4034` (`https://rms.threadapp.kr`) | `rms-releases`, `rms-tuf`(읽기 전용 마운트) |
 | `site` | 공개 웹사이트 | `3000` (`https://site.threadapp.kr`) | 없음 |
 | `admin-site` | 관리자 웹 | `3001` | 없음 |

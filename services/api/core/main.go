@@ -9,6 +9,7 @@ import (
 	"thread_api/controllers"
 	"thread_api/libs/crypto"
 	"thread_api/log"
+	"thread_api/service/blob"
 	"thread_api/service/database"
 	"thread_api/service/database/migrations"
 	"thread_api/service/pairing"
@@ -70,6 +71,21 @@ func main() {
 		os.Exit(-1)
 	}
 
+	// Encrypted photo blobs (#114) are files in BLOB_STORAGE_DIR, at most
+	// BLOB_STORAGE_LIMIT_BYTES of ciphertext per vault.
+	blobLimit := blob.DefaultLimit
+	if raw := os.Getenv("BLOB_STORAGE_LIMIT_BYTES"); raw != "" {
+		blobLimit, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || blobLimit < blob.MaxBytes {
+			log.Error("Invalid BLOB_STORAGE_LIMIT_BYTES value: ", raw)
+			os.Exit(-1)
+		}
+	}
+	blobDir := os.Getenv("BLOB_STORAGE_DIR")
+	if blobDir == "" {
+		blobDir = blob.DefaultDir
+	}
+
 	// Initialize Jwt
 	crypto.Initialize()
 
@@ -96,7 +112,15 @@ func main() {
 	database.InMemoryDB = redisDB
 	controllers.UseSessions(session.NewRedis(redisDB.Client()))
 	controllers.UsePairing(pairing.NewRedis(redisDB.Client()))
-	controllers.UseAccountDeletion(database.DB.DB)
+
+	// Sync keeps working when the blob folder is not writable; blob requests
+	// fail until it is fixed.
+	blobs := blob.New(database.DB.DB, blobDir, blobLimit)
+	if err := blobs.Prepare(); err != nil {
+		log.Error("Blob storage unavailable: ", err)
+	}
+	controllers.UseBlobs(blobs)
+	controllers.UseAccountDeletion(database.DB.DB, blobs)
 
 	// TODO :: check redis connection
 

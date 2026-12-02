@@ -72,6 +72,7 @@ func (a fixtureAccount) statements() []string {
 			q("INSERT INTO encrypted_receipts(vault_id,device_id,mutation_id,counter,request_digest,result) VALUES('%s','device-%s','mutation',1,REPEAT('q',32),'SYNTHETIC')", v, u),
 			q("INSERT INTO encrypted_snapshots(id,vault_id,epoch,seq,membership_head,manifest_digest,object_count,expires_at) VALUES('%s','%s','1',1,REPEAT('b',32),REPEAT('m',32),1,1)", snap, v),
 			q("INSERT INTO encrypted_snapshot_objects(snapshot_id,object_id,version,seq,deleted,operation_index,vault_id,record_digest) VALUES('%s','object',1,1,0,0,'%s',REPEAT('r',32))", snap, v),
+			q("INSERT INTO vault_blobs(vault_id,blob_id,byte_size,sha256,created_at_ms,device_id) VALUES('%s',REPEAT('f',32),1,REPEAT('h',32),1,'device-%s')", v, u),
 		)
 		if a.phase != "" {
 			m := "migration-" + u
@@ -185,8 +186,17 @@ func take(t *testing.T, ctx context.Context, db *sql.DB, scopes map[string]scope
 	return c
 }
 
+// removedVaults records the vaults whose files a delete removed.
+type removedVaults []string
+
+func (r *removedVaults) RemoveVault(vaultID string) error {
+	*r = append(*r, vaultID)
+	return nil
+}
+
 func TestMySQLDeleteAccount(t *testing.T) {
 	db, ctx := fixture(t)
+	removed := &removedVaults{}
 	scopes := map[string]scope{}
 	for _, account := range fixtureAccounts {
 		scopes[account.uid] = scopeOf(t, ctx, db, account.uid)
@@ -203,8 +213,11 @@ func TestMySQLDeleteAccount(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "INSERT INTO blocks(uid,block_hash,block_number,tx_hash) VALUES('fixture-b','cross',2,'hash-fixture-a')"); err != nil {
 		t.Fatal(err)
 	}
-	if err := Delete(ctx, db, "fixture-a"); err == nil {
+	if err := DeleteWithFiles(ctx, db, "fixture-a", removed); err == nil {
 		t.Fatal("delete ignored a foreign reference")
+	}
+	if len(*removed) != 0 {
+		t.Fatal("files removed for a failed delete")
 	}
 	if count(t, ctx, db, "SELECT COUNT(*) FROM tasks WHERE user_id=1")+count(t, ctx, db, "SELECT COUNT(*) FROM encrypted_objects WHERE vault_id='vault-fixture-a'") != 2 {
 		t.Fatal("failed delete was not rolled back")
@@ -213,8 +226,11 @@ func TestMySQLDeleteAccount(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := Delete(ctx, db, "fixture-a"); err != nil {
+	if err := DeleteWithFiles(ctx, db, "fixture-a", removed); err != nil {
 		t.Fatal("delete", err)
+	}
+	if len(*removed) != 1 || (*removed)[0] != "vault-fixture-a" {
+		t.Fatal("vault files not removed", *removed)
 	}
 	after := take(t, ctx, db, scopes)
 	for _, target := range targets {
@@ -234,7 +250,7 @@ func TestMySQLDeleteAccount(t *testing.T) {
 
 	// Repeating it, or deleting an account that never existed, has nothing to do.
 	for _, uid := range []string{"fixture-a", "unknown"} {
-		if err := Delete(ctx, db, uid); err != nil {
+		if err := DeleteWithFiles(ctx, db, uid, removed); err != nil {
 			t.Fatal("repeat", uid, err)
 		}
 	}
@@ -244,9 +260,13 @@ func TestMySQLDeleteAccount(t *testing.T) {
 
 	// The other modes: v2 only, pending vault, login only (on an install without admin_master).
 	for _, uid := range []string{"fixture-c", "fixture-d"} {
-		if err := Delete(ctx, db, uid); err != nil {
+		if err := DeleteWithFiles(ctx, db, uid, removed); err != nil {
 			t.Fatal(uid, err)
 		}
+	}
+	// Only accounts that still had a vault have files to remove.
+	if len(*removed) != 2 || (*removed)[1] != "vault-fixture-d" {
+		t.Fatal("vault files", *removed)
 	}
 	if _, err := db.ExecContext(ctx, "DROP TABLE admin_master"); err != nil {
 		t.Fatal(err)

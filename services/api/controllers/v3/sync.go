@@ -39,6 +39,9 @@ func UseRouter(r *gin.Engine) {
 	if pairingStore != nil {
 		RegisterPairing(r, pairingStore, secret)
 	}
+	if blobStore != nil {
+		RegisterBlobs(r, blobStore, secret)
+	}
 }
 
 var pairingStore pairing.Store

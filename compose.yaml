@@ -58,8 +58,12 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-replace-with-a-different-long-random-refresh-secret}
       JWT_REFRESH_EXPIRE: ${JWT_REFRESH_EXPIRE:-7d}
       USE_HTTPS: ${USE_HTTPS:-false}
+      BLOB_STORAGE_DIR: /app/data/blobs
+      BLOB_STORAGE_LIMIT_BYTES: ${BLOB_STORAGE_LIMIT_BYTES:-1073741824}
     ports:
       - "127.0.0.1:${APP_SERVER_PORT:-4033}:4033"
+    volumes:
+      - api-blobs:/app/data/blobs
     depends_on:
       mysql:
         condition: service_healthy
@@ -127,5 +131,6 @@ services:
 volumes:
   mysql-data:
   redis-data:
+  api-blobs:
   rms-releases:
   rms-tuf:

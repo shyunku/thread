@@ -38,4 +38,5 @@ var Server = []Migration{
 	vaultVerificationV10(),
 	encryptedRecordsV11(),
 	encryptedRecordsV12(),
+	encryptedBlobsV13(),
 }

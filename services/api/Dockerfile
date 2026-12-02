@@ -13,6 +13,8 @@ RUN apk add --no-cache tzdata \
     && adduser -S thread -G thread
 WORKDIR /app
 COPY --from=builder /out/thread-api ./thread-api
+# Encrypted photo blobs. A new named volume takes this folder's owner.
+RUN mkdir -p /app/data/blobs && chown -R thread:thread /app/data
 USER thread
 
 EXPOSE 4033

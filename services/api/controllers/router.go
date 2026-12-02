@@ -30,10 +30,16 @@ func UsePairing(store pairing.Store) {
 	v3.SetPairingStore(store)
 }
 
-// UseAccountDeletion enables POST /v1/auth/account/delete. After the database
-// delete it clears the account's pairing session and ends its event streams.
-func UseAccountDeletion(db *sql.DB) {
-	v1.Accounts = accountdelete.Deleter{DB: db}
+// UseBlobs enables the encrypted photo blob routes (/v3/blobs).
+func UseBlobs(store v3.BlobStore) {
+	v3.SetBlobStore(store)
+}
+
+// UseAccountDeletion enables POST /v1/auth/account/delete. The delete also
+// removes the vault's photo files; after it the account's pairing session is
+// cleared and its event streams end.
+func UseAccountDeletion(db *sql.DB, files accountdelete.FileRemover) {
+	v1.Accounts = accountdelete.Deleter{DB: db, Files: files}
 	v1.DeleteAccountPairing = v3.DeleteAccountPairing
 	v1.CloseAccountStreams = v3.CloseAccountStreams
 }

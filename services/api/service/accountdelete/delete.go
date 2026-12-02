@@ -1,7 +1,8 @@
 // Package accountdelete removes one account and everything stored for it (#92):
-// login, legacy chain, plaintext sync data, the vault, its devices and every
-// encrypted object. It never reads contents. Deletion is immediate and cannot be
-// undone; deleting an account that is already gone succeeds with nothing to do.
+// login, legacy chain, plaintext sync data, the vault, its devices, every
+// encrypted object and the encrypted photo files (#114). It never reads
+// contents. Deletion is immediate and cannot be undone; deleting an account
+// that is already gone succeeds with nothing to do.
 package accountdelete
 
 import (
@@ -50,6 +51,8 @@ var targets = []target{
 	{table: "vault_migration_verifications", where: "migration_id IN (" + migrationsOf + ")", args: []string{byVault, byUser}},
 	{table: "vault_migration_source_pages", where: "migration_id IN (" + migrationsOf + ")", args: []string{byVault, byUser}},
 	{table: "vault_migrations", where: "vault_id=? OR source_user=?", args: []string{byVault, byUser}},
+	// Encrypted photo blobs (v13). Their files go with RemoveVault.
+	{table: "vault_blobs", where: "vault_id=?", args: []string{byVault}},
 	// Encrypted data (v7, v8, v11).
 	{table: "encrypted_receipts", where: "vault_id=?", args: []string{byVault}},
 	{table: "encrypted_snapshot_objects", where: "vault_id=? OR snapshot_id IN (SELECT id FROM encrypted_snapshots WHERE vault_id=?)", args: []string{byVault, byVault}},
@@ -130,10 +133,23 @@ func lock(ctx context.Context, tx *sql.Tx, uid string) (scope, error) {
 	return s, nil
 }
 
+// FileRemover deletes the files a vault keeps outside the database (photo blobs).
+// Deleting files that are already gone succeeds.
+type FileRemover interface {
+	RemoveVault(vaultID string) error
+}
+
 // Delete removes the account uid in one transaction. Every account mode (v2,
 // E2EE pending, migrating, active) is handled the same way. It commits only when
 // no row of the account remains.
 func Delete(ctx context.Context, db *sql.DB, uid string) error {
+	return DeleteWithFiles(ctx, db, uid, nil)
+}
+
+// DeleteWithFiles is Delete that also removes the vault's files. They go after
+// every row is deleted and before the commit: if removing them fails nothing is
+// committed, and a committed delete never leaves files behind.
+func DeleteWithFiles(ctx context.Context, db *sql.DB, uid string, files FileRemover) error {
 	if uid == "" {
 		return ErrUserRequired
 	}
@@ -175,14 +191,20 @@ func Delete(ctx context.Context, db *sql.DB, uid string) error {
 			return ErrRowsRemain
 		}
 	}
+	if vault, ok := s.vault.(string); ok && files != nil {
+		if err = files.RemoveVault(vault); err != nil {
+			return fmt.Errorf("DELETE_FILES_FAILED: %w", err)
+		}
+	}
 	return tx.Commit()
 }
 
-// Deleter deletes accounts in DB.
+// Deleter deletes accounts in DB and their vault files in Files.
 type Deleter struct {
-	DB *sql.DB
+	DB    *sql.DB
+	Files FileRemover
 }
 
 func (d Deleter) Delete(ctx context.Context, uid string) error {
-	return Delete(ctx, d.DB, uid)
+	return DeleteWithFiles(ctx, d.DB, uid, d.Files)
 }

@@ -99,6 +99,25 @@ func (s *Store) authorizeRead(ctx context.Context, uid string, raw []byte, opera
 	return context.WithValue(ctx, readProofKey{}, proof), proof, nil
 }
 
+// DeviceRequest is a verified device-signed request proof (purpose "request")
+// for services outside this package, such as the photo blob store (#114).
+type DeviceRequest struct {
+	VaultID, DeviceID, Epoch          string
+	MembershipRevision, KeyGeneration uint64
+	Parameters                        map[string]interface{}
+}
+
+// AuthorizeRequest verifies the proof's signature, expiry, operation and the
+// device's current vault state. It does not check the device role; callers
+// recheck the device and vault inside the transaction that uses them.
+func (s *Store) AuthorizeRequest(ctx context.Context, uid string, raw []byte, operation string) (DeviceRequest, error) {
+	_, p, err := s.authorizeRead(ctx, uid, raw, operation)
+	if err != nil {
+		return DeviceRequest{}, err
+	}
+	return DeviceRequest{p.vaultID, p.deviceID, p.epoch, p.revision, p.generation, p.parameters}, nil
+}
+
 // Recheck authorization in the same database snapshot used to read ciphertext.
 // Internal Store callers can omit a proof; every public sync read supplies one.
 func checkReadProof(ctx context.Context, tx *sql.Tx, vaultID string) error {

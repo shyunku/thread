@@ -3,3 +3,4 @@
 .env.*
 *.exe
 certificates
+data
