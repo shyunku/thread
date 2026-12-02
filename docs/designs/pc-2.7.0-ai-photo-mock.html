@@ -1159,6 +1159,23 @@
   .task-row.compact .ic-cat { display: inline-block; }
   .task-row.compact .rcol .left { display: none; }
   .task-row.compact > .tx, .task-row.compact > .rcol { align-self: center; }
+
+  /* ---------- Final ---------- */
+  /* List tags: thin outline. Paddings are set against the icons' ink (the 24-unit icons leave 1-2px
+     empty at their sides): category / repeat about 6px of visible space, the smaller tags (subtasks,
+     memo, photo) about 4.5px; the subtask icon sits as close to "1/3" as to the tag's left edge. */
+  .task-row .meta.tags-outline { gap: 4px; }
+  .task-row .meta.tags-outline .tg { height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 1px #ffffff21; font-size: 11.5px; }
+  .task-row .meta.tags-outline .tg.cat { padding: 0 6px; }
+  .task-row .meta.tags-outline .tg.cat.secret { padding-left: 4px; gap: 2px; }
+  .task-row .meta.tags-outline .tg.rep { padding: 0 6px 0 4.5px; gap: 2.5px; }
+  .task-row .meta.tags-outline .tg.sub { padding: 0 5px 0 3px; gap: 3px; }
+  .task-row .meta.tags-outline .tg.memo { padding: 0 2.5px; }
+  .task-row .meta.tags-outline .tg.photo { padding: 0 3.5px; }
+  /* The "화면 보기" block. */
+  .notes .n-screens .n-sim { margin: 8px 6px 4px; }
+  .notes .n-screens .n-sim b { width: 100%; margin: 0 0 1px; color: #a0aaba; font-size: 12px; font-weight: 600; }
+  .notes .n-screens .n-sim:first-of-type { margin-top: 6px; }
 </style>
 </head>
 <body>
@@ -1355,16 +1372,16 @@ I.up = sv('<path d="M6 15l6-6 6 6"/>', 14);
 I.back = sv('<path d="M15 6l-6 6 6 6"/>', 16, 2);
 
 // ---------- State ----------
-// Decided (rounds 1-2, 2026-12-02): the "AI" chip first in the chips row, Ctrl J turns the mode on
-// and off; the blue-to-purple border light travels slowly around the border with the outer glow
-// following it (subtle breathing); a centred confirm window where everything is editable, subtasks
-// and memo folded as chips with a one-line preview, the category chip opens the category menu (no
-// separate +); photo chips (thumbnail + name) on the box's first line; photos at the bottom of the
-// memo box; the row indicators as small tags with tighter spacing, the photo icon without a count;
-// 설정 > 사진 "모든 사진 보기" as a large window over settings, newest first, task name + date under
-// each photo. Open (round 3): wait (how the waiting state differs), tag (the tags' look).
+// Final (all decided, 2026-12-02): the "AI" chip first in the chips row, Ctrl J turns the mode on and
+// off; the blue-to-purple border light travels slowly around the box with the outer glow following
+// it (subtle breathing); while the AI reads, the light stops (an even, steady border) and a light scans
+// the field ("해석하는 중… Esc 취소"); a centred confirm window where everything is editable, subtasks
+// and memo folded as chips with a one-line preview, the category chip opens the category menu; photo
+// chips (thumbnail + name + size) on the box's first line; photos at the bottom of the memo box; the
+// row indicators as thin-outline tags (no photo count); 설정 > 사진 "모든 사진 보기" as a large window
+// over settings, newest first, task name + date under each photo.
 const s = {
-  wait: 'stop', tag: 'fill', density: 'normal', memo: 'fold', phchip: 'file', galwin: 'modal', galcap: 'both',
+  wait: 'stop', tag: 'outline', density: 'normal', memo: 'fold', phchip: 'file', galwin: 'modal', galcap: 'both',
   ai: true, aiSeen: true, phase: 'idle', fail: null, failAt: 0, kickAt: 0, res: null, never: false, confirmOn: true, notice: false, pk: null,
   qa: { text: TEXT1, photos: ['q1'] },
   tasks: TASKS0.map(x => ({ start: null, made: day0(2026, 11, 20), ph: [], ...x })), sel: 't1', dstate: 'normal',
@@ -1420,12 +1437,12 @@ function rcol(t) {
 // item 2. 촘촘 (한 줄) hides the line and shows the category dot before the title, as the app.
 function metaHtml(t) {
   const c = CATS[t.cat];
-  const tags = [`<span class="tg cat" style="--cc:${c.color}">${catMark(c)}<b>${c.title}</b></span>`];
-  if (t.rep) tags.push(`<span class="tg">${I.repeat}<i>${t.rep}</i></span>`);
-  if (t.subs) tags.push(`<span class="tg">${I.sub}<i>${t.subs.filter(x => x[1]).length}/${t.subs.length}</i></span>`);
-  if (t.memo) tags.push(`<span class="tg" data-tip="메모 있음">${I.memo}</span>`);
-  if (t.ph.length) tags.push(`<span class="tg rm is-new" data-tip="사진 ${t.ph.length}장">${I.photo(12)}</span>`);
-  return `<div class="meta tags-${s.tag}" data-otag>${tags.join('')}</div>`;
+  const tags = [`<span class="tg cat ${c.secret ? 'secret' : ''}" style="--cc:${c.color}">${catMark(c)}<b>${c.title}</b></span>`];
+  if (t.rep) tags.push(`<span class="tg rep">${I.repeat}<i>${t.rep}</i></span>`);
+  if (t.subs) tags.push(`<span class="tg sub" aria-label="하위 할 일 ${t.subs.filter(x => x[1]).length}/${t.subs.length}">${I.sub}<i>${t.subs.filter(x => x[1]).length}/${t.subs.length}</i></span>`);
+  if (t.memo) tags.push(`<span class="tg memo" data-tip="메모 있음">${I.memo}</span>`);
+  if (t.ph.length) tags.push(`<span class="tg photo rm is-new" data-tip="사진 ${t.ph.length}장">${I.photo(12)}</span>`);
+  return `<div class="meta tags-${s.tag}">${tags.join('')}</div>`;
 }
 function taskRow(t) {
   return `<div class="task-row ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''} ${s.density === 'compact' ? 'compact' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
@@ -1827,29 +1844,21 @@ const SIMS = {
   dense0: () => { showList(); s.density = 'normal'; }, dense1: () => { showList(); s.density = 'compact'; }, viewExp: () => { showGal(); openViewer('p16', 'gal'); },
 };
 
-// ---------- Notes (round 3: only the new open choices) ----------
-const showTags = () => { closeAll(); s.scrollTo = 'over'; };
-const OPTS = [
-  { key: 'wait', at: '.tc-quick.waiting', title: '"해석하는 중"을 평소 AI 모드와 구분하기', show: scWait,
-    sim: [['wait', '해석하는 중'], ['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류'], ['one', '확인 1개'], ['many', '확인 여러 개'], ['pkdate', '날짜 고르기'], ['direct', '다시 보지 않기 뒤'], ['setai', '설정 > AI'], ['qrshow', 'QR 보여 주기'], ['qrload', 'QR 불러오기']],
-    items: [['scan', '기존 (훑는 빛만 더함)', '2차처럼 칸 안을 빛이 훑고, 테두리 빛은 평소처럼 계속 돎', 'old'],
-      ['fast', '테두리 빛이 빨라짐', '훑는 빛 없이 테두리 빛과 바깥 빛이 1.4초에 한 바퀴로 빨라짐', ''],
-      ['stop', '테두리 빛이 멈추고 칸을 훑음', '도는 빛이 멈춰 테두리 전체가 고르게 빛나고, 칸 안을 빛이 훑음. 평소(도는 빛)와 가장 다름', 'rec'],
-      ['pulse', '테두리 전체가 깜빡임', '도는 빛이 멈추고 테두리와 바깥 빛이 한꺼번에 빠르게 밝아졌다 어두워짐', '']] },
-  { key: 'tag', at: '[data-otag]', title: '목록 줄 표시를 태그로 보일 때 모양', show: showTags,
-    sim: [['dense0', '보통 두 줄'], ['dense1', '촘촘 한 줄'], ['paste', '사진 더 붙여 넣기'], ['photoOnly', '사진만'], ['dUp', '상세: 올리는 중'], ['dFail', '올리지 못함'], ['dQuota', '공간 부족'], ['view', '크게 보기'], ['setph', '설정 > 사진'], ['galopen', '모든 사진 보기'], ['viewExp', '원본 없는 사진 크게 보기']],
-    items: [['none', '기존 (태그 없이 간격만)', '지금 앱처럼 아이콘과 글을 12px 간격으로만 나눔', 'old'],
-      ['fill', '흐린 채움', '모두 같은 흐린 바탕의 작은 태그. 비밀 카테고리 검색 결과의 "숨김" 태그와 같은 모양', 'rec'],
-      ['outline', '얇은 테두리', '바탕 없이 얇은 선만. 가볍지만 작은 글씨 옆에서 선이 많아 보임', ''],
-      ['cat', '카테고리만 색 태그', '카테고리는 제 색으로 옅게 채우고, 나머지는 바탕 없는 태그. 카테고리가 가장 눈에 띔', '']] },
+// ---------- Notes: everything is decided; "화면 보기" opens each confirmed screen or state ----------
+const OPTS = [];
+const SCREENS = [
+  ['AI 모드', [['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['wait', '해석하는 중'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류']]],
+  ['추가 전 확인', [['one', '1개'], ['many', '여러 개'], ['edit', '여러 개 고치는 중'], ['pkdate', '날짜 고르기'], ['direct', '다시 보지 않기 뒤']]],
+  ['사진', [['paste', '사진 더 붙여 넣기'], ['photoOnly', '사진만'], ['dNormal', '상세: 보통'], ['dUp', '올리는 중'], ['dFail', '올리지 못함'], ['dQuota', '공간 부족'], ['view', '크게 보기']]],
+  ['목록', [['dense0', '보통 두 줄'], ['dense1', '촘촘 한 줄']]],
+  ['설정', [['setai', '설정 > AI'], ['qrshow', 'QR 보여 주기'], ['qrload', 'QR 불러오기'], ['setph', '설정 > 사진'], ['galopen', '모든 사진 보기'], ['viewExp', '원본 없는 사진 크게 보기']]],
 ];
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · "해 보기"로 화면 바꾸기</p></div>
-    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? `<div class="n-sim">해 보기:${o.sim.map(([k, l]) => `<button data-sim="${k}">${l}</button>`).join('')}</div>` : ''}${o.items.map(([val, nm, dsc, tag]) =>
-      `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
+    <div class="n-scroll"><section class="n-item n-screens"><h4>화면 보기</h4>${SCREENS.map(([h, list]) => `<div class="n-sim"><b>${h}</b>${list.map(([k, l]) => `<button data-sim="${k}">${l}</button>`).join('')}</div>`).join('')}</section></div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
   </aside>`;
 }
@@ -2085,7 +2094,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.7.0 AI · 사진 시안 선택 (3차)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.7.0 AI · 사진 시안 (확정)\n정할 것은 모두 정했어요.';
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
