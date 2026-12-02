@@ -6,7 +6,7 @@ import { PickedDayContext, startOfDay } from "components/panel/pickedDay";
 import { TaskSelectionContext } from "components/list/taskSelection";
 import prefsReducer, { setPrefs } from "store/prefsSlice";
 import TaskTimelineView, {
-  AXIS_HEIGHT, ROW, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, headerCentered, itemFrame, spanName, stairCount,
+  AXIS_HEIGHT, BAR_MIN, GAP, ROW, TAIL_MIN, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, headerCentered, itemFrame, spanName, stairCount,
   stairLanes, taskTip, timelineLayout, viewHead,
 } from "./TaskTimelineView";
 
@@ -19,7 +19,7 @@ const period = (id, title, start, due, extra = {}) => task(id, title, due, { sta
 // 7px a character: the canvas stub below.
 const measure = (text) => text.length * 7;
 
-// The plot (840 × 600: a week at 5px an hour, 17 lanes) and the pane the view measures.
+// The plot (840 × 600: a week at 5px an hour, 15 lanes of 36px) and the pane the view measures.
 const PLOT = { width: 840, height: 600 };
 let paneWidth = 1100;
 const realRect = Element.prototype.getBoundingClientRect;
@@ -80,7 +80,7 @@ describe("bars and lanes", () => {
 
   test("the first range is yesterday to 5 days on across the plot", () => {
     expect(defaultView(840, startOfDay(NOW))).toEqual({ t0: at(-1, 0), span: 7 * DAY, pph: 5 });
-    expect(stairCount(PLOT.height - AXIS_HEIGHT)).toBe(17);
+    expect(stairCount(PLOT.height - AXIS_HEIGHT)).toBe(15);
     expect(stairCount(100)).toBe(6);
   });
 
@@ -119,7 +119,8 @@ describe("bars and lanes", () => {
 
   test("chart items: the name's width with the repeat mark and 하루", () => {
     expect(chartItem(task("a", "회의", at(0, 9)), measure, "#4fc3d9")).toMatchObject({ labelW: 14, color: "#4fc3d9", repeat: false });
-    expect(chartItem(task("b", "회의", endOf(0), { repeatPeriod: "week" }), measure).labelW).toBe(14 + 15 + 26);
+    // + the repeat mark (4px apart, 12px) + 하루 (4px apart, its text and 4px each side).
+    expect(chartItem(task("b", "회의", endOf(0), { repeatPeriod: "week" }), measure).labelW).toBe(14 + (4 + 12) + (4 + 14 + 8));
   });
 });
 
@@ -128,13 +129,13 @@ describe("a bar in a frame", () => {
   const bar = (a, b, labelW = 50) => ({ g: { kind: "bar", a, b }, labelW });
   const tail = (a, b, labelW = 50) => ({ g: { kind: "tail", a, b }, labelW });
 
-  test("the name inside when it fits, else 8px after the bar, or 8px before it without room after", () => {
+  test("the name inside when it fits, else 9px after the bar, or 9px before it without room after", () => {
     expect(itemFrame(bar(100, 300), x, 800)).toEqual({ left: 100, width: 200, clipL: false, clipR: false, inner: true, glyph: false, label: null });
-    expect(itemFrame(bar(100, 130), x, 800)).toMatchObject({ inner: false, label: { left: 138, maxWidth: 656, before: false } });
+    expect(itemFrame(bar(100, 130), x, 800)).toMatchObject({ inner: false, label: { left: 139, maxWidth: 655, before: false } });
     // The lane's next item starts at 160: the name stops 8px before it, so it goes in front.
-    expect(itemFrame(bar(100, 130), x, 800, 160)).toMatchObject({ label: { left: 38, maxWidth: 54, before: true } });
+    expect(itemFrame(bar(100, 130), x, 800, 160)).toMatchObject({ label: { left: 37, maxWidth: 54, before: true } });
     // A bar touching the right edge has its name in front of it.
-    expect(itemFrame(bar(700, 760), x, 800)).toMatchObject({ inner: false, label: { left: 638, maxWidth: 54, before: true } });
+    expect(itemFrame(bar(700, 760), x, 800)).toMatchObject({ inner: false, label: { left: 637, maxWidth: 54, before: true } });
   });
 
   test("a side the plot cuts is square (clipped); a cut name inside starts with ◂; off the plot nothing", () => {
@@ -147,10 +148,10 @@ describe("a bar in a frame", () => {
     expect(itemFrame(bar(-200, 2), x, 800)).toMatchObject({ inner: false, label: null });
   });
 
-  test("a due: a short bar ending at it (18px at least), its name after it or, at the right edge, before it", () => {
-    expect(itemFrame(tail(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 408, maxWidth: 386, before: false } });
-    expect(itemFrame(tail(395, 400), x, 800)).toMatchObject({ left: 382, width: 18 });
-    expect(itemFrame(tail(720, 780), x, 800)).toMatchObject({ label: { left: 658, maxWidth: 54, before: true } });
+  test("a due: a short bar ending at it (20px at least), its name after it or, at the right edge, before it", () => {
+    expect(itemFrame(tail(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 409, maxWidth: 385, before: false } });
+    expect(itemFrame(tail(395, 400), x, 800)).toMatchObject({ left: 380, width: 20 });
+    expect(itemFrame(tail(720, 780), x, 800)).toMatchObject({ label: { left: 657, maxWidth: 54, before: true } });
     expect(itemFrame(tail(800, 815), x, 800)).toBeNull();
   });
 
@@ -247,8 +248,8 @@ describe("the view", () => {
     expect(bar("p")).toHaveTextContent("학회");
     expect(bar("p").style.boxShadow).toBe("inset 1px 0 0 #4fc3d9, inset -1px 0 0 #4fc3d9");
     expect(bar("d")).toHaveClass("wf-tail");
-    expect([bar("d").style.left, bar("d").style.width]).toEqual(["182px", "18px"]);
-    expect(label("d").style.left).toBe("208px");
+    expect([bar("d").style.left, bar("d").style.width]).toEqual(["180px", "20px"]);
+    expect(label("d").style.left).toBe("209px");
     expect(label("d").querySelector(".wf-t")).toHaveClass("imp");
     expect(label("late")).toHaveClass("over");
     expect(label("d")).not.toHaveClass("over");
@@ -257,6 +258,22 @@ describe("the view", () => {
     expect(bar("done")).toHaveClass("dim");
     expect(bar("none")).toBeNull();
     expect(bar("p")).toHaveAttribute("data-tip", "학회 · 10.21 ~ 10.22");
+  });
+
+  test("#114 sizes: 36px lanes, a 12px repeat mark; today's column is the grid's, nothing over the bars", () => {
+    expect([ROW, GAP, BAR_MIN, TAIL_MIN]).toEqual([36, 9, 9, 20]);
+    setup({ filteredTaskMap: { ...tasks(), r: task("r", "분리수거", endOf(1), { repeatPeriod: "week" }) }, categories });
+    const rows = [...document.querySelectorAll(".wf-row")];
+    expect(rows.length).toBeGreaterThan(2);
+    for (const row of rows) {
+      expect(row.style.height).toBe("36px");
+      expect(parseFloat(row.style.top) % 36).toBe(0);
+    }
+    expect(bar("r").querySelector(".wf-ic svg")).toHaveAttribute("width", "12");
+    // Today (5px an hour from yesterday 0:00): 120px from the left, a day wide; no edges over the bars.
+    const today = document.querySelector(".wf-grid .gt");
+    expect([today.style.left, today.style.width]).toEqual(["120px", "120px"]);
+    expect(document.querySelector(".wf-todayedge")).toBeNull();
   });
 
   test("완료한 할 일 숨기기 leaves the done tasks out", () => {

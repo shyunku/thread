@@ -16,15 +16,15 @@
   .tc-head .tc-nav + .tc-jump-h { margin-left: 0; }
   .tc-head.hdr-center .tc-jump-h { position: absolute; left: 50%; top: 0; transform: translateX(-50%); }
 
-  // The chart. Every bar has the same height, and the line box of its name (inside or outside)
-  // the same top and height, so both centres meet; --ink: the glyphs of Oxanium + Noto Sans KR
-  // sit 0.5px under their line box's middle.
+  // The chart (#114 sizes). Every bar is 24px, 6px down its 36px lane, and the line box of its
+  // name (inside or outside) has the same top and height, so both centres meet; --ink: how far the
+  // glyphs of Oxanium + Noto Sans KR at 12.5px sit from their line box's middle (none).
   .wf {
-    --bt: 5px;
-    --bh: 22px;
-    --lt: 5px;
-    --lh: 22px;
-    --ink: -0.5px;
+    --bt: 6px;
+    --bh: 24px;
+    --lt: 6px;
+    --lh: 24px;
+    --ink: 0px;
     position: relative;
     flex: 1;
     min-height: 0;
@@ -42,7 +42,7 @@
     .gd.soft { background: #1a1e25; top: 26px; }
     .gm { background: #333a47; }
     .gh { top: 26px; background: #171a20; }
-    .gt { top: 46px; width: auto; background: #6294ff0e; }
+    .gt { top: 46px; width: auto; background: linear-gradient(90deg, #6294ff26 0%, #6294ff00 50%, #6294ff26 100%); }
   }
 
   // The axis: dates on top, hours (or day numbers) under them, 지금 at now.
@@ -95,9 +95,9 @@
     white-space: nowrap;
     box-shadow: 0 0 0 3px var(--canvas);
   }
-  // 지금 and today over the bars: a red line with dark edges, the day's edges in blue.
+  // 지금 over the bars: a red line with dark edges. Today's column is the grid's (.gt): #6294ff 15%
+  // at both edges, 0% in the middle, under the bars (#114).
   .wf-nowline { position: absolute; top: 44px; bottom: 0; width: 2px; margin-left: -1px; background: #f0838b; box-shadow: 0 0 0 1px #10121699; pointer-events: none; z-index: 4; }
-  .wf-todayedge { position: absolute; top: 47px; bottom: 0; border-left: 1px solid #6294ff40; border-right: 1px solid #6294ff40; background: #6294ff07; pointer-events: none; z-index: 3; }
 
   // The lanes under the axis.
   .wf-body { position: absolute; top: 47px; left: 0; right: 0; bottom: 0; overflow: clip; cursor: grab; }
@@ -117,12 +117,12 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 0 8px;
+    padding: 0 9px;
     overflow: hidden;
     &.bare { padding: 0; }
     &.cl { border-top-left-radius: 0; border-bottom-left-radius: 0; }
     &.cr { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-    .gl { flex: none; height: var(--lh); line-height: var(--lh); color: #8fb0f0; font-size: 10px; position: relative; top: var(--ink, 0px); }
+    .gl { flex: none; height: var(--lh); line-height: var(--lh); color: #8fb0f0; font-size: 11px; position: relative; top: var(--ink, 0px); }
   }
   // A due's short bar fades in from the left and ends in a solid edge at the due.
   .wf-tail {
@@ -136,7 +136,7 @@
     min-width: 0;
     height: var(--lh);
     line-height: var(--lh);
-    font-size: 11.5px;
+    font-size: 12.5px;
     font-weight: 500;
     color: var(--text);
     white-space: nowrap;
@@ -149,7 +149,7 @@
   .wf-lbl.over .wf-t { color: var(--danger); }
   .wf-lbl:hover .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #ffffff55; }
   .wf-ic { flex: none; height: var(--lh); display: grid; place-items: center; color: var(--muted); }
-  .wf-day { flex: none; height: 16px; padding: 0 4px; border-radius: 4px; background: #ffffff12; color: var(--secondary); font-size: 10px; font-weight: 500; line-height: 16px; }
+  .wf-day { flex: none; height: 18px; padding: 0 4px; border-radius: 4px; background: #ffffff12; color: var(--secondary); font-size: 11px; font-weight: 500; line-height: 18px; }
   .wf-bar:hover, .wf-tail:hover { filter: brightness(1.2); }
   .wf .dim { opacity: .38; }
   .wf-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

@@ -21,15 +21,23 @@ import { taskStart } from "utils/taskPeriod";
 import { dayDifference, dueMs, formatClockShort, hasDueTime } from "utils/timeDisplay";
 import { JumpTitle, ViewHeader, ViewNav, WEEKDAYS, addDays, dayStart, markCategory, taskCategories, useElementSize } from "./viewParts";
 
-// The timeline (#113, docs/designs/pc-2.6.3-timeline-mock.html "waterfall"): time runs across the
-// pane, every task with a due is a bar on a 32px lane, dragged to move and wheeled to zoom.
+// The timeline (#113, docs/designs/pc-2.6.3-timeline-mock.html "waterfall"; sizes from #114,
+// docs/designs/pc-2.7.0-timeline-size-mock.html): time runs across the pane, every task with a due
+// is a bar on a 36px lane, dragged to move and wheeled to zoom.
 
 const HOUR = 3600000;
 const DAY = 24 * HOUR;
-// The axis is 47px tall with its rule, a lane 32px; a name outside its bar keeps GAP from it.
+// The axis is 47px tall with its rule, a lane 36px (a 24px bar 6px from its top); a name outside
+// its bar keeps GAP from it, a name inside NAME_PAD from the bar's ends.
 export const AXIS_HEIGHT = 47;
-export const ROW = 32;
-export const GAP = 8;
+export const ROW = 36;
+export const GAP = 9;
+export const NAME_PAD = 9;
+// The narrowest a period's bar gets, and a due's short bar.
+export const BAR_MIN = 9;
+export const TAIL_MIN = 20;
+// The repeat mark (12px) and the "하루" chip (11px, 4px each side) after the name, 4px apart.
+const ICON = 12, CHIP_PAD = 4, NAME_GAP = 4;
 // Zoom limits in px per hour: about 6 weeks … under 2 hours across a 765px plot.
 export const MIN_PPH = 0.75;
 export const MAX_PPH = 400;
@@ -40,7 +48,8 @@ const round1 = (n) => Math.round(n * 10) / 10;
 
 // Text widths for the layout (mock tw): canvas widths, cached; a rough estimate without a canvas.
 // A new measurer (with an empty cache) is made when fonts finish loading.
-const LABEL_FONT = '500 11.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+const LABEL_FONT = '500 12.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
+const CHIP_FONT = '500 11px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
 const AXIS_DAY_FONT = '600 13.5px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
 const AXIS_MONTH_FONT = '600 14px Oxanium, "Noto Sans KR", Pretendard, sans-serif';
 export function textMeasure() {
@@ -63,7 +72,7 @@ export function textMeasure() {
 
 // How a task is drawn (mock geom): a period from its start to its end; a due without a time (the
 // date only) as a soft bar over its day; a due with a time as a short bar ending at it ("tail", an
-// hour long, at least 18px). null without a due.
+// hour long, at least TAIL_MIN). null without a due.
 export function barOf(task) {
   const due = dueMs(task?.dueDate);
   if (due === null) return null;
@@ -75,7 +84,8 @@ export function barOf(task) {
 
 // The width of a task's name line (mock labelW): the name, the repeat mark and, for a date-only
 // due, "하루".
-const labelWidth = (task, bar, measure) => measure(task.title ?? "") + (normalRepeat(task.repeatPeriod) ? 15 : 0) + (bar.dateOnly ? 26 : 0);
+const labelWidth = (task, bar, measure) => measure(task.title ?? "") + (normalRepeat(task.repeatPeriod) ? NAME_GAP + ICON : 0) +
+  (bar.dateOnly ? NAME_GAP + measure("하루", CHIP_FONT) + 2 * CHIP_PAD : 0);
 
 // A chart item: { id, task, g (barOf), labelW, color, repeat }.
 export function chartItem(task, measure, color = PLAIN_COLOR) {
@@ -158,8 +168,8 @@ export function timelineLayout(items, { flow = "stair", width, height }) {
 // Where an item goes in a frame (mock itemHtml): `x` maps a time to the plot, `width` is the
 // plot's and `next` the x where the next item on the lane starts (a name outside stops 8px before
 // it). The bar: left, width, clipL / clipR (cut by the plot's edge, square there), inner (the name
-// inside), glyph (◂ before an inner name cut on the left); label: the name outside, 8px after the
-// bar or, without room there, 8px before it (before), or null. null when it is off the plot.
+// inside), glyph (◂ before an inner name cut on the left); label: the name outside, GAP after the
+// bar or, without room there, GAP before it (before), or null. null when it is off the plot.
 export function itemFrame(item, x, width, next = Infinity) {
   const { g, labelW } = item;
   const roomR = Math.min(width - 6, next - 8);
@@ -167,9 +177,9 @@ export function itemFrame(item, x, width, next = Infinity) {
   if (g.kind === "bar") {
     const L = x(g.a), R = x(g.b);
     if (R < 0 || L > width + 2) return null;
-    const left = Math.max(L, -1), right = Math.min(Math.max(R, L + 8), width + 1);
+    const left = Math.max(L, -1), right = Math.min(Math.max(R, L + BAR_MIN), width + 1);
     const clipL = L < -1, clipR = R > width + 1;
-    const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 16 + (clipL ? 12 : 0);
+    const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 2 * NAME_PAD + (clipL ? 12 : 0);
     let inner = false, out = null;
     if (need <= shown || right >= width - 30) inner = shown > 22;
     else if (shown >= 4) {
@@ -180,7 +190,7 @@ export function itemFrame(item, x, width, next = Infinity) {
   }
   const due = x(g.b), lw = labelW + 4;
   if (due < 0 || due > width + 10) return null;
-  const left = Math.min(x(g.a), due - 18);
+  const left = Math.min(x(g.a), due - TAIL_MIN);
   const out = due + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(due + GAP);
   return { left, width: due - left, clipL: false, clipR: false, inner: false, glyph: false, label: out };
 }
@@ -565,12 +575,12 @@ function chartEngine(redraw) {
 const nameLine = (item) => (
   <>
     <span className={"wf-t" + (item.task.important ? " imp" : "")}>{item.task.title}</span>
-    {item.repeat && <i className="wf-ic"><RepeatIcon size={11} strokeWidth={2} /></i>}
+    {item.repeat && <i className="wf-ic"><RepeatIcon size={ICON} strokeWidth={2} /></i>}
     {item.g.dateOnly && <span className="wf-day">하루</span>}
   </>
 );
 
-// The chart (mock .wf): the grid, the axis, the lanes, today's edges and the 지금 line. Only this
+// The chart (mock .wf): the grid (today's column in it), the axis, the lanes and the 지금 line. Only this
 // part renders on every frame. A press without a move on a bar or its name opens the task, a right
 // click its menu; a bar takes focus (Enter opens, Space completes, the arrows go to the next task).
 // apiRef gets { step, goToday, goToDay } for the head; onHead(viewHead) runs when the head changes.
@@ -699,7 +709,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
   const frame = ready ? { t0: v.t0, pph: v.pph, width: W, today } : null;
   const marks = ready ? axisMarks({ ...frame, now, timeFormat, measure }) : null;
   const total = s.H + 14, thumb = ready && total > H ? Math.max(28, (H * H) / total) : 0;
-  const nx = ready ? x(now) : 0, tl = ready ? x(today) : 0, tr = ready ? x(addDays(today, 1)) : 0;
+  const nx = ready ? x(now) : 0;
   const dayClass = (wd) => (wd === 0 ? " sun" : wd === 6 ? " sat" : "");
 
   const drawItem = (item, f) => {
@@ -785,7 +795,6 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
             <i style={thumb ? { top: (v.y / (total - H)) * (H - 8 - thumb), height: thumb } : undefined} />
           </div>
         </div>
-        <div className="wf-todayedge" style={ready && tr > 0 && tl < W ? { left: round1(tl), width: round1(Math.max(0, tr - tl)) } : { display: "none" }} />
         <div className="wf-nowline" style={ready && nx >= 0 && nx <= W ? { left: round1(nx) } : { display: "none" }} />
       </div>
     </div>
