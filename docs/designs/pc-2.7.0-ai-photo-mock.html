@@ -1176,6 +1176,47 @@
   .notes .n-screens .n-sim { margin: 8px 6px 4px; }
   .notes .n-screens .n-sim b { width: 100%; margin: 0 0 1px; color: #a0aaba; font-size: 12px; font-weight: 600; }
   .notes .n-screens .n-sim:first-of-type { margin-top: 6px; }
+
+  /* ---------- Round 5: removing photos ---------- */
+  .notes .n-item:not(.n-screens) .n-sim { margin: 2px 6px 8px; }
+  /* Detail tiles: × on hover (open item 1). */
+  .rp-phx { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; display: none !important; place-items: center; border-radius: 6px; background: #0b0d10d0 !important; color: var(--text); box-shadow: 0 0 0 1px #ffffff1f; }
+  .rp-ph:hover .rp-phx, .rp-ph.hov .rp-phx { display: grid !important; }
+  .rp-phx:hover { background: #3a2226 !important; color: #f3afb5; }
+  .rp-ph.hov { box-shadow: 0 0 0 2px #6294ff99; }
+  /* Viewer: 사진 빼기. */
+  .pv-gap { width: 6px; flex: none; }
+  .pv-btn.danger { color: #f3afb5; }
+  .pv-btn.danger:hover { background: #3a2226 !important; }
+  /* Dialog and the undo notice sit over the viewer and the gallery. */
+  .win > .step-dialog__scrim.rm-scrim { z-index: 97; }
+  .undo-notice.phrm { z-index: 98; }
+  .undo-notice.phrm .un-i { color: var(--muted); }
+  .settings-button--danger { border-color: #5a3238 !important; background: none !important; color: var(--danger) !important; }
+  .settings-button--danger:hover:not(:disabled) { background: #2a1c20 !important; }
+  .settings-button:disabled { opacity: .45; cursor: not-allowed; }
+  /* 모든 사진: 고르기 and 큰 사진 먼저 (open item 3). */
+  .gw-sp { flex: 1; }
+  .gw-h .gw-x { margin-left: 0; }
+  .gw-h .settings-button { height: 30px; }
+  .gw-sort { display: flex; gap: 2px; padding: 2px; border: 1px solid var(--border); border-radius: 8px; background: #161a21; }
+  .gw-sort button { height: 26px; padding: 0 10px !important; border-radius: 6px; color: var(--secondary); font-size: 12.5px; }
+  .gw-sort button.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .gw-ck { position: absolute; top: 6px; left: 6px; width: 20px; height: 20px; display: grid; place-items: center; border: 2px solid #ffffffd0; border-radius: 50%; background: #0b0d1066; color: #fff; }
+  .gw-ck { box-shadow: 0 0 0 1px #0b0d10a0, 0 1px 4px #000a; }
+  .gw-ck svg { opacity: 0; }
+  .gw-ck.on { border-color: var(--accent); background: var(--accent); }
+  .gw-ck.on svg { opacity: 1; }
+  .gw-ph.sel .gw-th { box-shadow: 0 0 0 2px var(--accent); }
+  .gw-lock { position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; background: #0b0d10d0; color: #c58af9; }
+  .gw-ph.locked { cursor: not-allowed; }
+  .gw-ph.locked .gw-th .img { filter: brightness(.5); }
+  .gw-ph.locked .gw-cap { opacity: .55; }
+  .gw-foot { display: flex; align-items: center; gap: 14px; height: 60px; flex: none; padding: 0 16px 0 24px; border-top: 1px solid #262d39; background: #171c26; }
+  .gw-n { color: var(--secondary); font-size: 13px; white-space: nowrap; }
+  .gw-n b { color: var(--text); }
+  .gw-note { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+  .gw-foot .settings-button { height: 32px; }
 </style>
 </head>
 <body>
@@ -1389,6 +1430,8 @@ const s = {
   co: 'gpt', model: { gpt: 'gpt-5-mini', claude: 'claude-sonnet-4-5', gemini: 'gemini-2.5-flash' }, custom: { gpt: false, claude: false, gemini: false }, customVal: { gpt: 'gpt-5.1-preview', claude: '', gemini: '' },
   keyState: { gpt: 'ok', claude: 'none', gemini: 'none' }, keyVal: { gpt: 'sk-proj-••••••••••••••••••••7Qx2', claude: '', gemini: '' },
   pcCopy: true, aiAttach: false, undo: null, cap: '', showNew: false, scrollTo: 'today',
+  // Round 5 (open): where a photo is removed, how a removal is confirmed, removing in 모든 사진.
+  rmwhere: 'both', rmconfirm: 'toast', galdel: 'selectsort', hov: null, rmAsk: null, phUndo: null, galMode: null, galSel: [], galSort: 'new',
 };
 const task = id => s.tasks.find(x => x.id === id);
 task('t2').rep = '매주';
@@ -1595,7 +1638,8 @@ function rpPh(id, t) {
   const ov = st === 'uploading' ? `<span class="ov">올리는 중<span class="pb"><i style="width:45%"></i></span></span>`
     : st === 'failed' ? `<span class="ov">${I.alert(16)}<span>올리지 못했어요</span><button class="retry" data-act="retry">다시 시도</button></span>`
     : st === 'quota' ? `<span class="ov">${I.alert(16)}<span>공간이 모자라<br>이 PC에만 있어요</span></span>` : '';
-  return `<div class="rp-ph ${st === 'failed' || st === 'quota' ? 'bad' : ''}" ${ov ? '' : `data-act="ph" data-pid="${id}" data-list="task:${t.id}"`} data-tip="${esc(p.n)}"><div class="img ph-img" style="${bg(id)}"></div>${ov}</div>`;
+  const x = !ov && (s.rmwhere === 'tile' || s.rmwhere === 'both') ? `<button class="rp-phx" data-act="phrm" data-pid="${id}" data-tip="사진 빼기">${I.close(12)}</button>` : '';
+  return `<div class="rp-ph ${st === 'failed' || st === 'quota' ? 'bad' : ''} ${s.hov === id ? 'hov' : ''}" ${ov ? '' : `data-act="ph" data-pid="${id}" data-list="task:${t.id}"`} data-tip="${esc(p.n)}"><div class="img ph-img" style="${bg(id)}"></div>${ov}${x}</div>`;
 }
 const detailDate = (ms, isStart) => (isStart ? hasST(ms) : hasT(ms)) ? `${md(ms, true)} ${clockL(ms)}` : `${md(ms, true)} · ${isStart ? '하루 시작' : '하루 끝'}`;
 function detail(t) {
@@ -1607,7 +1651,7 @@ function detail(t) {
   const subs = t.subs ? `<div class="rp-block-h">하위 할 일<span>${t.subs.filter(x => x[1]).length}/${t.subs.length}</span></div><div class="rp-box">${t.subs.map(([n, d]) => `<div class="rp-subt ${d ? 'done' : ''}"><span class="ck ${d ? 'done' : ''}">${I.check}</span><span class="nm">${esc(n)}</span></div>`).join('')}<div class="rp-subt add"><i>${I.plus(14)}</i><span>하위 할 일 추가</span></div></div>`
     : `<div class="rp-block-h">하위 할 일</div><div class="rp-box"><div class="rp-subt add"><i>${I.plus(14)}</i><span>하위 할 일 추가</span></div></div>`;
   const quota = s.dstate === 'quota' && t.id === s.sel ? `<div class="rp-quota is-new">${I.alert(14)}<span>사진 공간 1GB를 다 써서 올리지 못했어요. <span class="lnk" data-act="phset">설정 &gt; 사진</span>에서 지울 사진을 고를 수 있어요.</span></div>` : '';
-  const grid = ids.length ? `<div class="rp-photos in-memo is-new">${ids.map(id => rpPh(id, t)).join('')}</div>${quota}` : '';
+  const grid = ids.length ? `<div class="rp-photos in-memo is-new" data-orm1>${ids.map(id => rpPh(id, t)).join('')}</div>${quota}` : '';
   return `<div class="rp-dt-title"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button><div class="rp-title ${t.done ? 'done' : ''}">${esc(t.t)}</div><button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 20)}</button></div>
     <div class="rp-box">${dates}<div class="rp-prop"><span class="k">반복</span><span class="v"><span class="sub">안 함</span></span></div><div class="rp-prop"><span class="k">카테고리</span><span class="v">${catChip}<span class="rp-chip">${I.plus(14)}</span></span></div></div>
     ${subs}<div class="rp-block-h">메모</div><div class="rp-box rp-memo-wrap"><div class="rp-memo-box">${t.memo ? esc(t.memo) : '<span class="ph">메모를 적거나 사진을 붙여 넣으세요</span>'}</div>${grid}</div><div class="rp-memo-foot"><span class="n">${(t.memo || '').length} / 10,000</span></div>
@@ -1631,8 +1675,8 @@ function viewerHtml() {
   const blur = p.exp && !p.local;
   const note = p.exp ? (p.local ? '<span>서버에는 미리보기만 · 이 PC의 원본</span>' : '') : '<span>2560 × 1920</span>';
   return `<div class="pv is-new" data-viewer>
-    <div class="pv-top"><div class="pv-ttl">${c ? `<span class="dot" style="background:${c.color}"></span>` : ''}<b>${t ? esc(t.t) : '새 할 일에 붙일 사진'}</b><span>${v.i + 1} / ${n}</span></div>
-      <button class="pv-btn" data-act="pvdl">${I.download(15)}${blur ? '미리보기 내려받기' : '내려받기'}</button>${t ? `<button class="pv-btn" data-act="pvgo">할 일로 가기${I.goto(15)}</button>` : ''}<button class="pv-x" data-act="pvx" data-tip="닫기 · Esc">${I.close(20)}</button></div>
+    <div class="pv-top" data-orm1><div class="pv-ttl">${c ? `<span class="dot" style="background:${c.color}"></span>` : ''}<b>${t ? esc(t.t) : '새 할 일에 붙일 사진'}</b><span>${v.i + 1} / ${n}</span></div>
+      <button class="pv-btn" data-act="pvdl">${I.download(15)}${blur ? '미리보기 내려받기' : '내려받기'}</button>${t ? `<button class="pv-btn" data-act="pvgo">할 일로 가기${I.goto(15)}</button>` : ''}${s.rmwhere === 'viewer' || s.rmwhere === 'both' ? `<span class="pv-gap"></span><button class="pv-btn danger is-new" data-act="pvrm">${I.trash(15)}사진 빼기</button>` : ''}<button class="pv-x" data-act="pvx" data-tip="닫기 · Esc">${I.close(20)}</button></div>
     <div class="pv-stage"><button class="pv-nav ${v.i ? '' : 'dis'}" data-act="pvprev" data-tip="이전 · ←">${I.prev}</button>
       <div class="pv-img ${blur ? 'exp' : ''}"><div class="img ph-img" style="${bg(id)}"></div>${blur ? `<div class="pv-exp"><span>완료한 지 1년이 지나 원본을 지우고 미리보기만 남았어요</span><small>이 PC에도 원본이 없어요</small></div>` : ''}</div>
       <button class="pv-nav ${v.i < n - 1 ? '' : 'dis'}" data-act="pvnext" data-tip="다음 · →">${I.next}</button></div>
@@ -1668,8 +1712,8 @@ function aiPage() {
     <div class="privacy">${I.lock(14)}<span>적은 글과 붙인 사진은 이 PC에서 바로 <b>${co.corp}</b>로 보내요. Thread 서버를 거치지 않고, 보낸 내용은 기록에 남기지 않아요. 비밀 카테고리의 이름은 보내지 않아요.</span></div>
   </div>`;
 }
-const allPhotos = () => Object.keys(PH).filter(id => PH[id].task && !PH[id].pending);
-const galSorted = () => allPhotos().sort((a, b) => PH[b].at - PH[a].at);
+const allPhotos = () => Object.keys(PH).filter(id => PH[id].task && !PH[id].pending && !PH[id].removed);
+const galSorted = () => allPhotos().sort((a, b) => s.galSort === 'big' && s.galdel === 'selectsort' ? PH[b].kb - PH[a].kb : PH[b].at - PH[a].at);
 function photoPage() {
   const all = allPhotos(), kb = all.reduce((a, id) => a + PH[id].kb, 0), full = s.dstate === 'quota', expN = all.filter(id => PH[id].exp).length;
   const pct = kb / 1048576 * 100;
@@ -1688,19 +1732,35 @@ function photoPage() {
   </div>`;
 }
 function galCell(id) {
-  const p = PH[id], t = task(p.task), c = CATS[t.cat];
-  const tip = `${t.t} · ${md(p.at)}${c.secret ? ' · 비밀 카테고리라 파일로 두지 않아요' : ''}${p.exp ? (p.local ? ' · 서버에는 미리보기만, 원본은 이 PC에' : ' · 미리보기만 남았어요') : ''}`;
-  const cap = s.galcap === 'none' ? '' : `<span class="gw-cap">${s.galcap === 'both' ? `<b>${esc(t.t)}</b>` : ''}<small>${md(p.at)}</small></span>`;
-  return `<button class="gw-ph" data-act="ph" data-pid="${id}" data-list="gal" data-tip="${esc(tip)}"><span class="gw-th ${p.exp ? 'exp' : ''}"><span class="img ph-img" style="${bg(id)}"></span>${c.secret ? `<span class="gal-sh">${I.shield(12)}</span>` : ''}${p.exp ? `<span class="gal-tag ${p.local ? 'here' : ''}">${p.local ? I.tick(10) + '이 PC에 원본' : '미리보기만'}</span>` : ''}</span>${cap}</button>`;
+  const p = PH[id], t = task(p.task), c = CATS[t.cat], sel = s.galMode === 'select', on = s.galSel.includes(id), locked = sel && c.secret;
+  const tip = locked ? '비밀 카테고리 사진은 열어야 고를 수 있어요' : `${t.t} · ${md(p.at)}${c.secret ? ' · 비밀 카테고리라 파일로 두지 않아요' : ''}${p.exp ? (p.local ? ' · 서버에는 미리보기만, 원본은 이 PC에' : ' · 미리보기만 남았어요') : ''}`;
+  const sizeOn = sel || (s.galSort === 'big' && s.galdel === 'selectsort');
+  const cap = `<span class="gw-cap"><b>${esc(t.t)}</b><small>${md(p.at)}${sizeOn ? ' · ' + sizeTxt(p.kb) : ''}</small></span>`;
+  const mark = sel ? (locked ? `<span class="gw-lock">${I.lock(12)}</span>` : `<span class="gw-ck ${on ? 'on' : ''}">${I.check}</span>`) : c.secret ? `<span class="gal-sh">${I.shield(12)}</span>` : '';
+  return `<button class="gw-ph ${on ? 'sel' : ''} ${locked ? 'locked' : ''}" data-act="ph" data-pid="${id}" data-list="gal" data-tip="${esc(tip)}"><span class="gw-th ${p.exp ? 'exp' : ''}"><span class="img ph-img" style="${bg(id)}"></span>${p.exp ? `<span class="gal-tag ${p.local ? 'here' : ''}">${p.local ? I.tick(10) + '이 PC에 원본' : '미리보기만'}</span>` : ''}${mark}</span>${cap}</button>`;
 }
 function galleryHtml() {
-  if (!s.galOpen || s.galwin === 'none') return '';
-  const list = galSorted();
-  const grid = `<div class="gw-grid cap-${s.galcap}" data-ogalcap>${list.map(galCell).join('')}</div>`;
-  const head = `<div class="gw-h">${s.galwin === 'full' ? `<button class="gw-back" data-act="galx">${I.back}설정</button>` : ''}<b>모든 사진</b><span>${list.length}장 · 최신순</span>${s.galwin === 'os' ? '' : `<button class="gw-x" data-act="galx" data-tip="닫기 · Esc">${I.close(18)}</button>`}</div>`;
-  if (s.galwin === 'modal') return `<div class="gw-scrim" data-act="galscrim"><div class="gw modal is-new" data-ogalwin>${head}<div class="gw-body">${grid}</div></div></div>`;
-  if (s.galwin === 'full') return `<div class="gw full is-new" data-ogalwin>${head}<div class="gw-body">${grid}</div></div>`;
-  return `<div class="gw os is-new" data-ogalwin><div class="gw-osbar"><img src="${ICON}" alt=""><span>모든 사진 - Thread</span><span class="wc"><span>${I.min}</span><span>${I.max}</span><span data-act="galx">${I.x10}</span></span></div>${head}<div class="gw-body">${grid}</div></div>`;
+  if (!s.galOpen) return '';
+  const list = galSorted(), sel = s.galMode === 'select', n = s.galSel.length, kb = s.galSel.reduce((a, id) => a + PH[id].kb, 0), anyExp = s.galSel.some(id => PH[id].exp);
+  const sort = s.galdel === 'selectsort' ? `<div class="gw-sort is-new">${[['new', '최신순'], ['big', '큰 사진 먼저']].map(([v, l]) => `<button class="${s.galSort === v ? 'on' : ''}" data-act="galsort" data-v="${v}">${l}</button>`).join('')}</div>` : '';
+  const pick = s.galdel === 'none' ? '' : sel ? `<button class="settings-button settings-button--ghost" data-act="galselx">취소</button>` : `<button class="settings-button is-new" data-act="galsel">고르기</button>`;
+  const title = sel ? `<b>뺄 사진 고르기</b><span>${list.length}장</span>` : `<b>모든 사진</b><span>${list.length}장${s.galdel === 'selectsort' ? '' : ' · 최신순'}</span>`;
+  const head = `<div class="gw-h">${title}<span class="gw-sp"></span>${sort}${pick}<button class="gw-x" data-act="galx" data-tip="닫기 · Esc">${I.close(18)}</button></div>`;
+  const foot = sel ? `<div class="gw-foot is-new"><span class="gw-n"><b>${n}장 선택</b>${n ? ` · ${sizeTxt(kb)}` : ''}</span><span class="gw-note">뺀 사진은 할 일에서도 빠져요.${anyExp ? ' 미리보기만 남은 사진은 작아서 공간이 거의 늘지 않아요.' : ''}</span><button class="settings-button settings-button--danger" data-act="galrm" ${n ? '' : 'disabled'}>${I.trash(14)}빼기</button></div>` : '';
+  return `<div class="gw-scrim" data-act="galscrim"><div class="gw modal is-new ${sel ? 'selecting' : ''}" data-orm3>${head}<div class="gw-body"><div class="gw-grid cap-both">${list.map(galCell).join('')}</div></div>${foot}</div></div>`;
+}
+// Removing photos: the confirm dialog or the undo notice (open item 2).
+function rmDialogHtml() {
+  const a = s.rmAsk; if (!a) return '';
+  const n = a.ids.length, kb = a.ids.reduce((x, id) => x + PH[id].kb, 0), p0 = PH[a.ids[0]], t = n === 1 && p0.task ? task(p0.task) : null;
+  const body = n > 1 ? `<p>고른 사진 ${n}장을 각 할 일에서 빼요. 다른 기기에서도 빠지고, 사진 공간이 ${sizeTxt(kb)} 늘어요.</p>`
+    : t ? `<p>'<b>${esc(t.t)}</b>'에서 이 사진을 빼요. 다른 기기에서도 빠져요.</p>` : '<p>이 사진을 빼요.</p>';
+  return `<div class="step-dialog__scrim rm-scrim"><div class="step-dialog step-dialog--narrow is-new" data-orm2 role="dialog"><header class="step-dialog__head"><h3>${n > 1 ? `사진 ${n}장을 뺄까요?` : '사진을 뺄까요?'}</h3></header><div class="step-dialog__body">${body}</div><footer class="step-dialog__foot"><span></span><span class="r"><button class="settings-button settings-button--ghost" data-act="rmx">취소</button><button class="settings-button settings-button--danger" data-act="rmok">빼기</button></span></footer></div></div>`;
+}
+function phUndoHtml() {
+  const u = s.phUndo; if (!u) return '';
+  const n = u.rec.length;
+  return `<div class="undo-notice phrm is-new" data-orm2 role="status"><span class="un-i">${I.trash(15)}</span><span>${n > 1 ? `사진 ${n}장을 뺐어요` : '사진을 뺐어요'}</span><button class="un-btn" data-act="phundo">되돌리기<kbd>Ctrl Z</kbd></button><i class="un-bar" style="animation-delay:${-Math.min(5000, Date.now() - u.at)}ms"></i></div>`;
 }
 // A QR drawing (not a real code).
 function qrSvg() {
@@ -1740,7 +1800,7 @@ function settingsHtml() {
     <aside class="settings-sidebar"><div class="settings-sidebar__title">설정</div><nav class="set-menu">${menu.map(([k, l, ic]) => { const live = k === 'ai' || k === 'photo'; return `<button class="set-mi ${s.settings === k ? 'on' : ''} ${live ? 'is-new' : 'na'}" ${live ? `data-act="setmenu" data-k="${k}"` : ''}>${ic}<span>${l}</span></button>`; }).join('')}</nav></aside>
     <main class="menu-content">${s.settings === 'ai' ? aiPage() : photoPage()}</main>${setDialog()}</div></div>`;
 }
-const mainWin = () => `<div class="win" style="width:1280px;height:880px">${topBar()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}</div>${confirmHtml()}${undoHtml()}${noticeHtml()}${settingsHtml()}${galleryHtml()}${viewerHtml()}</div><div class="win-cap">${esc(s.cap)}</div>`;
+const mainWin = () => `<div class="win" style="width:1280px;height:880px">${topBar()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}</div>${confirmHtml()}${undoHtml()}${noticeHtml()}${settingsHtml()}${galleryHtml()}${viewerHtml()}${rmDialogHtml()}${phUndoHtml()}</div><div class="win-cap">${esc(s.cap)}</div>`;
 
 // ---------- Flows ----------
 const clone = list => list.map(x => ({ ...x, on: true, cats: x.cats ? [...x.cats] : x.cat ? [x.cat] : [], subs: x.subs ? [...x.subs] : [], memo: x.memo || '', rep: x.rep || null, fold: {} }));
@@ -1780,6 +1840,33 @@ function cfAdd() {
   s.phase = 'idle'; s.res = null; s.pk = null; s.qa = { text: '', photos: [] }; s.scrollTo = groupOf(task(ids[0]));
   s.cap = `할 일 ${list.length}개를 추가했어요${s.never ? ' · 다음부터는 확인 없이 바로 추가 (설정 > AI에서 다시 켜기)' : ''}`;
 }
+let phTimer = 0;
+function askRemove(ids, persist) {
+  if (!ids.length) return;
+  if (s.rmconfirm === 'dialog') { s.rmAsk = { ids, persist }; return; }
+  removePhotos(ids, persist);
+}
+function removePhotos(ids, persist) {
+  const rec = ids.map(id => { const tid = PH[id].task, list = tid ? task(tid).ph : s.qa.photos; return { id, tid, idx: list.indexOf(id) }; });
+  rec.forEach(r => { if (r.tid) { const t = task(r.tid); t.ph = t.ph.filter(x => x !== r.id); PH[r.id].removed = true; } else s.qa.photos = s.qa.photos.filter(x => x !== r.id); });
+  if (s.viewer) { s.viewer.list = s.viewer.list.filter(x => !ids.includes(x)); if (!s.viewer.list.length) s.viewer = null; else s.viewer.i = Math.min(s.viewer.i, s.viewer.list.length - 1); }
+  s.galSel = s.galSel.filter(x => !ids.includes(x)); s.rmAsk = null; s.hov = null;
+  clearTimeout(phTimer);
+  if (s.rmconfirm === 'toast') { s.phUndo = { rec, at: Date.now() }; if (!persist) phTimer = setTimeout(() => { s.phUndo = null; render(); }, 5000); }
+  else { s.phUndo = null; if (s.rmconfirm === 'none') s.cap = '바로 빠지고 알림은 없어요'; }
+}
+function undoPhotos() {
+  const u = s.phUndo; if (!u) return;
+  clearTimeout(phTimer);
+  [...u.rec].sort((a, b) => a.idx - b.idx).forEach(r => { if (r.tid) { task(r.tid).ph.splice(r.idx, 0, r.id); PH[r.id].removed = false; } else s.qa.photos.splice(r.idx, 0, r.id); });
+  s.phUndo = null;
+}
+// Put every photo back where it was (for the scenes).
+function restorePhotos() {
+  clearTimeout(phTimer); s.phUndo = null; s.rmAsk = null; s.hov = null; s.galMode = null; s.galSel = []; s.galSort = 'new';
+  TASKS0.forEach(o => { const t = task(o.id); if (t) t.ph = [...(o.ph || [])]; });
+  Object.values(PH).forEach(p => { delete p.removed; });
+}
 function undoAdd() {
   const u = s.undo; if (!u) return;
   clearTimeout(undoTimer);
@@ -1804,7 +1891,7 @@ const onDay = (base, day) => { const b = new Date(base ?? at(2026, 12, 8)), n = 
 const focusLater = sel => setTimeout(() => { const el = document.querySelector(sel); if (el) { el.focus(); if (el.setSelectionRange) el.setSelectionRange(el.value.length, el.value.length); } }, 0);
 
 // ---------- Scenes ("해 보기" in the notes) ----------
-const closeAll = () => { s.settings = null; s.setDlg = null; s.viewer = null; s.notice = false; s.modelMenu = false; s.galOpen = false; s.cap = ''; };
+const closeAll = () => { s.settings = null; s.setDlg = null; s.viewer = null; s.notice = false; s.modelMenu = false; s.galOpen = false; s.cap = ''; s.galMode = null; s.galSel = []; s.rmAsk = null; s.hov = null; };
 function scAi(text = TEXT1, photos = ['q1']) { closeAll(); clearTimeout(waitTimer); s.ai = true; s.aiSeen = true; s.phase = 'idle'; s.fail = null; s.res = null; s.pk = null; s.qa = { text, photos: [...photos] }; }
 const showAiBar = () => { closeAll(); s.ai = true; s.aiSeen = true; s.kickAt = Date.now(); setTimeout(render, 1150); if (s.phase === 'confirm' || s.phase === 'wait') { s.phase = 'idle'; s.res = null; s.pk = null; clearTimeout(waitTimer); } if (!s.qa.text && !s.qa.photos.length) s.qa = { text: TEXT1, photos: ['q1'] }; };
 function scWait() { scAi(); s.phase = 'wait'; }
@@ -1841,11 +1928,33 @@ const SIMS = {
   dUp: () => { showDetail(); s.dstate = 'uploading'; }, dFail: () => { showDetail(); s.dstate = 'failed'; }, dQuota: () => { showDetail(); s.dstate = 'quota'; }, dNormal: () => { showDetail(); s.dstate = 'normal'; },
   view: () => { showDetail(); s.dstate = 'normal'; openViewer('p3', 'task:t1'); },
   setph: () => { closeAll(); s.settings = 'photo'; }, galopen: showGal,
+  rmHover: () => { closeAll(); restorePhotos(); s.sel = 't1'; s.dstate = 'normal'; s.scrollTo = 'today'; s.hov = 'p3'; },
+  rmViewer: () => { closeAll(); restorePhotos(); s.sel = 't1'; s.dstate = 'normal'; openViewer('p3', 'task:t1'); },
+  rmDo: () => { closeAll(); restorePhotos(); s.sel = 't1'; s.dstate = 'normal'; s.scrollTo = 'today'; askRemove(['p4'], true); },
+  rmGallery: () => { SIMS.galSel(); askRemove([...s.galSel], true); },
+  galSel: () => { closeAll(); restorePhotos(); s.settings = 'photo'; s.galOpen = true; if (s.galdel !== 'none') { s.galMode = 'select'; s.galSel = ['p10', 'p11', 'p17']; } },
+  galBig: () => { SIMS.galSel(); s.galSort = 'big'; },
   dense0: () => { showList(); s.density = 'normal'; }, dense1: () => { showList(); s.density = 'compact'; }, viewExp: () => { showGal(); openViewer('p16', 'gal'); },
 };
 
 // ---------- Notes: everything is decided; "화면 보기" opens each confirmed screen or state ----------
-const OPTS = [];
+const showRm1 = () => { if (s.rmwhere === 'viewer') SIMS.rmViewer(); else SIMS.rmHover(); };
+const showRm3 = () => SIMS.galSel();
+const OPTS = [
+  { key: 'rmwhere', at: '[data-orm1]', title: '사진 빼기: 어디서 빼나', show: showRm1, sim: [['rmHover', '상세: 사진에 마우스'], ['rmViewer', '크게 보기']],
+    items: [['none', '기능 없음', '할 일에 붙인 사진을 뺄 수 없음', 'old'],
+      ['tile', '상세 사진에 ×', '상세의 메모 칸 사진에 마우스를 올리면 오른쪽 위에 ×. 그 자리에서 바로', ''],
+      ['viewer', '크게 보기에 "사진 빼기"', '크게 보기 위쪽 줄에 빨간 "사진 빼기". 모든 사진 창에서 연 사진도 뺄 수 있음', ''],
+      ['both', '둘 다', '상세에서는 ×로 바로, 모든 사진 창에서는 크게 보기를 거쳐 뺌', 'rec']] },
+  { key: 'rmconfirm', at: '[data-orm2]', title: '사진을 뺀 뒤', show: () => SIMS.rmDo(), sim: [['rmDo', '사진 하나 빼기'], ['rmGallery', '모든 사진에서 3장 빼기']],
+    items: [['none', '기능 없음', '묻지 않고 바로 빠지고 알림도 없음. 실수로 빼면 되돌릴 수 없음', 'old'],
+      ['dialog', '확인 창 "사진을 뺄까요?"', '빼기 전에 한 번 묻고, 뺀 뒤에는 되돌리기 없음', ''],
+      ['toast', '바로 빼고 "사진을 뺐어요 · 되돌리기"', '할 일 · 하위 할 일 지우기와 같은 5초 알림. 서버가 30일 동안 두므로 되돌릴 수 있음', 'rec']] },
+  { key: 'galdel', at: '[data-orm3]', title: '모든 사진 창에서 지우기 (공간 늘리기)', show: showRm3, sim: [['galSel', '고르기 (3장 선택)'], ['galBig', '큰 사진 먼저'], ['dQuota', '공간 부족 안내']],
+    items: [['none', '기능 없음', '크게 보기에서 한 장씩만 뺌', 'old'],
+      ['select', '"고르기"로 여러 장', '머리말 "고르기"를 누르면 사진에 체크, 아래에 "N장 선택 · 크기 · 빼기"', ''],
+      ['selectsort', '"고르기" + "큰 사진 먼저"', '같은 고르기에 크기순 보기를 더함. 공간이 가득 찼을 때 큰 사진부터 고르기 쉬움', 'rec']] },
+];
 const SCREENS = [
   ['AI 모드', [['aitog', '끄기 · 켜기'], ['notice', '처음 켤 때 안내'], ['wait', '해석하는 중'], ['failEmpty', '실패: 내용 없음'], ['failKey', '실패: 키 오류']]],
   ['추가 전 확인', [['one', '1개'], ['many', '여러 개'], ['edit', '여러 개 고치는 중'], ['pkdate', '날짜 고르기'], ['direct', '다시 보지 않기 뒤']]],
@@ -1857,8 +1966,10 @@ const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
-    <div class="n-scroll"><section class="n-item n-screens"><h4>화면 보기</h4>${SCREENS.map(([h, list]) => `<div class="n-sim"><b>${h}</b>${list.map(([k, l]) => `<button data-sim="${k}">${l}</button>`).join('')}</div>`).join('')}</section></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · "해 보기"로 화면 바꾸기</p></div>
+    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? `<div class="n-sim">해 보기:${o.sim.map(([k, l]) => `<button data-sim="${k}">${l}</button>`).join('')}</div>` : ''}${o.items.map(([val, nm, dsc, tag]) =>
+      `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}
+      <section class="n-item n-screens"><h4>확정된 화면 보기</h4>${SCREENS.map(([h, list]) => `<div class="n-sim"><b>${h}</b>${list.map(([k, l]) => `<button data-sim="${k}">${l}</button>`).join('')}</div>`).join('')}</section></div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
   </aside>`;
 }
@@ -1915,7 +2026,22 @@ document.addEventListener('click', e => {
   else if (k === 'notset') { s.notice = false; s.settings = 'ai'; }
   else if (k === 'qaadd') submit();
   else if (k === 'qaphx') { s.qa.photos = s.qa.photos.filter(p => p !== a.dataset.pid); }
-  else if (k === 'ph') openViewer(a.dataset.pid, a.dataset.list);
+  else if (k === 'ph') {
+    if (s.galMode === 'select' && a.dataset.list === 'gal') {
+      const id = a.dataset.pid;
+      if (CATS[task(PH[id].task).cat].secret) s.cap = '비밀 카테고리 사진은 열어야 고를 수 있어요 (본인 확인)';
+      else s.galSel = s.galSel.includes(id) ? s.galSel.filter(x => x !== id) : [...s.galSel, id];
+    } else openViewer(a.dataset.pid, a.dataset.list);
+  }
+  else if (k === 'phrm') askRemove([a.dataset.pid], false);
+  else if (k === 'pvrm') askRemove([s.viewer.list[s.viewer.i]], false);
+  else if (k === 'rmok') removePhotos(s.rmAsk.ids, s.rmAsk.persist);
+  else if (k === 'rmx') s.rmAsk = null;
+  else if (k === 'phundo') undoPhotos();
+  else if (k === 'galsel') { s.galMode = 'select'; s.galSel = []; }
+  else if (k === 'galselx') { s.galMode = null; s.galSel = []; }
+  else if (k === 'galsort') s.galSort = a.dataset.v;
+  else if (k === 'galrm') askRemove([...s.galSel], false);
   else if (k === 'failset') { s.settings = 'ai'; }
   else if (k === 'cfx') { s.phase = 'idle'; s.res = null; s.pk = null; }
   else if (k === 'cfscrim') { if (e.target !== a) { if (dirty) render(); return; } s.phase = 'idle'; s.res = null; s.pk = null; }
@@ -1956,7 +2082,7 @@ document.addEventListener('click', e => {
   else if (k === 'pccopy') s.pcCopy = !s.pcCopy;
   else if (k === 'aiattach') s.aiAttach = !s.aiAttach;
   else if (k === 'galopen') s.galOpen = true;
-  else if (k === 'galx') s.galOpen = false;
+  else if (k === 'galx') { s.galOpen = false; s.galMode = null; s.galSel = []; }
   else if (k === 'galscrim') { if (e.target !== a) { if (dirty) render(); return; } s.galOpen = false; }
   else if (k === 'retry') { s.dstate = 'uploading'; setTimeout(() => { if (s.dstate === 'uploading') { s.dstate = 'normal'; render(); } }, 1400); }
   else if (k === 'pvx') s.viewer = null;
@@ -1980,8 +2106,10 @@ document.addEventListener('keydown', e => {
   if (inQa && e.key === 'Enter') { e.preventDefault(); submit(); render(); return; }
   if (e.key === 'Escape') {
     if (s.phase === 'wait') { clearTimeout(waitTimer); s.phase = 'idle'; s.cap = 'Esc: 보내기를 멈추고 입력은 그대로 둬요'; }
+    else if (s.rmAsk) s.rmAsk = null;
     else if (s.viewer) s.viewer = null;
     else if (s.pk) s.pk = null;
+    else if (s.galMode) { s.galMode = null; s.galSel = []; }
     else if (s.galOpen) s.galOpen = false;
     else if (s.setDlg) s.setDlg = null;
     else if (s.modelMenu) s.modelMenu = false;
@@ -1994,6 +2122,7 @@ document.addEventListener('keydown', e => {
   if (s.viewer && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { const v = s.viewer; v.i = Math.max(0, Math.min(v.list.length - 1, v.i + (e.key === 'ArrowLeft' ? -1 : 1))); render(); return; }
   if (e.ctrlKey && !e.shiftKey && key === 'j') { e.preventDefault(); closeAll(); toggleAi(); render(); focusLater('[data-fk="qa"]'); return; }
   if (e.ctrlKey && !e.shiftKey && key === 'n') { e.preventDefault(); focusLater('[data-fk="qa"]'); return; }
+  if (e.ctrlKey && key === 'z' && !typing && s.phUndo) { e.preventDefault(); undoPhotos(); render(); return; }
   if (e.ctrlKey && key === 'z' && !typing && s.undo) { e.preventDefault(); undoAdd(); render(); }
 });
 document.addEventListener('paste', e => {
@@ -2094,7 +2223,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.7.0 AI · 사진 시안 (확정)\n정할 것은 모두 정했어요.';
+  return 'PC 2.7.0 AI · 사진 시안 선택 (사진 빼기)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
