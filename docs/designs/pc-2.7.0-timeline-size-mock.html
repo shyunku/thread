@@ -640,7 +640,7 @@ Object.assign(I, {
 // a soft day bar with "하루", the range in the middle of the head with ‹ 오늘 › fixed on the left
 // (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
 const s = {
-  winW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'l1mid', dueLook: 'bar', todayFill: 5, todayLine: 25, lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
+  winW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'fill63', dueLook: 'bar', todayFill: 3, todayLine: 25, lanes: 'fit', data: 'sparse', radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -690,7 +690,8 @@ const TODAYS = {
   midSoft: { grid: 'background:linear-gradient(90deg, #6294ff00 0%, #6294ff17 50%, #6294ff00 100%)', over: 'border:0;background:none' },
   midMed: { grid: 'background:linear-gradient(90deg, #6294ff00 0%, #6294ff26 50%, #6294ff00 100%)', over: 'border:0;background:none' },
   final: { grid: 'background:linear-gradient(90deg, #6294ff26 0%, #6294ff00 50%, #6294ff26 100%)', over: 'border:0;background:none' },
-  fill63: () => { const h = p => Math.round(p / 100 * 255).toString(16).padStart(2, '0'); return { grid: `background:#6294ff${h(s.todayFill)}`, over: `border-left:1px solid #6294ff${h(s.todayLine)};border-right:1px solid #6294ff${h(s.todayLine)};background:#6294ff${h(s.todayFill / 2)}` }; },
+  fill63: { grid: 'background:rgba(98, 148, 255, 0.03)', over: 'border-left:1px solid rgba(98, 148, 255, 0.25);border-right:1px solid rgba(98, 148, 255, 0.25);background:rgba(98, 148, 255, 0.015)' },
+  fill63old: () => { const h = p => Math.round(p / 100 * 255).toString(16).padStart(2, '0'); return { grid: `background:#6294ff${h(s.todayFill)}`, over: `border-left:1px solid #6294ff${h(s.todayLine)};border-right:1px solid #6294ff${h(s.todayLine)};background:#6294ff${h(s.todayFill / 2)}` }; },
   l1strong: { grid: 'top:0;background:none;z-index:1', over: 'border:0;background:none', css: ' .wf-grid { z-index: 0; } .wf-grid .gt::before, .wf-grid .gt::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: #6294ffe6; } .wf-grid .gt::before { left: 0; } .wf-grid .gt::after { left: 100%; }' },
   l1mid: { grid: 'top:0;background:none;z-index:1', over: 'border:0;background:none', css: ' .wf-grid { z-index: 0; } .wf-grid .gt::before, .wf-grid .gt::after { content: ""; position: absolute; top: 0; bottom: 0; width: 1px; background: #6294ff8c; } .wf-grid .gt::before { left: 0; } .wf-grid .gt::after { left: 100%; }' },
   l2soft: { grid: 'top:0;background:none;z-index:1', over: 'border:0;background:none', css: ' .wf-grid { z-index: 0; } .wf-grid .gt::before, .wf-grid .gt::after { content: ""; position: absolute; top: 0; bottom: 0; width: 2px; background: #6294ff59; } .wf-grid .gt::before { left: 0; } .wf-grid .gt::after { left: 100%; }' },
@@ -988,12 +989,12 @@ function gridHtml(W, X, t1) {
   if (tr > 0 && tl < W) html += `<i class="gt" style="left:${Math.round(tl)}px;width:${Math.round(tr) - Math.round(tl)}px"></i>`;
   if (pxDay >= 48) {
     const step = [0.25, 0.5, 1, 2, 3, 6, 12].find(h => h * v.pph >= 54 * AF);
-    if (step) for (let t = ds(v.t0); t < t1; t += step * HOUR) { const hr = new Date(t); if (hr.getHours() || hr.getMinutes()) html += `<i class="gh" style="left:${X(t).toFixed(1)}px"></i>`; }
+    if (step) for (let t = ds(v.t0); t < t1; t += step * HOUR) { const hr = new Date(t); if (hr.getHours() || hr.getMinutes()) html += `<i class="gh" style="left:${Math.round(X(t))}px"></i>`; }
     for (let d = ds(v.t0); d < t1; d = addDays(d, 1)) html += `<i class="gd" style="left:${Math.round(X(d))}px"></i>`;
   } else {
     for (let d = ds(v.t0); d < t1; d = addDays(d, 1)) {
       const dt = new Date(d);
-      html += `<i class="${dt.getDate() === 1 ? 'gm' : dt.getDay() === 0 ? 'gd' : 'gd soft'}" style="left:${X(d).toFixed(1)}px"></i>`;
+      html += `<i class="${dt.getDate() === 1 ? 'gm' : dt.getDay() === 0 ? 'gd' : 'gd soft'}" style="left:${Math.round(X(d))}px"></i>`;
     }
   }
   return html;
@@ -1283,22 +1284,13 @@ function lanesAt(key, lanes = s.lanes) {
   return lanesCap(Math.max(6, Math.floor((plotH - ax - 8) / SIZES[key].row)), lanes);
 }
 const sizeTxt = key => { const z = SIZES[key]; return `줄 ${z.row} · 막대 ${z.bar} · 이름 ${z.font}px · "하루" ${z.chipH}px/${z.chipFs}px · 반복 아이콘 ${z.ic} · 바깥 이름 간격 ${z.gap} · 둥글기 ${z.rb}/${z.rt} · 기한 막대 최소 ${z.tailMin}. 이 창에서 계단 ${lanesAt(key)}줄`; };
-const OPTS = [
-  { key: 'today', title: '오늘 경계선', at: '.wf-todayedge, .ax-d.today', show: () => closePops(),
-    extra: (val) => val === 'fill63' ? `<div class="n-sl">칸 채움<input type="range" min="0" max="15" step="1" value="${s.todayFill}" data-sl="todayFill"><b>${s.todayFill}%</b>옆 선<input type="range" min="0" max="40" step="1" value="${s.todayLine}" data-sl="todayLine"><b>${s.todayLine}%</b></div>` : '',
-    copyExtra: (val) => val === 'fill63' ? ` (칸 채움 ${s.todayFill}% · 막대 위 덮개 ${s.todayFill / 2}% · 옆 선 ${s.todayLine}%)` : '',
-    items: [['final', '기존 (확정했던 그라데이션)', '칸 채움 #6294ff 양 끝 15% → 가운데 0% → 15%, 선 없음', 'old'],
-      ['fill63', '2.6.3 칸 채움 (투명도 조절)', '#6294ff 칸 채움 + 막대 위 덮개(채움의 절반) + 양 옆 1px 선. 2.6.3은 5% · 3% · 25%'],
-      ['l1strong', '1px 진하게', '칸 채움 없이 오늘 0시 · 내일 0시에 #6294ff 90%(e6) 1px 선, 차트 높이 전체'],
-      ['l1mid', '1px 중간', '#6294ff 55%(8c) 1px. 오늘 칸은 바로 보이고 막대보다 튀지 않음, 빨간 지금 선과 확실히 다름', 'rec'],
-      ['l2soft', '2px 옅게', '#6294ff 35%(59) 2px. 부드럽지만 다른 날짜 선보다 두꺼워 보임']] },
-];
+const OPTS = [];
 const simRow = () => `<div class="n-sim">화면 보기:<button data-sim="sparse" class="${s.data === 'sparse' ? 'on' : ''}">드문 2주 (스크린샷)</button><button data-sim="dense" class="${s.data === 'dense' ? 'on' : ''}">촘촘한 6주</button><button data-sim="tall" class="${s.winH0 === 1290 ? 'on' : ''}">창 1440 × 1290</button><button data-sim="small" class="${s.winH0 === 880 ? 'on' : ''}">1280 × 880</button></div>`;
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
     <div class="n-scroll">${simRow()}${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? simRow() : ''}${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc((o.desc && o.desc(val)) || dsc)}</span>${s[o.key] === val && o.extra ? o.extra(val) : ''}${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
@@ -1443,7 +1435,7 @@ function choose(o, val) {
 }
 let shiftOn = false;
 // The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
-const PRIO = ['today'];
+const PRIO = [];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
