@@ -343,8 +343,8 @@ const TodoContent = ({ children }) => {
   // Deleted photos (#114, photoStore.deletePhotos) use this notice too, from the detail, the viewer
   // and 설정 > 사진 > 모든 사진 (over those windows).
   useEffect(() => {
-    setPhotoNoticeHandler(({ count, taskId, secret, undo }) => showNotice({
-      kind: "photo", name: "", count, target: { tid: taskId ?? null }, secret: !!secret, over: true, undo,
+    setPhotoNoticeHandler(({ count, taskId, secret, undo, onEnd }) => showNotice({
+      kind: "photo", name: "", count, target: { tid: taskId ?? null }, secret: !!secret, over: true, undo, onEnd,
     }));
     return () => setPhotoNoticeHandler(null);
   }, [showNotice]);

@@ -258,8 +258,9 @@ export function usePhotoChangeVersion() {
   }, () => changeVersion);
 }
 
-// The main screen's undo notice (TodoContent sets it): fn({ count, secret, taskId, undo }) shows it
-// and returns settle(ok) for the change's answer, as useUndoNotice's show does.
+// The main screen's undo notice (TodoContent sets it): fn({ count, secret, taskId, undo, onEnd })
+// shows it and returns settle(ok) for the change's answer, as useUndoNotice's show does; onEnd(used)
+// runs once when its undo is over.
 let noticeHandler = null;
 export function setPhotoNoticeHandler(fn) {
   noticeHandler = typeof fn === "function" ? fn : null;
@@ -287,8 +288,17 @@ export function restorePhotos(items) {
   });
 }
 
+// The undo of these deletes is over: main frees their blobs on the server and here right away (the
+// ones no task lists any more); 설정 > 사진's numbers load again.
+export function purgePhotos(items) {
+  const list = (items ?? []).filter((it) => it && it.taskId && it.photoId).map(({ taskId, photoId }) => ({ taskId, photoId }));
+  if (!list.length) return Promise.resolve(null);
+  return photoCall("purge", list).then((result) => { photosChanged(); return result; }, () => null);
+}
+
 // Deletes photos from their tasks ([{ taskId, photoId, secret? }]) at once, with the undo notice.
-// count: how many photos the notice names (a photo several tasks list is one). Resolves to the
+// count: how many photos the notice names (a photo several tasks list is one). Once the notice is
+// over without 되돌리기 (and every delete was answered) the photos are purged. Resolves to the
 // task/photo pairs deleted.
 export async function deletePhotos(items, { count } = {}) {
   const list = (items ?? []).filter((it) => it && it.taskId && it.photoId);
@@ -296,8 +306,11 @@ export async function deletePhotos(items, { count } = {}) {
   for (const it of list) hidePair(it.taskId, it.photoId);
   hiddenChanged();
   const deleted = [];
+  let answered;
+  const done = new Promise((resolve) => { answered = resolve; });
   const settle = showPhotoNotice({
     count: count ?? list.length, taskId: list[0].taskId, secret: list.some((it) => it.secret), undo: () => { void restorePhotos(deleted); },
+    onEnd: (used) => { if (!used) done.then(() => purgePhotos(deleted)); },
   });
   let refused = null;
   for (const it of list) {
@@ -314,6 +327,9 @@ export async function deletePhotos(items, { count } = {}) {
     Toast.error(photoErrorText(refused, "사진을 삭제하지 못했어요."));
   }
   settle?.(deleted.length > 0);
+  answered();
+  // Without the main screen's notice there is no undo: purge at once.
+  if (!settle) void purgePhotos(deleted);
   photosChanged();
   return deleted;
 }

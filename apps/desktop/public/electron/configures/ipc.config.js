@@ -56,7 +56,7 @@ module.exports = function (s) {
   // Task photos (#114, .local/issues/270/photo-ipc.md): main window only, answered to the asking
   // window with {success, data} (data: a result or {code}); images come back as data: URLs.
   // The same list as photoService ACTIONS and the preload's photo/* topics (tests/photoService.test.cjs).
-  for(const action of ["add","stage","attach","discard","remove","restore","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"])s.register("photo/"+action,async(event,reqId,...args)=>{
+  for(const action of ["add","stage","attach","discard","remove","restore","purge","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"])s.register("photo/"+action,async(event,reqId,...args)=>{
     const topic="photo/"+action;
     if(event.sender!==s.windowService.mainWindow?.webContents){event.sender.send(topic,reqId,{success:false,data:{code:"IPC_FORBIDDEN"}});return;}
     const reply=await s.vaultWorkspaceService.photoService().request(action,args);

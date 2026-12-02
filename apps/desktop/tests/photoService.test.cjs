@@ -35,6 +35,7 @@ function service(t){
  s.mutate=(_entry,topic,args)=>f.mutate(topic,args);
  s.kick=()=>{};
  s.scheduleCopies=()=>{};
+ s.schedulePurge=()=>{};
  return {...f,s,entry,events,settings,saved,workspace,ask:(action,...args)=>s.request(action,args)};
 }
 const decodeURL=url=>Buffer.from(url.slice(url.indexOf(",")+1),"base64");
@@ -281,14 +282,22 @@ test("an upload deleted before it finished is parked, goes back to its queue on 
  assert.equal(f.task("a").photos.length,1);
  await f.ask("restore",[{taskId:"a",photoId:mid.photoId}]);await f.s.runQueue(f.entry);
  assert.deepEqual(f.task("a").photos.map(p=>p.id),[up.photoId,mid.photoId]);
- // One left parked by an earlier run of the app goes at the next start.
+ // One left parked by an earlier run of the app goes at the next start, with what it stored on the
+ // server.
  const [left]=(await f.ask("add","a",[prepared(3)])).data;
- await f.ask("remove","a",left.photoId);
- const item=f.store.getQueue(left.photoId);
- f.store.putQueue({...item,owner:{...item.owner,session:"old-run"}});
- const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};f.entry.photos=null;
+ await f.s.runQueue(f.entry);
+ const uploaded=f.store.getQueue(left.photoId)??null;
+ assert.equal(uploaded,null);
+ const [late]=(await f.ask("add","a",[prepared(4)])).data;
+ f.client.put=async(id,bytes,progress)=>{f.client.put=put;const answer=await put(id,bytes,progress);await f.ask("remove","a",late.photoId);return answer;};
+ await f.s.runQueue(f.entry);
+ const item=f.store.getQueue(late.photoId);
+ assert.equal(item.state,"parked");
+ const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};next.schedulePurge=()=>{};next.client=()=>f.client;f.entry.photos=null;
  next.observe(f.entry,f.lists());
- assert.equal(f.store.getQueue(left.photoId),null);
+ await next.runPurges(f.entry);
+ assert.equal(f.store.getQueue(late.photoId),null);
+ assert.equal(f.store.hasBlob(item.full.blobId),false);
 });
 
 test("a secret task's photo is deleted and put back only while the secret categories are open",async t=>{
@@ -320,4 +329,86 @@ test("the plain copy goes with a deleted photo and comes back with its undo",asy
  await f.ask("restore",[{taskId:"a",photoId:plain.id}]);
  assert.deepEqual(await f.s.runCopies(f.entry),{written:1,removed:0});
  assert.deepEqual(fs.readFileSync(path.join(folder,fs.readdirSync(folder)[0])),image(1));
+});
+
+test("no undo: a deleted photo's blobs leave the server and this PC at once, only the ones no task lists; an undo frees nothing",async t=>{
+ const f=service(t),p1=await sealedPhoto(f,1),p2=await sealedPhoto(f,2),shared=await sealedPhoto(f,3);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p1,p2,shared]}]);
+ // A recurring task's done copy lists the same photo.
+ f.app.mutate("task/addTask",[{tid:"copy",title:"A",done:true,photos:[shared]}]);
+ const dels=()=>f.server.calls.filter(c=>c[0]==="del").map(c=>c[1]).sort();
+ // Taken back within the window: nothing goes, even when the notice then leaves.
+ await f.ask("remove","a",p2.id);
+ assert.deepEqual(dels(),[]);
+ await f.ask("restore",[{taskId:"a",photoId:p2.id}]);
+ assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p2.id}])).data,{deleted:0,pending:0});
+ assert.deepEqual(dels(),[]);
+ // Not taken back: both blobs go from the server and the cache; usage drops; no undo after that.
+ const before=(await f.ask("usage")).data.used;
+ await f.ask("remove","a",p1.id);
+ assert.equal(f.server.blobs.has(p1.full),true);
+ assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p1.id}])).data,{deleted:2,pending:0});
+ assert.deepEqual(dels(),[p1.full,p1.preview].sort());
+ assert.equal(f.store.hasBlob(p1.full),false);assert.equal(f.store.hasBlob(p1.preview),false);
+ assert.equal((await f.ask("usage")).data.used<before,true);
+ assert.equal((await f.ask("restore",[{taskId:"a",photoId:p1.id}])).data.code,"PHOTO_NOT_FOUND");
+ // Shared with another task: it stays on the server and here.
+ await f.ask("remove","a",shared.id);
+ assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:shared.id}])).data,{deleted:0,pending:0});
+ assert.equal(f.server.blobs.has(shared.full),true);assert.equal(f.store.hasBlob(shared.full),true);
+ assert.deepEqual(f.store.unreferenced().filter(r=>r.purge),[]);
+ assert.deepEqual(dels(),[p1.full,p1.preview].sort());
+ // A device that still showed it gets "not found": the image answer fails, nothing breaks.
+ assert.equal((await f.ask("image",p1.id)).data.code,"PHOTO_NOT_FOUND");
+});
+
+test("offline: a deleted photo's blobs wait and go after the next sync; the 30-day sweep stays the net",async t=>{
+ const f=service(t),p1=await sealedPhoto(f,1);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p1]}]);
+ await f.ask("remove","a",p1.id);
+ const del=f.client.del;
+ f.client.del=async()=>{throw Error("SYNC_UNAVAILABLE");};
+ assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p1.id}])).data,{deleted:0,pending:2});
+ assert.equal(f.server.blobs.has(p1.full),true);
+ assert.equal(f.store.unreferenced().filter(r=>r.purge).length,2);
+ assert.equal(f.store.hasBlob(p1.full),true);
+ f.client.del=del;
+ // The next sync tries again (the daily sweep is not due).
+ f.store.setMeta({lastSweepAt:Date.now()});
+ f.s.synced(f.entry);
+ await f.s.runPurges(f.entry);
+ assert.equal(f.server.blobs.has(p1.full),false);assert.equal(f.server.blobs.has(p1.preview),false);
+ assert.deepEqual(f.store.unreferenced(),[]);
+});
+
+test("a lock, a reload or a restart during the undo ends it: the blobs go then (or at the latest a minute after)",async t=>{
+ const f=service(t),p1=await sealedPhoto(f,1),p2=await sealedPhoto(f,2),p3=await sealedPhoto(f,3),p4=await sealedPhoto(f,4);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p1,p2,p3,p4]}]);
+ // Within the window and no word from the renderer: nothing goes yet.
+ await f.ask("remove","a",p1.id);
+ assert.deepEqual(await f.s.runPurges(f.entry),{deleted:0,pending:0});
+ assert.equal(f.server.blobs.has(p1.full),true);
+ // The vault locks: no undo any more; the blobs go at the next unlock's first publish.
+ f.s.locked(f.entry);
+ assert.equal((await f.ask("restore",[{taskId:"a",photoId:p1.id}])).data.code,"PHOTO_NOT_FOUND");
+ await f.s.runPurges(f.entry);
+ assert.equal(f.server.blobs.has(p1.full),false);
+ // The window reloads (its notices are gone): they go now.
+ await f.ask("remove","a",p4.id);
+ f.s.windowReady(f.entry);
+ await f.s.runPurges(f.entry);
+ assert.equal(f.server.blobs.has(p4.full),false);
+ // The app quits during the window: the next run frees them.
+ await f.ask("remove","a",p2.id);
+ const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};next.schedulePurge=()=>{};next.client=()=>f.client;
+ next.mutate=(_entry,topic,args)=>f.mutate(topic,args);f.entry.photos=null;
+ next.observe(f.entry,f.lists());
+ await next.runPurges(f.entry);
+ assert.equal(f.server.blobs.has(p2.full),false);assert.equal(f.server.blobs.has(p2.preview),false);
+ // The renderer never says (a reload): a minute after the delete at the latest.
+ await next.request("remove",["a",p3.id]);
+ assert.deepEqual(await next.runPurges(f.entry),{deleted:0,pending:0});
+ for(const rec of f.store.unreferenced())f.store.putUnreferenced({...rec,purgeAfter:Date.now()-1});
+ assert.deepEqual(await next.runPurges(f.entry),{deleted:2,pending:0});
+ assert.equal(f.server.blobs.has(p3.full),false);
 });

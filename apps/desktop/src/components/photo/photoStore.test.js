@@ -120,3 +120,43 @@ test("deletePhotos hides at once, sends each, and its undo puts back only what w
   setPhotoNoticeHandler(null);
   error.mockRestore();
 });
+
+test("the photos go for good once the notice is over without 되돌리기, after every delete was answered; not after an undo", async () => {
+  const { deletePhotos, setPhotoNoticeHandler, usePhotoChangeVersion } = require("./photoStore");
+  let info = null;
+  setPhotoNoticeHandler((value) => { info = value; return jest.fn(); });
+  let releaseSecond;
+  IpcSender.photo = {
+    remove: jest.fn((_t, photoId, callback) => {
+      if (photoId === "e2") releaseSecond = () => callback({ success: true, data: true });
+      else callback({ success: true, data: true });
+    }),
+    restore: jest.fn((items, callback) => callback({ success: true, data: { restored: items, failed: [] } })),
+    purge: jest.fn((items, callback) => callback({ success: true, data: { deleted: items.length * 2, pending: 0 } })),
+  };
+  let version = null;
+  function Probe() { version = usePhotoChangeVersion(); return null; }
+  render(<Probe />);
+  const pending = deletePhotos([{ taskId: "ea", photoId: "e1" }, { taskId: "eb", photoId: "e2" }]);
+  await Promise.resolve();
+  // The notice left while the second delete was still on its way: the purge waits for it.
+  info.onEnd(false);
+  await Promise.resolve();
+  expect(IpcSender.photo.purge).not.toHaveBeenCalled();
+  const seen = version;
+  await act(async () => { releaseSecond(); await pending; await Promise.resolve(); await Promise.resolve(); });
+  expect(IpcSender.photo.purge).toHaveBeenCalledWith([{ taskId: "ea", photoId: "e1" }, { taskId: "eb", photoId: "e2" }], expect.any(Function));
+  // 설정 > 사진 loads its numbers again.
+  expect(version).toBeGreaterThan(seen);
+  // Taken back: nothing goes.
+  IpcSender.photo.purge.mockClear();
+  await deletePhotos([{ taskId: "ec", photoId: "e3" }]);
+  info.undo();
+  info.onEnd(true);
+  await Promise.resolve(); await Promise.resolve();
+  expect(IpcSender.photo.purge).not.toHaveBeenCalled();
+  // No notice (no main screen): no undo, purged at once.
+  setPhotoNoticeHandler(null);
+  await act(async () => { await deletePhotos([{ taskId: "ed", photoId: "e4" }]); await Promise.resolve(); });
+  expect(IpcSender.photo.purge).toHaveBeenCalledWith([{ taskId: "ed", photoId: "e4" }], expect.any(Function));
+});

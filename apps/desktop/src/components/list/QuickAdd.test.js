@@ -337,15 +337,16 @@ describe("pasted photos", () => {
     expect(viewer.querySelector(".pv-cap")).toHaveTextContent("c.png");
     expect(notices[0]).toMatchObject({ count: 1, taskId: null });
     act(() => notices[0].undo());
+    act(() => notices[0].onEnd(true));
     expect(names()).toEqual(["a.png", "b.png", "c.png"]);
     // The viewer is back on the photo put back.
     expect(viewer.querySelector(".pv-cap")).toHaveTextContent("b.png");
-    act(() => { jest.advanceTimersByTime(7000); });
     expect(IpcSender.photo.discard).not.toHaveBeenCalled();
-    // Not taken back: discarded once the notice is gone.
+    // Not taken back: discarded once the notice is over.
     fireEvent.click(within(viewer).getByRole("button", { name: "사진 삭제" }));
     expect(names()).toEqual(["a.png", "c.png"]);
-    act(() => { jest.advanceTimersByTime(7000); });
+    expect(IpcSender.photo.discard).not.toHaveBeenCalled();
+    act(() => notices[1].onEnd(false));
     expect(IpcSender.photo.discard).toHaveBeenCalledWith(["qa2"], expect.any(Function));
     setPhotoNoticeHandler(null);
   });

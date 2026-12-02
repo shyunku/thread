@@ -13,7 +13,6 @@ import {
   PHOTO_LIMIT, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState, showPhotoNotice,
   usePhotoPreview, usePhotoStates,
 } from "../photo/photoStore";
-import { NOTICE_TIME } from "../useUndoNotice";
 import { categoryColor } from "utils/categoryColors";
 import { TODO_MENU_TYPE } from "utils/menuFilters";
 import { periodChipText } from "utils/periodDisplay";
@@ -226,18 +225,17 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     }
   };
   // 사진 삭제 in the viewer (#114): the chip goes with the undo notice ("사진을 삭제했습니다"), which
-  // can put it back where it was; the staged photo is discarded once it no longer can.
+  // can put it back where it was; the staged photo is discarded once the notice is over without it
+  // (right away when there is no notice).
   const deleteChip = (id) => {
     const index = photosRef.current.indexOf(id);
     if (index < 0) return;
     setPhotos((list) => list.filter((x) => x !== id));
-    let back = false;
-    const timer = setTimeout(() => { if (!back) photoCall("discard", [id]).catch(() => {}); }, NOTICE_TIME + 1000);
+    const discard = () => photoCall("discard", [id]).catch(() => {});
     const settle = showPhotoNotice({
       count: 1, taskId: null, secret: false,
+      onEnd: (used) => { if (!used) discard(); },
       undo: () => {
-        back = true;
-        clearTimeout(timer);
         setPhotos((list) => {
           if (list.includes(id)) return list;
           if (list.length >= PHOTO_LIMIT) {
@@ -251,7 +249,8 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
         });
       },
     });
-    settle?.(true);
+    if (settle) settle(true);
+    else discard();
   };
   const dropPhoto = (id) => {
     if (ai.phase === "wait") return;

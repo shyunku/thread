@@ -147,6 +147,9 @@ const IpcSender = {
     remove: (taskId, photoId, callback) => sender("photo/remove", callback, taskId, photoId),
     // The undo of remove: [{taskId, photoId}] back where they were -> {restored, failed}.
     restore: (items, callback) => sender("photo/restore", callback, items),
+    // The undo of these removes is over: their blobs go from the server now (the ones no task
+    // lists) -> {deleted, pending}.
+    purge: (items, callback) => sender("photo/purge", callback, items),
     // Failed / over-quota / over-limit uploads again now (one photo, or all with null).
     retry: (photoId, callback) => sender("photo/retry", callback, photoId ?? null),
     // Upload states now (then follow onState).

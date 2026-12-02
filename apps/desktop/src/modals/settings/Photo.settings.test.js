@@ -65,7 +65,7 @@ test("설정 > 사진: usage, this PC's copies and their folder, the AI setting 
   expect(card.querySelector(".usage-sub")).toHaveTextContent("사진 18장 · 원본을 지우고 미리보기만 남은 사진 4장");
   expect(container.querySelector(".set-path")).toHaveTextContent("C:\\Users\\haneul\\Pictures\\Thread");
   expect(container.querySelector(".set-secret")).toHaveTextContent("비밀 카테고리 할 일의 사진은 파일로 두지 않고 앱 안에 암호화해서만 둬요.");
-  expect(screen.getByText(/어떤 할 일에도 쓰이지 않는 사진은 30일 뒤 지워요/)).toBeInTheDocument();
+  expect(screen.getByText(/삭제한 사진은 바로 지우고, 어떤 할 일에도 쓰이지 않게 된 사진은 30일 뒤 지워요/)).toBeInTheDocument();
   const copy = screen.getByRole("switch", { name: "이 PC에 사본 저장" });
   expect(copy).toHaveAttribute("aria-checked", "true");
   fireEvent.click(copy);

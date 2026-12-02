@@ -192,6 +192,7 @@ export function installPhotoPreviewIpc(IpcSender, params = new URLSearchParams()
       removed.add(id);
       answer(callback, true);
     },
+    purge: (items, callback) => answer(callback, { deleted: (items ?? []).length * 2, pending: 0 }),
     restore: (items, callback) => {
       const restored = (items ?? []).filter((it) => removed.delete(it.photoId)).map(({ taskId, photoId }) => ({ taskId, photoId }));
       answer(callback, { restored, failed: [] });

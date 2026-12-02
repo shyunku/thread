@@ -1144,7 +1144,15 @@ test("a deleted photo: the notice '사진을 삭제했습니다' with 되돌리�
     remove: jest.fn((_t, _p, cb) => cb({ success: true, data: true })),
     restore: jest.fn((items, cb) => cb({ success: true, data: { restored: items, failed: [] } })),
   };
+  IpcSender.photo.purge = jest.fn((items, cb) => cb({ success: true, data: { deleted: items.length * 2, pending: 0 } }));
   view();
+  // Left without 되돌리기 (5 s): the photo goes for good.
+  await act(async () => { await deletePhotos([{ taskId: "first", photoId: "pd0" }]); });
+  expect(IpcSender.photo.purge).not.toHaveBeenCalled();
+  await act(async () => { jest.advanceTimersByTime(5000); await Promise.resolve(); });
+  expect(IpcSender.photo.purge).toHaveBeenCalledWith([{ taskId: "first", photoId: "pd0" }], expect.any(Function));
+  act(() => { jest.advanceTimersByTime(500); });
+  IpcSender.photo.purge.mockClear();
   await act(async () => { await deletePhotos([{ taskId: "first", photoId: "pd1" }]); });
   expect(notice()).toHaveTextContent("사진을 삭제했습니다되돌리기Ctrl Z");
   expect(notice()).toHaveClass("over");
@@ -1163,11 +1171,15 @@ test("a deleted photo: the notice '사진을 삭제했습니다' with 되돌리�
   fireEvent.click(undoButton());
   await act(async () => {});
   expect(IpcSender.photo.restore).toHaveBeenLastCalledWith([{ taskId: "first", photoId: "pd2" }, { taskId: "repeat", photoId: "pd3" }], expect.any(Function));
-  // A secret task's photo: the notice goes when the lock closes.
+  // Taken back: nothing was purged.
+  expect(IpcSender.photo.purge).not.toHaveBeenCalled();
+  // A secret task's photo: the notice goes when the lock closes, and with it the undo.
   await unlockSecrets();
   await act(async () => { await deletePhotos([{ taskId: "secret-task", photoId: "pd4", secret: true }]); });
   expect(notice()).toHaveTextContent("사진을 삭제했습니다");
   act(() => secretProbe.lock());
   expect(notice()).toBeNull();
+  await act(async () => { await Promise.resolve(); });
+  expect(IpcSender.photo.purge).toHaveBeenCalledWith([{ taskId: "secret-task", photoId: "pd4" }], expect.any(Function));
   delete IpcSender.photo;
 });

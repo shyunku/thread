@@ -145,7 +145,7 @@ const SettingPhoto = ({ modalRef }) => {
             </SettingsRow>
           </SettingsCard>
         </SettingsSection>
-        <p className="settings-note">어떤 할 일에도 쓰이지 않는 사진은 30일 뒤 지워요. 완료한 지 1년이 지난 할 일의 사진은 서버에서 원본을 지우고 저화질 미리보기만 남겨요.</p>
+        <p className="settings-note">삭제한 사진은 바로 지우고, 어떤 할 일에도 쓰이지 않게 된 사진은 30일 뒤 지워요. 완료한 지 1년이 지난 할 일의 사진은 서버에서 원본을 지우고 저화질 미리보기만 남겨요.</p>
       </div>
       {gallery && (
         <PhotoGallery

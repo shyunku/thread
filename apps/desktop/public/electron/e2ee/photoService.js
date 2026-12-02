@@ -15,6 +15,11 @@ const CODES=new Set(["INVALID_PHOTO","INVALID_PHOTO_ACTION","PHOTO_LIMIT","PHOTO
  "UNAUTHORIZED","DEVICE_FORBIDDEN","E2EE_APPLICATION_REQUIRED"]);
 // A secret unlock is taken only right after the user was confirmed (vault/verifyUser).
 const SECRET_PROOF=2*60000,HEX=/^[0-9a-f]{32}$/;
+// A deleted photo's blobs go from the server once its undo is over: when the renderer says the
+// undo notice left (photo/purge), when the vault locks, the window reloads or the app restarts, or
+// at the latest UNDO_FALLBACK after the delete.
+const UNDO_FALLBACK=60000;
+const newEpoch=()=>randomBytes(6).toString("hex");
 const sleep=ms=>new Promise(resolve=>{const t=setTimeout(resolve,ms);t.unref?.();});
 const photoId=value=>{if(typeof value!=="string"||!HEX.test(value))throw Error("INVALID_PHOTO");return value;};
 const dataURL=(mime,bytes)=>"data:"+mime+";base64,"+bytes.toString("base64");
@@ -28,7 +33,8 @@ function storedName(raw,mime){
 class PhotoService{
  constructor(workspace){this.workspace=workspace;this.session=randomBytes(8).toString("hex");}
  runtime(){return this.workspace.runtime();}
- state(entry){return entry.photos||(entry.photos={known:new Map(),secret:false,running:false,again:false,timer:null,copyTimer:null,copying:false,sweeping:null,progress:new Map(),started:false,copyError:null,removed:new Map(),removedSeq:0});}
+ state(entry){return entry.photos||(entry.photos={known:new Map(),secret:false,running:false,again:false,timer:null,copyTimer:null,copying:false,sweeping:null,progress:new Map(),started:false,copyError:null,removed:new Map(),removedSeq:0,
+  epoch:newEpoch(),purging:null,purgeTimer:null,purgePending:false});}
  active(entry){const w=this.workspace;return !!entry&&w.active===entry&&entry.unlocked&&!!entry.applicationActive&&entry.uid===w.runtime().getAccount();}
  ready(entry){if(!this.active(entry))throw Error("VAULT_SESSION_CHANGED");entry.controller.use(()=>{});}
  current(){const entry=this.workspace.active;if(!this.active(entry))throw Error("VAULT_LOCKED");return entry;}
@@ -100,21 +106,35 @@ class PhotoService{
   // Photos seen in a secret task this session: a locked renderer cannot copy them out by id.
   st.secretPhotos=st.secretPhotos||new Set();
   for(const task of lists.tasks||[])if(st.secretTasks.has(task.tid))for(const photo of model.rowPhotos(task))st.secretPhotos.add(photo.id);
-  if(!st.started){st.started=true;try{this.dropStale(entry);}catch{}}
+  if(!st.started){
+   st.started=true;try{this.dropStale(entry);}catch{}
+   // Deletes whose undo an earlier run (or a lock) ended: their blobs go now.
+   st.purgePending=true;void this.runPurges(entry).catch(()=>{});
+  }
   this.scheduleCopies(entry);this.kick(entry);
  }
- // After every successful sync: uploads go on, and the daily sweep runs when it is due.
+ // After every successful sync: uploads go on, deleted photos' blobs that could not go yet are
+ // tried again, and the daily sweep runs when it is due.
  synced(entry){
   this.kick(entry);
+  if(this.state(entry).purgePending)void this.runPurges(entry).catch(()=>{});
   void this.maybeSweep(entry)?.catch(()=>{});
  }
- // The window (re)loaded and starts locked: so do the secret categories' photos.
- windowReady(entry){if(entry.photos)entry.photos.secret=false;}
- // The vault locked: the secret unlock ends, timers stop (the work resumes after the next sync).
+ // The window (re)loaded and starts locked: so do the secret categories' photos. Its undo notices
+ // are gone, so the deletes they could take back are final now.
+ windowReady(entry){
+  const st=entry.photos;if(!st)return;
+  st.secret=false;this.endUndo(st);
+  void this.runPurges(entry).catch(()=>{});
+ }
+ // The vault locked: the secret unlock ends, timers stop (the work resumes after the next sync);
+ // no delete can be taken back any more (their blobs go after the next unlock).
  locked(entry){
   const st=entry.photos;if(!st)return;
   st.secret=false;clearTimeout(st.timer);clearTimeout(st.copyTimer);st.timer=null;st.copyTimer=null;
+  this.endUndo(st);
  }
+ endUndo(st){st.removed.clear();st.epoch=newEpoch();clearTimeout(st.purgeTimer);st.purgeTimer=null;}
  // A renderer task/addTask or task/restoreTask names photos by id ({id}: a photo the vault lists
  // or listed in this session, e.g. a deleted task's) or by quick-add stage ({stage}). The full
  // entries go into the new row; staged photos still uploading are attached when they finish.
@@ -185,11 +205,11 @@ class PhotoService{
    if(next!=null){st.timer=setTimeout(()=>this.kick(entry),Math.max(1000,next-Date.now()));st.timer.unref?.();}
   }catch{}
  }
- // Quick-add photos from an earlier run of the app were never added, and uploads deleted then were
- // kept only for that run's undo: drop them.
+ // Quick-add photos from an earlier run of the app were never added: drop them (deleted uploads
+ // parked for an undo go with runPurges, which also frees what they stored on the server).
  dropStale(entry){
   const store=this.storeFor(entry);
-  for(const item of store.queue())if((item.owner?.stage||item.owner?.parked)&&item.owner.session!==this.session){
+  for(const item of store.queue())if(item.owner?.stage&&item.owner.session!==this.session){
    for(const kind of ["preview","full"])store.removeBlob(item[kind].blobId);
    store.deleteQueue(item.photoId);
   }
@@ -284,18 +304,96 @@ class PhotoService{
   photoId(id);
   const st=this.state(entry),store=this.storeFor(entry),item=store.getQueue(id);
   if(item&&item.owner?.task===taskId){
-   store.putQueue({...item,owner:{parked:taskId,session:this.session,state:item.state},state:"parked",nextAt:null});
+   store.putQueue({...item,owner:{parked:taskId,session:this.session,state:item.state,epoch:st.epoch,purgeAfter:Date.now()+UNDO_FALLBACK},state:"parked",nextAt:null});
    st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,queued:true});
    this.emit({...uploads.itemView(item),state:"removed"});
+   this.schedulePurge(entry);
    return true;
   }
   const {task,secret}=this.taskInfo(entry,taskId);
   if(secret&&!this.secretUnlocked(entry))throw Error("SECRET_LOCKED");
   const list=model.rowPhotos(task),index=list.findIndex(p=>p.id===id);
   await this.mutate(entry,"task/removeTaskPhoto",[taskId,id]);
-  if(index>=0)st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,photo:list[index],index,
-   after:list[index-1]?.id??null,before:list[index+1]?.id??null});
+  if(index>=0){
+   const photo=list[index],now=Date.now();
+   st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,photo,index,after:list[index-1]?.id??null,before:list[index+1]?.id??null});
+   // Its blobs, to free once the undo is over (only if no task lists them then).
+   for(const blobId of [photo.full,photo.preview])
+    store.putUnreferenced({blobId,firstSeen:now,purge:true,epoch:st.epoch,purgeAfter:now+UNDO_FALLBACK,taskId,photoId:id});
+   st.purgePending=true;this.schedulePurge(entry);
+  }
   return true;
+ }
+ schedulePurge(entry){
+  const st=this.state(entry);
+  clearTimeout(st.purgeTimer);
+  st.purgeTimer=setTimeout(()=>{st.purgeTimer=null;void this.runPurges(entry).catch(()=>{});},UNDO_FALLBACK+100);
+  st.purgeTimer.unref?.();
+ }
+ // photo/purge: the undo notice of these deletes left without an undo ([{taskId, photoId}]): their
+ // blobs go from the server now, the ones no task lists any more. Answers {deleted, pending}.
+ async purge(entry,items){
+  if(!Array.isArray(items)||items.length>256)throw Error("INVALID_PHOTO");
+  const st=this.state(entry),store=this.storeFor(entry);
+  for(const raw of items){
+   if(!raw||typeof raw.taskId!=="string")throw Error("INVALID_PHOTO");
+   const id=photoId(raw.photoId),key=raw.taskId+"/"+id,rec=st.removed.get(key);
+   if(!rec)continue;
+   st.removed.delete(key);
+   if(rec.queued){
+    const item=store.getQueue(id);
+    if(item?.owner?.parked===rec.taskId)store.putQueue({...item,owner:{...item.owner,purgeAfter:0}});
+    continue;
+   }
+   for(const blobId of [rec.photo.full,rec.photo.preview]){
+    const old=store.unreferenced().find(r=>r.blobId===blobId);
+    if(old?.purge)store.putUnreferenced({...old,purgeAfter:0});
+   }
+  }
+  return this.runPurges(entry);
+ }
+ // Frees what deletes left once their undo is over: parked uploads (record, cache, what reached the
+ // server) and the blobs of deleted photos that no task lists or queue holds any more (a recurring
+ // task's copies or another task sharing them keep them). A delete the server refused for now
+ // (offline) stays marked and is tried again after the next sync; the 30-day sweep is the net.
+ runPurges(entry){
+  const st=this.state(entry);
+  if(st.purging){st.purgeAgain=true;return st.purging;}
+  st.purging=this.purgeNow(entry).finally(()=>{
+   st.purging=null;
+   if(st.purgeAgain){st.purgeAgain=false;void this.runPurges(entry).catch(()=>{});}
+  });
+  return st.purging;
+ }
+ async purgeNow(entry){
+  const st=this.state(entry),result={deleted:0,pending:0};
+  if(!this.active(entry))return result;
+  const store=this.storeFor(entry),now=Date.now(),over=rec=>rec.epoch!==st.epoch||(rec.purgeAfter??0)<=now;
+  let client=null;try{client=this.client(entry);}catch{}
+  const canDelete=!!client&&client.canWrite?.()!==false;
+  for(const item of store.queue()){
+   if(item.state!=="parked"||!over(item.owner||{}))continue;
+   st.removed.delete(item.owner.parked+"/"+item.photoId);
+   this.ready(entry);
+   await uploads.discard(item,{store,client:canDelete?client:{del:async()=>{}}});
+   result.deleted++;
+  }
+  const recs=store.unreferenced().filter(rec=>rec.purge===true&&over(rec));
+  if(recs.length){
+   const keep=sweep.kept(this.lists(entry),store.queue());
+   for(const rec of recs){
+    this.ready(entry);
+    if(rec.taskId&&rec.photoId)st.removed.delete(rec.taskId+"/"+rec.photoId);
+    // Listed again (an undo, another task sharing it): it stays.
+    if(keep.has(rec.blobId)){store.deleteUnreferenced(rec.blobId);continue;}
+    if(!canDelete){result.pending++;continue;}
+    try{await client.del(rec.blobId);}
+    catch(error){if(error.message!=="BLOB_NOT_FOUND"){result.pending++;continue;}}
+    store.removeBlob(rec.blobId);store.deleteUnreferenced(rec.blobId);result.deleted++;
+   }
+  }
+  st.purgePending=result.pending>0||store.unreferenced().some(rec=>rec.purge===true);
+  return result;
  }
  // photo/restore: [{taskId, photoId}] removed in this run (photo/remove) back into their tasks,
  // where they were (the latest removal first, so several from one task land in their old order).
@@ -328,7 +426,11 @@ class PhotoService{
   for(const [taskId,list] of byTask){
    try{await this.mutate(entry,"task/restoreTaskPhotos",[taskId,list.map(r=>({photo:r.photo,after:r.after,before:r.before,index:r.index}))]);}
    catch(error){if(error.message!=="PHOTO_EXISTS"){for(const rec of list)fail(rec,error.message);continue;}}
-   for(const rec of list){st.removed.delete(rec.taskId+"/"+rec.photoId);restored.push({taskId:rec.taskId,photoId:rec.photoId});}
+   for(const rec of list){
+    st.removed.delete(rec.taskId+"/"+rec.photoId);restored.push({taskId:rec.taskId,photoId:rec.photoId});
+    // Listed again: nothing to free.
+    for(const blobId of [rec.photo.full,rec.photo.preview])try{store.deleteUnreferenced(blobId);}catch{}
+   }
   }
   if(queued)this.kick(entry);
   if(!restored.length&&failed.length)throw Error(failed[0].code);
@@ -597,6 +699,7 @@ class PhotoService{
    case "discard":return this.discard(entry,a);
    case "remove":return this.remove(entry,a,b);
    case "restore":return this.restore(entry,a);
+   case "purge":return this.purge(entry,a);
    case "retry":return this.retry(entry,a==null?null:photoId(a));
    case "states":return this.states(entry);
    case "image":return this.image(entry,a,b);
@@ -609,5 +712,5 @@ class PhotoService{
   }
  }
 }
-const ACTIONS=["add","stage","attach","discard","remove","restore","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"];
+const ACTIONS=["add","stage","attach","discard","remove","restore","purge","retry","states","image","download","gallery","usage","secretSession","sweep","settings","folder"];
 module.exports={PhotoService,ACTIONS,CODES,storedName,previewSize};

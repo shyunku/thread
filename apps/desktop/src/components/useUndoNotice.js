@@ -14,12 +14,21 @@ const isUndoKey = (event) =>
   (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
   (event.code === "KeyZ" || event.key?.toLowerCase() === "z");
 
+// The end of an entry's undo, once (the photos' purge waits for it).
+function end(e) {
+  if (!e || e.ended) return;
+  e.ended = true;
+  try { e.onEnd?.(e.used); } catch { /* the caller's */ }
+}
+
 // Returns { notice, show, undo, dismissDone, clear }.
 // - show({ kind: "done" | "del" | "add" | "photo", name, count, target: { tid, sid }, secret, over, undo }) shows it for
 //   a change just sent and returns settle(ok) for that change's answer: a refused change takes
 //   the notice away, and an undo pressed before the answer waits for it (it runs only once the
 //   change went through). Without `undo` the notice has no 되돌리기. `over`: it shows over the photo
-//   windows and the settings (a photo deleted there), and Ctrl+Z works over them too.
+//   windows and the settings (a photo deleted there), and Ctrl+Z works over them too. `onEnd(used)`
+//   runs once when the notice is over: it left, another replaced it, it was cleared, or 되돌리기
+//   was pressed (used true).
 // - undo() takes the shown change back, once.
 // - dismissDone(tid, sid) lets it go when that task (or subtask) is unchecked by hand.
 // - clear(which, { cancel }) drops it at once, without the way out (the lock closed, another
@@ -38,20 +47,23 @@ export default function useUndoNotice() {
 
   const drop = useCallback(() => {
     clearTimeout(timer.current);
+    end(entry.current);
     entry.current = null;
     setNotice(null);
   }, []);
   const leave = useCallback((e) => {
     if (entry.current !== e || e.leaving) return;
     e.leaving = true;
+    end(e);
     clearTimeout(timer.current);
     setNotice((n) => (n?.seq === e.seq ? { ...n, leaving: true } : n));
     timer.current = setTimeout(() => entry.current === e && drop(), LEAVE_TIME);
   }, [drop]);
 
-  const show = useCallback(({ kind, name, count = 1, target = {}, secret = false, over = false, undo = null }) => {
+  const show = useCallback(({ kind, name, count = 1, target = {}, secret = false, over = false, undo = null, onEnd = null }) => {
     clearTimeout(timer.current);
-    const e = { seq: ++seq.current, kind, target, secret, undo, ok: false, wanted: false, used: false, leaving: false };
+    end(entry.current);
+    const e = { seq: ++seq.current, kind, target, secret, undo, onEnd, ok: false, wanted: false, used: false, leaving: false, ended: false };
     entry.current = e;
     setNotice({ seq: e.seq, kind, name: name ?? "", count, over, canUndo: !!undo, leaving: false });
     timer.current = setTimeout(() => leave(e), NOTICE_TIME);
@@ -72,7 +84,7 @@ export default function useUndoNotice() {
 
   const undo = useCallback(() => {
     const e = entry.current;
-    if (!e || e.leaving || e.used || !e.undo) return;
+    if (!e || e.leaving || e.used || !e.undo || e.ended) return;
     e.used = true;
     if (e.ok) e.undo();
     else {
@@ -96,6 +108,7 @@ export default function useUndoNotice() {
   useEffect(() => () => {
     clearTimeout(timer.current);
     cancelWaiting();
+    end(entry.current);
   }, [cancelWaiting]);
 
   // Ctrl+Z while it can be undone; text fields keep their own undo, and an open popup, dialog or
