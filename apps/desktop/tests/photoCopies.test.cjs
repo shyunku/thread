@@ -56,7 +56,7 @@ test("plain files for non-secret tasks; secret, deleted and removed photos lose 
  assert.deepEqual(files(folder),[]);
 });
 
-test("a file the user deleted is not written again; a name in use gets (2); the same bytes are taken over",async t=>{
+test("a file the user deleted is not written again; a name in use gets (2), even with the same bytes",async t=>{
  const f=photoFixture(t),folder=path.join(f.dir,"copies");
  const a=await sealedPhoto(f,1),b=await sealedPhoto(f,2,{addedAt:1700000000001});
  f.app.mutate("task/addTask",[{tid:"t1",title:"같은 이름",photos:[a]}]);
@@ -70,16 +70,18 @@ test("a file the user deleted is not written again; a name in use gets (2); the 
  fs.rmSync(f.store.copies()[0].path);
  await pass(f,folder);
  assert.deepEqual(files(folder),[name]);
- // Records lost (a reinstall) and the same bytes already there: taken over, not doubled.
+ // The same bytes already there (the user's own copy, or records lost in a reinstall): never
+ // taken over, so this PC never removes the user's file later (D7).
  f.app.mutate("task/addTask",[{tid:"t2",title:"다른",photos:[b]}]);
  const target=path.join(folder,"다른 "+day(b.added_at)+" 1.jpg");
  fs.writeFileSync(target,image(2));
  await pass(f,folder);
- assert.equal(files(folder).filter(n=>n.startsWith("다른")).length,1);
- assert.equal(f.store.copies().find(c=>c.photoId===b.id).path,target);
+ assert.equal(files(folder).filter(n=>n.startsWith("다른")).length,2);
+ assert.notEqual(f.store.copies().find(c=>c.photoId===b.id).path,target);
  // Removal touches only the recorded file.
  f.app.mutate("task/deleteTask",["t2"]);await pass(f,folder);
- assert.deepEqual(files(folder),[name]);
+ assert.deepEqual(files(folder),[name,"다른 "+day(b.added_at)+" 1.jpg"].sort());
+ assert.deepEqual(fs.readFileSync(target),image(2));
 });
 
 test("a photo two tasks list (a recurring copy) has one file, named after the open task",async t=>{
@@ -90,4 +92,39 @@ test("a photo two tasks list (a recurring copy) has one file, named after the op
  assert.deepEqual(files(folder),["매일 운동 "+day(shared.added_at)+" 1.jpg"]);
  const refs=copies.photoRefs(f.lists());
  assert.equal(refs.get(shared.id).tasks.length,2);assert.equal(refs.get(shared.id).task.tid,"open");
+});
+
+test("D7: on a file system without hard links (FAT32, exFAT) the copy is written with an exclusive copy",async t=>{
+ const f=photoFixture(t),folder=path.join(f.dir,"usb"),a=await sealedPhoto(f,1);
+ f.app.mutate("task/addTask",[{tid:"t1",title:"USB",photos:[a]}]);
+ const link=fs.linkSync;
+ fs.linkSync=()=>{const error=Error("operation not supported");error.code="ENOTSUP";throw error;};
+ try{await pass(f,folder);}finally{fs.linkSync=link;}
+ assert.deepEqual(files(folder),["USB "+day(a.added_at)+" 1.jpg"]);
+ assert.deepEqual(fs.readFileSync(path.join(folder,files(folder)[0])),image(1));
+ // An existing name is still never replaced.
+ fs.mkdirSync(path.join(f.dir,"x"));fs.writeFileSync(path.join(f.dir,"x","t"),"temp");fs.writeFileSync(path.join(f.dir,"x","u"),"user");
+ fs.linkSync=()=>{const error=Error("not supported");error.code="EPERM";throw error;};
+ try{assert.equal(copies.placeExclusive(path.join(f.dir,"x","t"),path.join(f.dir,"x","u")),false);}finally{fs.linkSync=link;}
+ assert.equal(fs.readFileSync(path.join(f.dir,"x","u"),"utf8"),"user");
+});
+
+test("D6: after the folder changes, old files are left alone and the photos are written in the new folder",async t=>{
+ const f=photoFixture(t),oldFolder=path.join(f.dir,"old"),newFolder=path.join(f.dir,"new"),a=await sealedPhoto(f,1);
+ f.app.mutate("category/createCategory",[{cid:"sec",title:"S",secret:true}]);
+ f.app.mutate("task/addTask",[{tid:"t1",title:"폴더",photos:[a]}]);
+ const run=async folder=>{
+  const plan=copies.planCopies({lists:f.lists(),copies:f.store.copies(),enabled:true,folder});
+  return copies.applyCopies(plan,{folder,store:f.store,plain:async photo=>blob.decryptPhotoBlob({key:photo.key,blobId:photo.full,kind:"full",bytes:f.store.readBlob(photo.full)})});
+ };
+ await run(oldFolder);
+ assert.equal(files(oldFolder).length,1);
+ // The folder changes: the photo is written there too; the old file and its record are let go.
+ assert.deepEqual(await run(newFolder),{written:1,removed:0});
+ assert.equal(files(newFolder).length,1);assert.equal(files(oldFolder).length,1);
+ assert.equal(path.dirname(f.store.copies()[0].path),newFolder);
+ // The task turns secret: only the file in the managed folder goes; the old folder is not touched.
+ f.app.mutate("task/addTaskCategory",["t1","sec"]);
+ await run(newFolder);
+ assert.deepEqual(files(newFolder),[]);assert.equal(files(oldFolder).length,1);
 });

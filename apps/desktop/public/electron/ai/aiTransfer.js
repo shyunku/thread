@@ -85,8 +85,12 @@ async function openTransfer(qr, { keyring, now = Date.now() }) {
   const expiresAt = Number(big);
   if (expiresAt <= now) throw Error("AI_QR_EXPIRED");
   if (expiresAt > now + TTL + SKEW) throw Error("AI_QR_DAMAGED");
+  // Only the vault's current key generation: a QR sealed under an older one (a key since rotated
+  // away, e.g. after a device was removed) is refused; a newer one needs a sync first.
+  if (generation > ring.keyGeneration) throw Error("AI_QR_KEY_REFRESH");
+  if (generation !== ring.keyGeneration) throw Error("AI_QR_DAMAGED");
   const secret = secretFor(ring, generation);
-  if (!secret) throw Error(generation > ring.keyGeneration ? "AI_QR_KEY_REFRESH" : "AI_QR_DAMAGED");
+  if (!secret) throw Error("AI_QR_DAMAGED");
   let plain;
   try {
     try {

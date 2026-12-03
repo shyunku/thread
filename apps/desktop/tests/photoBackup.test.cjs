@@ -101,3 +101,21 @@ test("photo frames out of order or cut are refused; a schema 1 archive (PC 2.6.x
  const db=new EncryptedStore({filename:destination,key:local,scope:storeScope});
  try{assert.equal(db.get("recovery","$imported-backup").photos,undefined);assert.deepEqual(backup.backupPhotoIds(db),[]);}finally{db.close();}
 });
+
+test("D4: photos past the backup's limits are left out and counted; the rest restores",async t=>{
+ const f=photoFixture(t),photos=[];
+ for(let n=1;n<=3;n++)photos.push(await sealedPhoto(f,n));
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos}]);
+ const code=backup.newBackupCode(),filename=path.join(f.dir,"limited.threadbackup");
+ const result=await backup.exportBackup({store:f.db,filename,code,scope,photos:backupPhotos(f.lists(),f.store),limits:{maxPhotoFrames:3}});
+ assert.equal(result.photos,3);
+ assert.equal(result.photosLeftOut>=1&&result.photosLeftOut<=3,true);
+ const destination=path.join(f.dir,"limited.db"),key=Buffer.alloc(32,8);
+ await backup.restoreBackup({filename,destination,code,scope,localKey:key,storeScope});
+ const db=new EncryptedStore({filename:destination,key,scope:storeScope});
+ try{assert.equal(backup.backupPhotoIds(db).length,3);}finally{db.close();}
+ // A size limit: nothing past it, never a failed backup.
+ const small=await backup.exportBackup({store:f.db,filename:path.join(f.dir,"small.threadbackup"),code,scope,photos:backupPhotos(f.lists(),f.store),
+  limits:{maxFile:fs.statSync(filename).size-2000}});
+ assert.equal(small.photosLeftOut>=1,true);
+});

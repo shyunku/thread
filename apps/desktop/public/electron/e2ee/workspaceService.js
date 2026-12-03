@@ -237,6 +237,8 @@ class VaultWorkspaceService{
   entry.controller.use(store=>{if(store.get("recovery","$pending-rotation")?.phase==="COMMITTING")throw Error("ROTATION_RECONCILE_REQUIRED");});
   this.busy=true;
   try{
+   // When this run started: its pull is later than that (photo purges wait for one, #114.6).
+   entry.syncStartedAt=Date.now();
    entry.syncing=true;
    require("./applicationRouting").publishStatus(this,entry);
    if(!entry.sync){

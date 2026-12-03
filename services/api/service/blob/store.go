@@ -111,8 +111,14 @@ func (s *Store) authorize(ctx context.Context, uid string, proof []byte, operati
 // take the vault row for update, which orders them with membership changes,
 // other uploads (quota) and account deletion.
 func check(ctx context.Context, tx *sql.Tx, uid string, p vault.DeviceRequest, write bool) error {
+	return checkVault(ctx, tx, uid, p, write, write)
+}
+
+// checkVault is check with the row lock chosen apart from the write role, for
+// a read-only look before an upload's body is read (precheck).
+func checkVault(ctx context.Context, tx *sql.Tx, uid string, p vault.DeviceRequest, write, lock bool) error {
 	query := `SELECT mode,epoch,membership_revision,current_key_generation FROM vaults WHERE vault_id=? AND account_id=?`
-	if write {
+	if lock {
 		query += " FOR UPDATE"
 	}
 	var mode, epoch string
@@ -142,6 +148,21 @@ func (s *Store) read(ctx context.Context) (*sql.Tx, error) {
 	return s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
 }
 
+// precheck refuses an upload from a read device, a revoked device, an inactive
+// vault or a stale membership before its body is read, so a refused upload
+// never streams up to 8 MiB into staging. Put checks again under the vault row
+// lock before it stores anything.
+func (s *Store) precheck(ctx context.Context, uid string, p vault.DeviceRequest) error {
+	ctx, cancel := context.WithTimeout(ctx, dbTimeout)
+	defer cancel()
+	tx, err := s.read(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	return checkVault(ctx, tx, uid, p, true, false)
+}
+
 // Put stores body as blob id. Uploading the same bytes again succeeds without
 // a change (created is false); other bytes under a used id conflict.
 func (s *Store) Put(ctx context.Context, uid string, proof []byte, id string, body io.Reader) (info Info, created bool, err error) {
@@ -159,6 +180,9 @@ func (s *Store) Put(ctx context.Context, uid string, proof []byte, id string, bo
 	}
 	if size > MaxBytes {
 		return Info{}, false, ErrTooLarge
+	}
+	if err = s.precheck(ctx, uid, p); err != nil {
+		return Info{}, false, err
 	}
 	staged, err := s.stage(body, size, digest)
 	if err != nil {

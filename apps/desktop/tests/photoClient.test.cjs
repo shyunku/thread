@@ -80,6 +80,8 @@ test("list pages through every blob; usage answers used, limit and count",async 
  assert.deepEqual([...all.keys()],[1,2,3,4,5].map(hex));
  assert.equal(all.get(hex(3)).size,3);
  assert.deepEqual(await f.client.usage(),{used:15,limit:1024*1024*1024,count:5});
+ // The server's clock comes from the answers' Date header (the sweep's clock check).
+ assert.equal(Math.abs(f.client.serverTime()-Date.now())<5000,true);
  assert.equal(f.seen.filter(s=>s.path==="/v3/blobs").length,3);
 });
 

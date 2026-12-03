@@ -50,3 +50,26 @@ test("account change during native file dialog prevents exporting",async t=>{
  await assert.rejects(workspace.execute(f.service,"export",{confirmed:true,method:"os",code:await workspace.execute(f.service,"code")}),/SESSION_CHANGED/);
  assert.equal(fs.existsSync(f.filename),false);assert.equal(f.service.busy,false);
 });
+
+test("D8: an added backup's review copy is removed; one let go is removed without a check",async t=>{
+ const f=fixture(t),{EncryptedReplica}=require("../public/electron/e2ee/replica");
+ new EncryptedReplica(f.store,{vaultId:"fixture",epoch:"1",deviceId:"new"});
+ const code=await workspace.execute(f.service,"code"),input=()=>({confirmed:true,method:"os",code});
+ await workspace.execute(f.service,"export",input());
+ const imported=await workspace.execute(f.service,"restore",input());
+ const reviewFile=path.join(f.dir,"backup-reviews",imported.id+".db");
+ assert.equal(fs.existsSync(reviewFile),true);
+ const added=await workspace.execute(f.service,"apply",{confirmed:true,method:"os",id:imported.id});
+ assert.equal(added.phase,"COPIES_QUEUED");
+ assert.equal(fs.existsSync(reviewFile),false);
+ assert.deepEqual(await workspace.execute(f.service,"list"),[]);
+ assert.deepEqual(await workspace.execute(f.service,"apply",{confirmed:true,method:"os",id:imported.id}),added);
+ // Let go without adding.
+ const other=await workspace.execute(f.service,"restore",input());
+ const auth=f.auth();
+ assert.deepEqual(await workspace.execute(f.service,"discard",{id:other.id}),{phase:"DISCARDED"});
+ assert.equal(f.auth(),auth);
+ assert.equal(fs.existsSync(path.join(f.dir,"backup-reviews",other.id+".db")),false);
+ assert.deepEqual(await workspace.execute(f.service,"list"),[]);
+ await assert.rejects(workspace.execute(f.service,"discard",{id:other.id}),/BACKUP_NOT_FOUND/);
+});

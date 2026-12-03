@@ -55,8 +55,13 @@ function publish(temp,destination){
 }
 function removeOwned(temp){for(const suffix of ["-wal","-shm",""]){try{fs.unlinkSync(temp+suffix);}catch(e){if(e.code!=="ENOENT")throw e;}}}
 
-// photos: {ids:[blob id], read(id) -> Buffer} (photoBackup.backupPhotos), or none.
-async function exportBackup({store,filename,code,scope:expected,photos}){
+// photos: {ids:[blob id], read(id) -> Buffer, photoOf?: Map blob id -> photo id}
+// (photoBackup.backupPhotos), or none. Photos past the limits (MAX_PHOTO_FRAMES parts, MAX_FILE
+// bytes) are left out, never the whole backup: the answer counts them (photosLeftOut). limits
+// lowers them for tests.
+const PART_OVERHEAD=512,END_RESERVE=4096;
+async function exportBackup({store,filename,code,scope:expected,photos,limits={}}){
+ const maxFile=Math.min(MAX_FILE,limits.maxFile??MAX_FILE),maxFrames=Math.min(MAX_PHOTO_FRAMES,limits.maxPhotoFrames??MAX_PHOTO_FRAMES);
  await sodium.ready;location(filename);scope(expected);
  check(store.scope().vaultId===expected.vaultId,"BACKUP_SCOPE_MISMATCH");
  const header={schema:SCHEMA,kind:"thread-encrypted-backup",...expected,id:randomBytes(16).toString("hex")};
@@ -81,16 +86,17 @@ async function exportBackup({store,filename,code,scope:expected,photos}){
     }
    }
   });
-  // Photo blobs: a blob in parts, in id order. A blob that cannot be read now is left out.
-  let frames=0,photoCount=0;
+  // Photo blobs: a blob in parts, in id order. A blob that cannot be read now is left out; one
+  // that would pass the limits is left out and counted (by photo).
+  let frames=0,photoCount=0;const leftOut=new Set();
+  check(bytes<=maxFile,"BACKUP_LIMIT");
   for(const blobId of [...new Set(photos?.ids||[])].filter(id=>/^[0-9a-f]{32}$/.test(id)).sort()){
    let data;try{data=photos.read(blobId);}catch{continue;}
    if(!Buffer.isBuffer(data)||!data.length||data.length>8*1024*1024)continue;
    const parts=Math.ceil(data.length/PHOTO_PART);
+   if(frames+parts>maxFrames||bytes+data.length+parts*PART_OVERHEAD+END_RESERVE>maxFile){leftOut.add(photos.photoOf?.get(blobId)??blobId);continue;}
    for(let part=0;part<parts;part++){
-    check(frames<MAX_PHOTO_FRAMES,"BACKUP_LIMIT");
     const encrypted=encrypt(key,header,count+frames,{kind:"photo",blobId,part,parts,bytes:data.subarray(part*PHOTO_PART,(part+1)*PHOTO_PART)});
-    check(bytes+4+encrypted.length<=MAX_FILE,"BACKUP_LIMIT");
     bytes+=writeFrame(fd,encrypted);frames++;
    }
    photoCount++;
@@ -98,7 +104,7 @@ async function exportBackup({store,filename,code,scope:expected,photos}){
   const end=encrypt(key,header,count+frames,{kind:"complete",count,photos:frames});
   check(bytes+4+end.length<=MAX_FILE,"BACKUP_LIMIT");writeFrame(fd,end);
   fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;
-  publish(temp,filename);owned=false;return {id:header.id,count,photos:photoCount};
+  publish(temp,filename);owned=false;return {id:header.id,count,photos:photoCount,photosLeftOut:leftOut.size};
  }catch(error){
   if(["BACKUP_LIMIT","VAULT_LOCKED","ENCODING_SIZE"].includes(error.message))throw error;
   throw Error(error.code==="EEXIST"?"BACKUP_TARGET_EXISTS":"BACKUP_EXPORT_FAILED");

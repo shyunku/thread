@@ -34,7 +34,7 @@ class PhotoService{
  constructor(workspace){this.workspace=workspace;this.session=randomBytes(8).toString("hex");}
  runtime(){return this.workspace.runtime();}
  state(entry){return entry.photos||(entry.photos={known:new Map(),secret:false,running:false,again:false,timer:null,copyTimer:null,copying:false,sweeping:null,progress:new Map(),started:false,copyError:null,removed:new Map(),removedSeq:0,
-  epoch:newEpoch(),purging:null,purgeTimer:null,purgePending:false});}
+  epoch:newEpoch(),purging:null,purgeTimer:null,purgePending:false,taskSecret:new Map(),photoSecret:new Map(),lastBlobs:null,pulledAt:0});}
  active(entry){const w=this.workspace;return !!entry&&w.active===entry&&entry.unlocked&&!!entry.applicationActive&&entry.uid===w.runtime().getAccount();}
  ready(entry){if(!this.active(entry))throw Error("VAULT_SESSION_CHANGED");entry.controller.use(()=>{});}
  current(){const entry=this.workspace.active;if(!this.active(entry))throw Error("VAULT_LOCKED");return entry;}
@@ -68,7 +68,8 @@ class PhotoService{
  // file name while the secret categories are locked.
  emit(view){
   const st=this.workspace.active?.photos;
-  if(view.taskId&&st&&!st.secret&&st.secretTasks?.has(view.taskId)){const {photo,...rest}=view;view=rest;}
+  // A secret task's upload is not announced at all while the secret categories are locked.
+  if(view.taskId&&st&&!st.secret&&st.taskSecret?.get(view.taskId)===true)return;
   if(view.progress!=null){
    const last=st?.progress.get(view.photoId);
    if(last!=null&&view.progress<1&&Math.abs(view.progress-last)<0.02)return;
@@ -103,9 +104,13 @@ class PhotoService{
   const st=this.state(entry);
   for(const task of lists.tasks||[])for(const photo of model.rowPhotos(task))st.known.set(photo.id,photo);
   st.secretTasks=copies.secretTasks(lists);
-  // Photos seen in a secret task this session: a locked renderer cannot copy them out by id.
-  st.secretPhotos=st.secretPhotos||new Set();
-  for(const task of lists.tasks||[])if(st.secretTasks.has(task.tid))for(const photo of model.rowPhotos(task))st.secretPhotos.add(photo.id);
+  // The last-seen secret state of every task and photo, overwritten on each publish (a task or
+  // photo that left keeps its last one): a locked renderer cannot copy a secret photo out by id,
+  // and a deleted secret task's uploads stay hidden.
+  for(const task of lists.tasks||[])st.taskSecret.set(task.tid,st.secretTasks.has(task.tid));
+  for(const [id,ref] of copies.photoRefs(lists))st.photoSecret.set(id,ref.secret);
+  try{this.noteVanished(entry,lists);}catch{}
+  try{this.parkOrphans(entry,lists);}catch{}
   if(!st.started){
    st.started=true;try{this.dropStale(entry);}catch{}
    // Deletes whose undo an earlier run (or a lock) ended: their blobs go now.
@@ -116,6 +121,9 @@ class PhotoService{
  // After every successful sync: uploads go on, deleted photos' blobs that could not go yet are
  // tried again, and the daily sweep runs when it is due.
  synced(entry){
+  // This sync pulled after it started: deletes whose undo ended before that can be judged on it.
+  const st=this.state(entry);
+  if(Number.isSafeInteger(entry.syncStartedAt))st.pulledAt=Math.max(st.pulledAt||0,entry.syncStartedAt);
   this.kick(entry);
   if(this.state(entry).purgePending)void this.runPurges(entry).catch(()=>{});
   void this.maybeSweep(entry)?.catch(()=>{});
@@ -142,11 +150,11 @@ class PhotoService{
  prepare(entry,topic,args){
   if(topic!=="task/addTask"&&topic!=="task/restoreTask")return null;
   const raw=args[0];
-  if(!raw||typeof raw!=="object"||raw.photos==null)return null;
-  if(!Array.isArray(raw.photos)||raw.photos.length>model.PHOTO_ROW_MAX)throw Error("INVALID_PHOTO");
+  if(!raw||typeof raw!=="object"||(raw.photos==null&&!(topic==="task/restoreTask"&&raw.restoredFrom)))return null;
+  if(raw.photos!=null&&(!Array.isArray(raw.photos)||raw.photos.length>model.PHOTO_ROW_MAX))throw Error("INVALID_PHOTO");
   const st=this.state(entry),entries=[],ready=[],later=[],seen=new Set();
   let store=null;
-  for(const item of raw.photos){
+  for(const item of raw.photos||[]){
    if(item&&typeof item.stage==="string"&&HEX.test(item.stage)&&topic==="task/addTask"){
     store=store||this.storeFor(entry);
     const queued=store.getQueue(item.stage);
@@ -155,8 +163,18 @@ class PhotoService{
     if(queued.state==="ready"&&queued.uploaded?.preview&&queued.uploaded?.full){ready.push(queued);entries.push(uploads.photoEntry(queued));}
     else later.push(queued);
    }else if(item&&typeof item.id==="string"&&st.known.has(item.id)&&!seen.has(item.id)){
-    if(!st.secret&&st.secretPhotos?.has(item.id))continue;
+    if(!st.secret&&st.photoSecret.get(item.id)===true)throw Error("SECRET_LOCKED");
     seen.add(item.id);entries.push(st.known.get(item.id));
+   }
+  }
+  // A deleted task's undo (task/restoreTask with restoredFrom: the deleted task's id) takes back
+  // its uploads that had not reached the row yet (parked when the task went).
+  if(topic==="task/restoreTask"&&typeof raw.restoredFrom==="string"&&raw.restoredFrom){
+   store=store||this.storeFor(entry);
+   for(const item of store.queue()){
+    if(item.state!=="parked"||item.owner?.deleted!==true||item.owner.parked!==raw.restoredFrom||seen.has(item.photoId))continue;
+    if(!st.secret&&st.taskSecret.get(raw.restoredFrom)===true)throw Error("SECRET_LOCKED");
+    seen.add(item.photoId);later.push(item);
    }
   }
   if(topic==="task/addTask"&&entries.length+later.length>model.PHOTO_LIMIT)throw Error("PHOTO_LIMIT");
@@ -166,7 +184,13 @@ class PhotoService{
    for(const item of ready){store.deleteQueue(item.photoId);this.emit({...uploads.itemView(item),taskId:tid,state:"done"});}
    for(const old of later){
     const item=store.getQueue(old.photoId);if(!item)continue;
-    const moved={...item,owner:{task:tid},state:item.state==="deferred"||item.state==="ready"?"queued":item.state};
+    let moved;
+    if(item.state==="parked"){
+     if(item.owner?.parked!==old.owner?.parked)continue;
+     // Both blobs go up again (an upload cut by the delete freed what it had stored).
+     moved={...item,owner:{task:tid},state:["failed","quota","limit"].includes(item.owner.state)?item.owner.state:"queued",nextAt:null,attempts:0,
+      uploaded:{preview:false,full:false}};
+    }else moved={...item,owner:{task:tid},state:item.state==="deferred"||item.state==="ready"?"queued":item.state};
     store.putQueue(moved);this.emit(uploads.itemView(moved));
    }
    if(later.length)this.kick(entry);
@@ -195,7 +219,8 @@ class PhotoService{
      this.ready(entry);
      const fresh=store.getQueue(item.photoId);
      if(!fresh||!uploads.due(fresh,Date.now()))continue;
-     await uploads.processItem(fresh,{store,client,mutate:(topic,args)=>this.mutate(entry,topic,args),emit:view=>this.emit(view),now:Date.now});
+     await uploads.processItem(fresh,{store,client,mutate:(topic,args)=>this.mutate(entry,topic,args),emit:view=>this.emit(view),now:Date.now,
+      onDeleted:item=>this.parkDeleted(entry,store,item)});
     }
    }
   }catch{return;}
@@ -205,13 +230,43 @@ class PhotoService{
    if(next!=null){st.timer=setTimeout(()=>this.kick(entry),Math.max(1000,next-Date.now()));st.timer.unref?.();}
   }catch{}
  }
- // Quick-add photos from an earlier run of the app were never added: drop them (deleted uploads
- // parked for an undo go with runPurges, which also frees what they stored on the server).
+ // Quick-add photos from an earlier run of the app were never added: they go with runPurges, like
+ // deleted uploads parked for an undo, which also frees what they stored on the server.
  dropStale(entry){
   const store=this.storeFor(entry);
-  for(const item of store.queue())if(item.owner?.stage&&item.owner.session!==this.session){
-   for(const kind of ["preview","full"])store.removeBlob(item[kind].blobId);
-   store.deleteQueue(item.photoId);
+  for(const item of store.queue())if(item.owner?.stage&&item.owner.session!==this.session)
+   store.putQueue({...item,owner:{parked:"",stale:true,session:item.owner.session,state:item.state,epoch:"",purgeAfter:0},state:"parked",nextAt:null});
+ }
+ // The uploads of a task that is gone (deleted here or on another device, or an upload that
+ // finished after its task went) wait parked for the delete's undo (task/restoreTask names the
+ // old task: restoredFrom), then go with runPurges. They no longer count as this task's photos.
+ parkDeleted(entry,store,item){
+  const st=this.state(entry),now=Date.now();
+  if(!item?.owner?.task)return;
+  const view=uploads.itemView(item);
+  store.putQueue({...item,owner:{parked:item.owner.task,deleted:true,session:this.session,state:["failed","quota","limit"].includes(item.state)?item.state:"queued",
+   epoch:st.epoch,purgeAfter:now+UNDO_FALLBACK},state:"parked",nextAt:null});
+  this.emit({...view,state:"removed"});
+  this.schedulePurge(entry);
+ }
+ parkOrphans(entry,lists){
+  const tids=new Set((lists.tasks||[]).map(task=>task.tid)),store=this.storeFor(entry);
+  for(const item of store.queue())if(item.owner?.task&&!tids.has(item.owner.task))this.parkDeleted(entry,store,item);
+ }
+ // Blobs a publish no longer lists (a task deleted on any device, a photo taken off) are recorded
+ // as unreferenced from now: this PC keeps their cached files for the 30 days the sweep waits, so
+ // an undo or another device's row that still lists them never loses an expired photo's only
+ // original, and the sweep can put a blob back on the server from here.
+ noteVanished(entry,lists){
+  const st=this.state(entry),now=Date.now(),blobs=new Set();
+  for(const task of lists.tasks||[])for(const photo of model.rowPhotos(task)){blobs.add(photo.full);blobs.add(photo.preview);}
+  const last=st.lastBlobs;st.lastBlobs=blobs;
+  if(!last)return;
+  let store=null,recorded=null;
+  for(const id of last){
+   if(blobs.has(id))continue;
+   store=store||this.storeFor(entry);recorded=recorded||new Set(store.unreferenced().map(rec=>rec.blobId));
+   if(!recorded.has(id)){store.putUnreferenced({blobId:id,firstSeen:now});recorded.add(id);}
   }
  }
  // Checks and encrypts prepared images; nothing is stored until all of them are sealed.
@@ -304,6 +359,7 @@ class PhotoService{
   photoId(id);
   const st=this.state(entry),store=this.storeFor(entry),item=store.getQueue(id);
   if(item&&item.owner?.task===taskId){
+   if(!st.secret&&(st.taskSecret.get(taskId)===true||copies.secretTasks(this.lists(entry)).has(taskId)))throw Error("SECRET_LOCKED");
    store.putQueue({...item,owner:{parked:taskId,session:this.session,state:item.state,epoch:st.epoch,purgeAfter:Date.now()+UNDO_FALLBACK},state:"parked",nextAt:null});
    st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,queued:true});
    this.emit({...uploads.itemView(item),state:"removed"});
@@ -342,20 +398,23 @@ class PhotoService{
    st.removed.delete(key);
    if(rec.queued){
     const item=store.getQueue(id);
-    if(item?.owner?.parked===rec.taskId)store.putQueue({...item,owner:{...item.owner,purgeAfter:0}});
+    if(item?.owner?.parked===rec.taskId)store.putQueue({...item,owner:{...item.owner,purgeAfter:0,dueAt:Date.now()}});
     continue;
    }
    for(const blobId of [rec.photo.full,rec.photo.preview]){
     const old=store.unreferenced().find(r=>r.blobId===blobId);
-    if(old?.purge)store.putUnreferenced({...old,purgeAfter:0});
+    if(old?.purge)store.putUnreferenced({...old,purgeAfter:0,dueAt:Date.now()});
    }
   }
   return this.runPurges(entry);
  }
  // Frees what deletes left once their undo is over: parked uploads (record, cache, what reached the
- // server) and the blobs of deleted photos that no task lists or queue holds any more (a recurring
- // task's copies or another task sharing them keep them). A delete the server refused for now
- // (offline) stays marked and is tried again after the next sync; the 30-day sweep is the net.
+ // server) and the server copies of deleted photos' blobs that no task lists or queue holds any
+ // more (a recurring task's copies or another task sharing them keep them). Those are judged only
+ // on lists pulled after the undo ended (one sync first when needed): a row another device wrote
+ // meanwhile still counts. Their cached files and records stay until the sweep's 30-day mark, so
+ // its repair step can upload them again if a row elsewhere turns out to list them. A delete the
+ // server refused for now (offline) stays marked and is tried again after the next sync.
  runPurges(entry){
   const st=this.state(entry);
   if(st.purging){st.purgeAgain=true;return st.purging;}
@@ -373,6 +432,8 @@ class PhotoService{
   const canDelete=!!client&&client.canWrite?.()!==false;
   for(const item of store.queue()){
    if(item.state!=="parked"||!over(item.owner||{}))continue;
+   // What reached the server waits for a write session to delete it.
+   if(!canDelete&&(item.uploaded?.preview||item.uploaded?.full)){result.pending++;continue;}
    st.removed.delete(item.owner.parked+"/"+item.photoId);
    this.ready(entry);
    await uploads.discard(item,{store,client:canDelete?client:{del:async()=>{}}});
@@ -380,20 +441,34 @@ class PhotoService{
   }
   const recs=store.unreferenced().filter(rec=>rec.purge===true&&over(rec));
   if(recs.length){
+   // When each undo ended: the photo/purge call, the fallback time, or now for a lock or restart.
+   for(const rec of recs)if(!Number.isSafeInteger(rec.dueAt)){
+    rec.dueAt=rec.epoch!==st.epoch?now:Math.min(rec.purgeAfter??now,now);store.putUnreferenced(rec);
+   }
+   if(canDelete&&!recs.every(rec=>st.pulledAt>=rec.dueAt)){
+    const started=Date.now();
+    try{await this.syncFirst(entry);st.pulledAt=Math.max(st.pulledAt||0,started);}catch{}
+   }
    const keep=sweep.kept(this.lists(entry),store.queue());
    for(const rec of recs){
     this.ready(entry);
     if(rec.taskId&&rec.photoId)st.removed.delete(rec.taskId+"/"+rec.photoId);
     // Listed again (an undo, another task sharing it): it stays.
     if(keep.has(rec.blobId)){store.deleteUnreferenced(rec.blobId);continue;}
-    if(!canDelete){result.pending++;continue;}
+    if(!canDelete||!(st.pulledAt>=rec.dueAt)){result.pending++;continue;}
     try{await client.del(rec.blobId);}
     catch(error){if(error.message!=="BLOB_NOT_FOUND"){result.pending++;continue;}}
-    store.removeBlob(rec.blobId);store.deleteUnreferenced(rec.blobId);result.deleted++;
+    store.putUnreferenced({...rec,purge:false,purged:Date.now()});result.deleted++;
    }
   }
   st.purgePending=result.pending>0||store.unreferenced().some(rec=>rec.purge===true);
   return result;
+ }
+ // One sync before judging what no row lists (waits for a running vault action first).
+ async syncFirst(entry){
+  for(let i=0;this.workspace.busy&&i<300;i++)await sleep(100);
+  this.ready(entry);
+  await this.workspace.syncEncrypted();
  }
  // photo/restore: [{taskId, photoId}] removed in this run (photo/remove) back into their tasks,
  // where they were (the latest removal first, so several from one task land in their old order).
@@ -460,7 +535,11 @@ class PhotoService{
  find(entry,id){
   photoId(id);
   const store=this.storeFor(entry),lists=this.lists(entry),secret=copies.secretTasks(lists),item=store.getQueue(id);
-  if(item)return {photo:uploads.photoEntry(item),item,secret:!!item.owner?.task&&secret.has(item.owner.task),task:lists.tasks.find(t=>t.tid===item.owner?.task)||null};
+  if(item){
+   // A parked upload keeps its task's secret state (the task may be gone: its last-seen state).
+   const tid=item.owner?.task??item.owner?.parked,st=this.state(entry);
+   return {photo:uploads.photoEntry(item),item,secret:!!tid&&(secret.has(tid)||st.taskSecret.get(tid)===true),task:lists.tasks.find(t=>t.tid===item.owner?.task)||null};
+  }
   const ref=copies.photoRefs(lists).get(id);
   if(!ref)throw Error("PHOTO_NOT_FOUND");
   return {photo:ref.photo,secret:ref.secret,task:ref.task,ref};
@@ -576,10 +655,13 @@ class PhotoService{
   if(!this.active(entry))return null;
   st.copying=true;
   try{
-   const settings=this.settings(),store=this.storeFor(entry),lists=this.lists(entry);
-   const plan=copies.planCopies({lists,copies:store.copies(),enabled:settings.photoCopy===true});
-   const result=plan.write.length||plan.remove.length?await copies.applyCopies(plan,{folder:this.folder(),store,
+   const settings=this.settings(),store=this.storeFor(entry),lists=this.lists(entry),folder=this.folder();
+   const plan=copies.planCopies({lists,copies:store.copies(),enabled:settings.photoCopy===true,folder});
+   const result=plan.write.length||plan.remove.length||plan.forget.length?await copies.applyCopies(plan,{folder,store,
     plain:photo=>this.plainFull(entry,store,photo),ready:()=>this.ready(entry)}):{written:0,removed:0};
+   // Every listed photo's preview is kept here (small): a backup holds it, also for photos added
+   // on other devices and expired ones (all that is left of them).
+   await this.ensurePreviews(entry,store,lists);
    // With copies on, secret tasks' photos are kept here too, only encrypted (the blob cache).
    if(settings.photoCopy===true&&entry.sync)for(const [,ref] of copies.photoRefs(lists)){
     if(!ref.secret||ref.photo.expired_at||store.hasBlob(ref.photo.full))continue;
@@ -595,6 +677,22 @@ class PhotoService{
    st.copying=false;
    if(st.copyAgain){st.copyAgain=false;this.scheduleCopies(entry);}
   }
+ }
+ // Downloads the previews of listed photos this PC does not have (checked with their keys).
+ async ensurePreviews(entry,store,lists){
+  if(!entry.sync)return 0;
+  let fetched=0;
+  for(const [,ref] of copies.photoRefs(lists)){
+   if(store.hasBlob(ref.photo.preview))continue;
+   this.ready(entry);
+   try{await this.blobBytes(entry,store,ref.photo,"preview");fetched++;}
+   catch(error){if(["BLOB_NOT_FOUND","PHOTO_BLOB_AUTH"].includes(error.message))continue;break;}
+  }
+  return fetched;
+ }
+ // Before a backup: the previews it should hold (best effort; offline it holds what is here).
+ async prepareBackup(entry){
+  try{return await this.ensurePreviews(entry,this.storeFor(entry),this.lists(entry));}catch{return 0;}
  }
  settingsView(){
   const s=this.settings(),st=this.workspace.active?.photos;
@@ -616,7 +714,14 @@ class PhotoService{
  async folderAction(action){
   const folder=this.folder();
   if(action==="open"){
-   try{fs.mkdirSync(folder,{recursive:true});}catch{throw Error("COPY_FOLDER_UNAVAILABLE");}
+   // Only a real folder is opened: openPath runs a file, and Windows reads "x.cmd." as x.cmd.
+   if(!require("../modules/appSettings").validFolder(folder))throw Error("COPY_FOLDER_UNAVAILABLE");
+   try{
+    fs.mkdirSync(folder,{recursive:true});
+    const stat=fs.lstatSync(folder),real=fs.realpathSync.native(folder);
+    const same=process.platform==="win32"?real.toLowerCase()===path.resolve(folder).toLowerCase():real===path.resolve(folder);
+    if(!stat.isDirectory()||stat.isSymbolicLink()||!same)throw Error("COPY_FOLDER_UNAVAILABLE");
+   }catch{throw Error("COPY_FOLDER_UNAVAILABLE");}
    const shell=this.runtime().shell||require("electron").shell;
    if(await shell.openPath(folder))throw Error("COPY_FOLDER_UNAVAILABLE");
    return this.settingsView();

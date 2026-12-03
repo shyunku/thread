@@ -10,6 +10,8 @@
 //  3. Repair: a listed, not expired blob missing on the server is uploaded again from this PC's
 //     cache with the same id and bytes (a restored backup, a blob swept while a device was away).
 //  4. Local cache: blob files nothing lists or queues any more are removed.
+// Deletions (1 and 2) trust this PC's clock only when it agrees with the server's (the Date of the
+// list answer) within a day; otherwise this run deletes nothing and only repairs and tidies.
 const {rowPhotos}=require("@thread/e2ee/src/model/photos");
 const blob=require("./photoBlob");
 const DAY=86400000,YEAR=365*DAY,UNREFERENCED=30*DAY,SWEEP_EVERY=DAY;
@@ -36,12 +38,16 @@ function referenced(lists,queue){
  for(const item of queue||[])for(const kind of ["preview","full"])if(item[kind]?.blobId)ids.add(item[kind].blobId);
  return ids;
 }
-// Blob files this PC keeps: the referenced ones and the originals of expired photos.
-function kept(lists,queue){
+// Blob files this PC keeps: the referenced ones, the originals of expired photos, and (recorded)
+// the blobs recorded as unreferenced: deleted or purged photos keep their cached files until the
+// 30-day mark, for an undo and for the repair step.
+function kept(lists,queue,recorded=[]){
  const ids=referenced(lists,queue);
  for(const task of lists.tasks||[])for(const photo of rowPhotos(task))ids.add(photo.full);
+ for(const id of recorded)ids.add(id);
  return ids;
 }
+const CLOCK_SKEW=DAY;
 const sweepDue=(meta,now)=>!Number.isSafeInteger(meta?.lastSweepAt)||now-meta.lastSweepAt>=SWEEP_EVERY||meta.lastSweepAt>now;
 // deps: {lists() -> current lists, queue() -> queued items, store (photoStore), client, mutate,
 // now(), canWrite, ready() throws when the vault closed}. Returns counts.
@@ -50,10 +56,13 @@ async function runSweep({lists,queue,store,client,mutate,now=Date.now,canWrite,r
  const tryMutate=async(topic,args)=>{try{await mutate(topic,args);return true;}catch(error){if(["VAULT_LOCKED","VAULT_SESSION_CHANGED"].includes(error.message))throw error;return false;}};
  if(canWrite){
   const server=await client.listAll();ready();
+  const serverNow=client.serverTime?.(),clockOk=Number.isFinite(serverNow)&&Math.abs(serverNow-at)<=CLOCK_SKEW;
+  if(!clockOk)result.clockSkew=true;
   // 1. Expiry and its reverse.
   for(const group of fullGroups(lists(),at).values()){
    ready();
    if(group.eligible){
+    if(!clockOk)continue;
     let marked=true;
     for(const {task,photo} of group.rows)if(!photo.expired_at){
      if(await tryMutate("task/expireTaskPhotos",[task.tid,[photo.id],at]))result.expired++;else marked=false;
@@ -83,12 +92,17 @@ async function runSweep({lists,queue,store,client,mutate,now=Date.now,canWrite,r
    ready();
    if(refs.has(id))continue;
    // A marked expired full image left on the server (its delete failed): remove it now.
-   if(expiredFull.has(id)){await client.del(id);server.delete(id);result.deleted++;continue;}
+   if(expiredFull.has(id)){if(clockOk){await client.del(id);server.delete(id);result.deleted++;}continue;}
    const rec=tracked.get(id);
    if(!rec){store.putUnreferenced({blobId:id,firstSeen:at});result.tracked++;continue;}
-   if(at-rec.firstSeen>=UNREFERENCED){await client.del(id);server.delete(id);store.deleteUnreferenced(id);result.deleted++;}
+   if(clockOk&&at-rec.firstSeen>=UNREFERENCED){await client.del(id);server.delete(id);store.deleteUnreferenced(id);result.deleted++;}
   }
-  for(const [id] of tracked)if(refs.has(id)||!server.has(id))store.deleteUnreferenced(id);
+  // A record goes when its blob is listed again, or 30 days on when the server no longer has it
+  // (its cached file goes with it below). A purge still waiting for its undo stays.
+  for(const [id,rec] of tracked){
+   if(refs.has(id))store.deleteUnreferenced(id);
+   else if(clockOk&&!server.has(id)&&rec.purge!==true&&at-rec.firstSeen>=UNREFERENCED)store.deleteUnreferenced(id);
+  }
   // 3. Repair what is listed but missing on the server.
   for(const id of refs){
    ready();
@@ -99,10 +113,10 @@ async function runSweep({lists,queue,store,client,mutate,now=Date.now,canWrite,r
   }
  }
  // 4. Local cache.
- const keep=kept(lists(),queue());
+ const keep=kept(lists(),queue(),store.unreferenced().map(rec=>rec.blobId));
  for(const id of store.blobIds())if(!keep.has(id)){store.removeBlob(id);result.cacheRemoved++;}
  store.cleanTemporary();
  store.setMeta({lastSweepAt:at});
  return result;
 }
-module.exports={DAY,YEAR,UNREFERENCED,SWEEP_EVERY,doneOverYear,fullGroups,referenced,kept,sweepDue,runSweep};
+module.exports={DAY,YEAR,UNREFERENCED,SWEEP_EVERY,CLOCK_SKEW,doneOverYear,fullGroups,referenced,kept,sweepDue,runSweep};

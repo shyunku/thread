@@ -93,9 +93,11 @@ test("the renderer's lists carry no key or blob id; a secret task's photos only 
  assert.deepEqual((await f.ask("gallery")).data.photos,[{photoId:s.id,secret:true,locked:true,addedAt:s.added_at,size:s.size,expired:false},
   {photoId:a.id,taskId:"a",title:"A",done:false,addedAt:a.added_at,mime:"image/jpeg",width:2000,height:1500,size:a.size,name:a.name,expired:false,
    secret:false,hasLocalOriginal:true,state:"synced",tasks:1,taskIds:["a"]}]);
- // A locked renderer cannot copy a secret task's photo into another task by its id.
+ // A locked renderer cannot copy a secret task's photo into another task by its id (D3: refused,
+ // not skipped).
  f.s.observe(f.entry,f.lists());
- assert.deepEqual(f.s.prepare(f.entry,"task/addTask",[{tid:"leak",title:"L",photos:[{id:s.id},{id:a.id}]}]).args[0].photos,[a]);
+ assert.throws(()=>f.s.prepare(f.entry,"task/addTask",[{tid:"leak",title:"L",photos:[{id:s.id},{id:a.id}]}]),/SECRET_LOCKED/);
+ assert.deepEqual(f.s.prepare(f.entry,"task/addTask",[{tid:"ok",title:"L",photos:[{id:a.id}]}]).args[0].photos,[a]);
  // Unlocking needs a user check just before (vault/verifyUser).
  assert.equal((await f.ask("secretSession",true)).data.code,"SECRET_VERIFY_REQUIRED");
  f.entry.verifiedAt=Date.now();
@@ -167,13 +169,18 @@ test("quick add: staged photos go into the new row when uploaded, the rest follo
  assert.equal(f.server.blobs.has(item.full.blobId),true);
  await f.ask("discard",[gone.photoId]);
  assert.equal(f.server.blobs.has(item.full.blobId),false);assert.equal(f.store.getQueue(gone.photoId),null);
- // A staged photo from an earlier run of the app is dropped on the first publish of the next run.
- f.store.putQueue({...item,photoId:"e".repeat(32),owner:{stage:"e".repeat(32),session:"old-run"}});
- f.s.observe(f.entry,f.lists());
- assert.notEqual(f.store.getQueue("e".repeat(32)),null);
- const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};f.entry.photos=null;
+ // A staged photo from an earlier run of the app is dropped on the first publish of the next run,
+ // with what it stored on the server (D9).
+ const stale=(await f.ask("stage",[prepared(4)],{})).data[0];await f.s.runQueue(f.entry);
+ const staleItem=f.store.getQueue(stale.photoId);
+ f.store.putQueue({...staleItem,owner:{stage:stale.photoId,session:"old-run"}});
+ assert.equal(f.server.blobs.has(staleItem.full.blobId),true);
+ const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};next.schedulePurge=()=>{};next.client=()=>f.client;f.entry.photos=null;
  next.observe(f.entry,f.lists());
- assert.equal(f.store.getQueue("e".repeat(32)),null);
+ await next.runPurges(f.entry);
+ assert.equal(f.store.getQueue(stale.photoId),null);
+ assert.equal(f.server.blobs.has(staleItem.full.blobId),false);assert.equal(f.server.blobs.has(staleItem.preview.blobId),false);
+ assert.equal(f.store.hasBlob(staleItem.full.blobId),false);
 });
 
 test("remove, retry, settings and folder answers",async t=>{
@@ -331,7 +338,7 @@ test("the plain copy goes with a deleted photo and comes back with its undo",asy
  assert.deepEqual(fs.readFileSync(path.join(folder,fs.readdirSync(folder)[0])),image(1));
 });
 
-test("no undo: a deleted photo's blobs leave the server and this PC at once, only the ones no task lists; an undo frees nothing",async t=>{
+test("no undo: a deleted photo's blobs leave the server at once, only the ones no task lists; an undo frees nothing",async t=>{
  const f=service(t),p1=await sealedPhoto(f,1),p2=await sealedPhoto(f,2),shared=await sealedPhoto(f,3);
  f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p1,p2,shared]}]);
  // A recurring task's done copy lists the same photo.
@@ -343,13 +350,15 @@ test("no undo: a deleted photo's blobs leave the server and this PC at once, onl
  await f.ask("restore",[{taskId:"a",photoId:p2.id}]);
  assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p2.id}])).data,{deleted:0,pending:0});
  assert.deepEqual(dels(),[]);
- // Not taken back: both blobs go from the server and the cache; usage drops; no undo after that.
+ // Not taken back: both blobs go from the server (the cached files stay until the sweep's 30-day
+ // mark, for its repair step); usage drops; no undo after that.
  const before=(await f.ask("usage")).data.used;
  await f.ask("remove","a",p1.id);
  assert.equal(f.server.blobs.has(p1.full),true);
  assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p1.id}])).data,{deleted:2,pending:0});
  assert.deepEqual(dels(),[p1.full,p1.preview].sort());
- assert.equal(f.store.hasBlob(p1.full),false);assert.equal(f.store.hasBlob(p1.preview),false);
+ assert.equal(f.store.hasBlob(p1.full),true);assert.equal(f.store.hasBlob(p1.preview),true);
+ assert.deepEqual(f.store.unreferenced().filter(r=>r.purged).map(r=>r.blobId).sort(),[p1.full,p1.preview].sort());
  assert.equal((await f.ask("usage")).data.used<before,true);
  assert.equal((await f.ask("restore",[{taskId:"a",photoId:p1.id}])).data.code,"PHOTO_NOT_FOUND");
  // Shared with another task: it stays on the server and here.
@@ -378,7 +387,7 @@ test("offline: a deleted photo's blobs wait and go after the next sync; the 30-d
  f.s.synced(f.entry);
  await f.s.runPurges(f.entry);
  assert.equal(f.server.blobs.has(p1.full),false);assert.equal(f.server.blobs.has(p1.preview),false);
- assert.deepEqual(f.store.unreferenced(),[]);
+ assert.deepEqual(f.store.unreferenced().filter(r=>r.purge),[]);
 });
 
 test("a lock, a reload or a restart during the undo ends it: the blobs go then (or at the latest a minute after)",async t=>{
@@ -411,4 +420,124 @@ test("a lock, a reload or a restart during the undo ends it: the blobs go then (
  for(const rec of f.store.unreferenced())f.store.putUnreferenced({...rec,purgeAfter:Date.now()-1});
  assert.deepEqual(await next.runPurges(f.entry),{deleted:2,pending:0});
  assert.equal(f.server.blobs.has(p3.full),false);
+});
+
+// Review fixes for 2.7.0 (#114.6).
+test("D1: a task deleted while its photo uploads gets it back with its undo; a gone task's local-only photo stops counting",async t=>{
+ const f=service(t);f.app.mutate("task/addTask",[{tid:"a",title:"A"}]);
+ // The upload finishes after the task went: parked for the undo, not dropped.
+ const [late]=(await f.ask("add","a",[prepared(1)])).data;
+ f.app.mutate("task/deleteTask",["a"]);
+ await f.s.runQueue(f.entry);
+ assert.equal(f.store.getQueue(late.photoId).state,"parked");
+ assert.equal(f.store.getQueue(late.photoId).owner.parked,"a");
+ // The undo (task/restoreTask from the renderer's snapshot, naming the deleted task) takes it back.
+ const restore=f.s.prepare(f.entry,"task/restoreTask",[{tid:"a2",title:"A",photos:[],restoredFrom:"a"}]);
+ f.app.mutate("task/restoreTask",restore.args);restore.commit();
+ assert.deepEqual(f.store.getQueue(late.photoId).owner,{task:"a2"});
+ await f.s.runQueue(f.entry);
+ assert.deepEqual(f.task("a2").photos.map(p=>p.id),[late.photoId]);
+ // Deleted before its upload ran (seen by a publish): parked the same way.
+ const [early]=(await f.ask("add","a2",[prepared(2)])).data;
+ f.app.mutate("task/deleteTask",["a2"]);
+ f.s.observe(f.entry,f.lists());
+ assert.equal(f.store.getQueue(early.photoId).state,"parked");
+ assert.deepEqual((await f.ask("states")).data,[]);
+ // A photo kept only here (quota) whose task is really gone: out of the counts, dropped after the undo.
+ f.app.mutate("task/addTask",[{tid:"b",title:"B"}]);
+ f.server.quota=10;
+ const [local]=(await f.ask("add","b",[prepared(3)])).data;
+ await f.s.runQueue(f.entry);
+ assert.equal((await f.ask("usage")).data.localOnly,1);
+ f.app.mutate("task/deleteTask",["b"]);f.s.observe(f.entry,f.lists());
+ const usage=(await f.ask("usage")).data;
+ assert.equal(usage.localOnly,0);assert.equal(usage.count,0);
+ f.s.locked(f.entry);
+ await f.s.runPurges(f.entry);
+ assert.equal(f.store.getQueue(local.photoId),null);assert.equal(f.store.getQueue(early.photoId),null);
+});
+
+test("S2: a secret task's queued photo cannot be removed, shown or announced while locked, also once parked",async t=>{
+ const f=service(t);
+ f.app.mutate("category/createCategory",[{cid:"sec",title:"S",secret:true}]);
+ f.app.mutate("task/addTask",[{tid:"s",title:"S",categories:["sec"]}]);
+ f.entry.verifiedAt=Date.now();await f.ask("secretSession",true);
+ const [up]=(await f.ask("add","s",[prepared(1)])).data;
+ f.s.observe(f.entry,f.lists());
+ await f.ask("secretSession",false);
+ const before=f.events.length;
+ assert.equal((await f.ask("remove","s",up.photoId)).data.code,"SECRET_LOCKED");
+ assert.equal(f.store.getQueue(up.photoId).state,"queued");
+ f.s.kick=PhotoService.prototype.kick;await f.s.runQueue(f.entry);
+ assert.equal(f.events.slice(before).some(([topic,data])=>topic==="photo/state"&&data.photoId===up.photoId),false);
+ // Parked (its task deleted): still the deleted task's secret.
+ f.s.kick=()=>{};
+ const [second]=(await (async()=>{f.entry.verifiedAt=Date.now();await f.ask("secretSession",true);const r=await f.ask("add","s",[prepared(2)]);await f.ask("secretSession",false);return r;})()).data;
+ f.app.mutate("task/deleteTask",["s"]);f.s.observe(f.entry,f.lists());
+ assert.equal(f.store.getQueue(second.photoId).state,"parked");
+ assert.equal((await f.ask("image",second.photoId)).data.code,"SECRET_LOCKED");
+ assert.throws(()=>f.s.prepare(f.entry,"task/restoreTask",[{tid:"s2",title:"S",restoredFrom:"s"}]),/SECRET_LOCKED/);
+});
+
+test("D3: a photo's secret state follows the latest publish (a category made normal again frees it)",async t=>{
+ const f=service(t),p=await sealedPhoto(f,1);
+ f.app.mutate("category/createCategory",[{cid:"sec",title:"S",secret:true}]);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p],categories:["sec"]}]);
+ f.s.observe(f.entry,f.lists());
+ assert.throws(()=>f.s.prepare(f.entry,"task/addTask",[{tid:"x",title:"X",photos:[{id:p.id}]}]),/SECRET_LOCKED/);
+ f.app.mutate("category/updateCategorySecret",["sec",false]);
+ f.s.observe(f.entry,f.lists());
+ assert.deepEqual(f.s.prepare(f.entry,"task/addTask",[{tid:"x",title:"X",photos:[{id:p.id}]}]).args[0].photos,[p]);
+});
+
+test("S3/D2: a purge waits for a pull after the undo, spares a blob a pulled row lists, and keeps the cached files",async t=>{
+ const f=service(t),p1=await sealedPhoto(f,1),p2=await sealedPhoto(f,2);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[p1,p2]}]);
+ await f.ask("remove","a",p1.id);
+ // Offline: no pull after the undo ended, so nothing is judged yet.
+ f.workspace.syncEncrypted=async()=>{throw Error("SYNC_UNAVAILABLE");};
+ assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p1.id}])).data,{deleted:0,pending:2});
+ assert.equal(f.server.calls.some(c=>c[0]==="del"),false);
+ // The pull brings another device's row that still lists it (a recurring task's done copy).
+ f.workspace.syncEncrypted=async()=>{f.app.mutate("task/addTask",[{tid:"elsewhere",title:"A",done:true,photos:[p1]}]);};
+ assert.deepEqual(await f.s.runPurges(f.entry),{deleted:0,pending:0});
+ assert.equal(f.server.blobs.has(p1.full),true);
+ // Not listed anywhere after a pull: only the server copy goes; the cached file stays for repair.
+ await f.ask("remove","a",p2.id);
+ f.workspace.syncEncrypted=async()=>{};
+ assert.deepEqual((await f.ask("purge",[{taskId:"a",photoId:p2.id}])).data,{deleted:2,pending:0});
+ assert.equal(f.server.blobs.has(p2.full),false);assert.equal(f.store.hasBlob(p2.full),true);
+ // Another device's restore lists it again: the sweep's repair puts it back from here.
+ f.app.mutate("task/addTask",[{tid:"restored",title:"A",photos:[p2]}]);
+ await f.ask("sweep");
+ assert.equal(f.server.blobs.has(p2.full),true);assert.equal(f.server.blobs.has(p2.preview),true);
+});
+
+test("D2: during a delete's undo the sweep keeps an expired photo's only original",async t=>{
+ const f=service(t),old=await sealedPhoto(f,1,{server:false});
+ f.server.blobs.set(old.preview,f.store.readBlob(old.preview));
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[{...old,expired_at:5}],done:true,done_at:f.now()-500*DAY}]);
+ f.s.observe(f.entry,f.lists());
+ const snapshot=f.task("a").photos.map(p=>({id:p.id}));
+ f.app.mutate("task/deleteTask",["a"]);
+ f.s.observe(f.entry,f.lists());
+ await f.ask("sweep");
+ assert.equal(f.store.hasBlob(old.full),true);
+ const restore=f.s.prepare(f.entry,"task/restoreTask",[{tid:"a2",title:"A",photos:snapshot}]);
+ f.app.mutate("task/restoreTask",restore.args);
+ const image=(await f.ask("image",old.id,{variant:"full"})).data;
+ assert.equal(image.variant,"full");assert.equal(image.expired,true);assert.equal(image.hasLocalOriginal,true);
+});
+
+test("D5: a backup holds every listed preview, also of photos added elsewhere and of expired ones",async t=>{
+ const f=service(t),remote=await sealedPhoto(f,1,{cache:false}),expired=await sealedPhoto(f,2,{cache:false});
+ f.server.blobs.delete(expired.full);
+ f.app.mutate("task/addTask",[{tid:"a",title:"A",photos:[remote,{...expired,expired_at:5}],done:true,done_at:f.now()-500*DAY}]);
+ assert.equal(f.s.backupSource(f.entry).ids.length,0);
+ assert.equal(await f.s.prepareBackup(f.entry),2);
+ assert.deepEqual(f.s.backupSource(f.entry).ids.sort(),[remote.preview,expired.preview].sort());
+ // The copy pass keeps them too (copy setting off).
+ f.store.removeBlob(remote.preview);
+ await f.s.runCopies(f.entry);
+ assert.equal(f.store.hasBlob(remote.preview),true);
 });

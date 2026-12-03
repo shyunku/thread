@@ -100,6 +100,7 @@ export default function BackupDialog({ osAvailable = false, onClose, onChanged }
       {tab === "export" && (exported ? (
         <>
           <p className="ok">✓ {exported.count}개 항목을 백업했어요.</p>
+          {exported.photosLeftOut > 0 && <p>사진 {exported.photosLeftOut}장은 백업에 넣지 못했어요 (용량 한도)</p>}
           <p>백업 파일을 열 때 이 백업 코드가 필요해요. 파일과 다른 곳에 보관하세요.</p>
           <Code size="small">{code}</Code>
         </>

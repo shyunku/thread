@@ -96,3 +96,22 @@ test("the cache keeps listed and queued blobs and expired originals; a read-only
  assert.equal(f.store.hasBlob(listed.full),true);assert.equal(f.store.hasBlob(gone.full),false);
  assert.equal(f.server.blobs.has(gone.full),true);
 });
+
+test("Clock: with this PC's clock more than a day off the server's, the sweep deletes nothing by age",async t=>{
+ const f=photoFixture(t),old=await sealedPhoto(f,1),loose=await sealedPhoto(f,2,{cache:false});
+ f.app.mutate("task/addTask",[{tid:"old",title:"Old",photos:[old],done:true,done_at:f.now()-400*DAY}]);
+ f.store.putUnreferenced({blobId:loose.full,firstSeen:f.now()-40*DAY});
+ // The PC's clock runs two days ahead of the server.
+ f.server.clock=()=>f.now()-2*DAY;
+ const skewed=await run(f);
+ assert.equal(skewed.clockSkew,true);assert.equal(skewed.expired,0);assert.equal(skewed.deleted,0);
+ assert.equal(f.task("old").photos[0].expired_at,undefined);
+ assert.equal(f.server.blobs.has(old.full),true);assert.equal(f.server.blobs.has(loose.full),true);
+ // Without a server time at all, the same.
+ f.server.clock=()=>NaN;
+ assert.equal((await run(f)).deleted,0);
+ // Agreeing clocks: the deletions happen.
+ f.server.clock=()=>f.now()+60000;
+ const fine=await run(f);
+ assert.equal(fine.expired,1);assert.equal(f.server.blobs.has(old.full),false);assert.equal(f.server.blobs.has(loose.full),false);
+});

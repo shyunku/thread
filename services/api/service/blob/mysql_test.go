@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,6 +124,18 @@ func (v *fixtureVault) idProof(t *testing.T, device, operation, id string) []byt
 }
 
 func blobID(n int) string { return fmt.Sprintf("%032x", n) }
+
+// countingReader counts the body bytes a store read.
+type countingReader struct {
+	r io.Reader
+	n int
+}
+
+func (c *countingReader) Read(p []byte) (int, error) {
+	n, err := c.r.Read(p)
+	c.n += n
+	return n, err
+}
 
 func count(t *testing.T, ctx context.Context, db *sql.DB, query string, args ...interface{}) int {
 	t.Helper()
@@ -268,8 +281,13 @@ func TestMySQLBlobStore(t *testing.T) {
 			if uid == "" {
 				uid = main.uid
 			}
-			if _, _, err := store.Put(ctx, uid, tc.raw, tc.id, bytes.NewReader(body)); !errors.Is(err, tc.want) {
+			reader := &countingReader{r: bytes.NewReader(body)}
+			if _, _, err := store.Put(ctx, uid, tc.raw, tc.id, reader); !errors.Is(err, tc.want) {
 				t.Fatalf("%s: %v", tc.name, err)
+			}
+			// A device or vault refusal comes before the body is read (#114.6).
+			if (errors.Is(tc.want, vault.ErrForbidden) || errors.Is(tc.want, vault.ErrConflict)) && reader.n != 0 {
+				t.Fatalf("%s: read %d body bytes before refusing", tc.name, reader.n)
 			}
 		}
 		if count(t, ctx, db, "SELECT COUNT(*) FROM vault_blobs") != 1 || files(t, store.vaultDir(main.id)) != 1 || files(t, filepath.Join(dir, staging)) != 0 {

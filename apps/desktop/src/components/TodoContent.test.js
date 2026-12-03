@@ -597,7 +597,7 @@ test("undoing a delete restores the whole task in one change and selects it agai
   const [snapshot] = IpcSender.req.task.restoreTask.mock.calls[0];
   expect(snapshot).toMatchObject({
     title: "리뷰 준비", memo: "문서 초안", done: false, due_date: at(0, 18).getTime(), important: false,
-    categories: ["public"], prevId: null, nextId: "second",
+    categories: ["public"], prevId: null, nextId: "second", restoredFrom: "first",
   });
   expect(snapshot.tid).not.toBe("first");
   expect(snapshot.subtasks.map((s) => [s.title, s.done, s.created_at, s.done_at])).toEqual([["자료 찾기", false, 100, null], ["초안 쓰기", true, 200, 300]]);

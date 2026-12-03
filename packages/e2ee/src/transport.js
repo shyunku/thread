@@ -45,6 +45,9 @@ function createTransport({endpoint,token,renewToken,fetch:send=globalThis.fetch,
  const BLOB_CODES=new Set(["BLOB_NOT_FOUND","BLOB_CONFLICT","BLOB_TOO_LARGE","STORAGE_QUOTA_EXCEEDED","MEMBERSHIP_CONFLICT","INVALID_SIGNED_RECORD",
   "DEVICE_FORBIDDEN","E2EE_NOT_ACTIVE","OCTET_STREAM_REQUIRED","BLOB_UNAVAILABLE","UNAUTHORIZED","USER_REQUIRED","UPDATE_REQUIRED","VAULT_NOT_FOUND"]);
  const BLOB_MAX=8*1024*1024,CHUNK=64*1024;
+ // The server's clock from the Date of the last blob answer (the photo sweep checks this PC's
+ // clock against it before deleting anything by age).
+ let serverClock=null;
  async function blobRequest(method,path,record,{body,signal,onProgress,expect="json"}={}){
   const proof=p.encode(record).toString("base64");
   if(proof.length>4096)throw Error("INVALID_SIGNED_RECORD");
@@ -78,6 +81,8 @@ function createTransport({endpoint,token,renewToken,fetch:send=globalThis.fetch,
     credentials=await renewToken(credentials);
     if(typeof credentials!=="string"||!credentials)throw Error("UNAUTHORIZED");
    }
+   const date=Date.parse(response.headers?.get?.("date")||"");
+   if(Number.isFinite(date))serverClock={date,at:Date.now()};
    if(response.status===204){await response.body?.cancel?.();return null;}
    const reader=response.body?.getReader();if(!reader)throw Error("INVALID_SYNC_RESPONSE");
    const limit=response.ok&&expect==="bytes"?BLOB_MAX:p.MAX_BYTES,chunks=[];let length=0;
@@ -102,6 +107,7 @@ function createTransport({endpoint,token,renewToken,fetch:send=globalThis.fetch,
   blobDelete:(id,record,signal)=>blobRequest("DELETE",blobPath(id),record,{signal}),
   blobList:(after,record,signal)=>blobRequest("GET","/v3/blobs"+(after?"?after="+encodeURIComponent(after):""),record,{signal}),
   blobUsage:(record,signal)=>blobRequest("GET","/v3/blobs/usage",record,{signal}),
+  serverTime:()=>serverClock?serverClock.date+(Date.now()-serverClock.at):null,
   accountStatus:signal=>request("/v3/vault/status",null,signal),
   // Device-connection relay (v3-relay-pairing.md). Values are verified by the devices.
   pairingSession:signal=>request("/v3/pairing/session",null,signal),

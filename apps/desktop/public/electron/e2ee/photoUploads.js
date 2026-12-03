@@ -45,7 +45,7 @@ async function rekey(item,kind,store){
 }
 // Runs one item as far as it goes now. Returns the item as stored after (null when it left the
 // queue). deps: {store, client, mutate(topic,args) -> Promise, emit(view), now()}.
-async function processItem(item,{store,client,mutate,emit=()=>{},now=Date.now}){
+async function processItem(item,{store,client,mutate,emit=()=>{},now=Date.now,onDeleted=null}){
  let current={...item,state:"uploading",uploaded:{preview:false,full:false,...item.uploaded}};
  // While an upload runs the user can remove the photo (its record goes, or is parked for the undo
  // notice) or a quick add can give it its task (the owner changes): the stored record wins after
@@ -83,8 +83,10 @@ async function processItem(item,{store,client,mutate,emit=()=>{},now=Date.now}){
   const code=error.message;
   if(STOP.has(code))throw error;
   if(code==="PHOTO_LIMIT")return save({...current,state:"limit",code,nextAt:null});
+  // The task is gone. With onDeleted (photoService) the upload waits parked for the delete's undo
+  // (the restored task takes it back); otherwise nothing will list these blobs: free them now.
+  if(code==="ENTITY_DELETED"&&onDeleted){onDeleted(current);return null;}
   if(code==="ENTITY_DELETED"||code==="INVALID_PHOTO"){
-   // The task is gone: nothing will list these blobs. Free them now (the sweep would after 30 days).
    await discard(current,{store,client});
    emit({...itemView(current),state:"removed",code});
    return null;

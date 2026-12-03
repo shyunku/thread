@@ -383,6 +383,16 @@ test("QR: another account, expired, altered or from a newer vault key says so", 
   await assert.rejects(transfer.openTransfer(qr + "A".repeat(3000), { keyring: ringA, now }), /AI_QR_DAMAGED/);
 });
 
+test("QR: only the vault's current key generation opens (an older one is refused, a newer one asks for a sync)", async () => {
+  const now = Date.UTC(2026, 11, 2, 5, 30);
+  // Made while generation 1 was current; the reading device has moved on to generation 2 but keeps key 1.
+  const { qr } = await transfer.sealTransfer({ keyring: { ...ringA, keyGeneration: 1, keys: [ringA.keys[0]] }, provider: "openai", model: "gpt-6-luna", key: KEY.openai, now });
+  await assert.rejects(transfer.openTransfer(qr, { keyring: ringA, now }), /AI_QR_DAMAGED/);
+  const { qr: current } = await transfer.sealTransfer({ keyring: ringA, provider: "openai", model: "gpt-6-luna", key: KEY.openai, now });
+  assert.equal((await transfer.openTransfer(current, { keyring: ringA, now })).key, KEY.openai);
+  await assert.rejects(transfer.openTransfer(current, { keyring: { ...ringA, keyGeneration: 1, keys: ringA.keys }, now }), /AI_QR_KEY_REFRESH/);
+});
+
 // The Anthropic SDK path (#114.5 follow-up): the environment cannot move it, add a credential or a
 // header, or turn its logging on; its retries are off; only the fixed host is reached.
 test("Anthropic SDK: ANTHROPIC_* variables change nothing (host, key, headers, logging); no retries", async (t) => {

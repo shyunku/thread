@@ -51,13 +51,18 @@ function sanitize(raw) {
 
 // The photo copy folder: "" (the default) or an absolute local path without control characters,
 // at most 1024 characters. Network (UNC) and device paths are refused: writing there would let a
-// changed setting send this PC's sign-in to another host. Whether it can be written is checked
-// when copies are written.
+// changed setting send this PC's sign-in to another host. On Windows a name ending in "." or " "
+// or holding ":" past the drive is refused too: Windows trims the end (so "x.cmd." names the file
+// x.cmd, which opening the folder would run) and ":" names a stream. Whether it can be written is
+// checked when copies are written; photo/folder "open" checks it is a real folder.
 function validFolder(value) {
   if (value === "") return true;
   if (typeof value !== "string" || value.length > 1024 || /[\u0000-\u001f"<>|?*]/.test(value)) return false;
-  const local = process.platform === "win32" ? /^[A-Za-z]:\\/.test(value) : value.startsWith("/") && !value.startsWith("//");
-  return local && path.isAbsolute(value) && path.normalize(value) === value;
+  if (process.platform === "win32") {
+    if (!/^[A-Za-z]:\\/.test(value) || value.slice(2).includes(":")) return false;
+    if (value.slice(3).split("\\").some((segment) => /[. ]$/.test(segment))) return false;
+  } else if (!value.startsWith("/") || value.startsWith("//")) return false;
+  return path.isAbsolute(value) && path.normalize(value) === value;
 }
 
 // Synchronous so startup can decide hardware acceleration before the app is ready.

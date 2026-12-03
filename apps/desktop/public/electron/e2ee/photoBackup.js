@@ -6,10 +6,12 @@ const {rowPhotos}=require("@thread/e2ee/src/model/photos");
 const {backupPhotoIds,backupPhoto}=require("./dataBackup");
 const blob=require("./photoBlob");
 // Blob ids of the live tasks' photos that are in this PC's cache, and how to read them.
+// photoOf names each blob's photo (a backup counts the photos it had to leave out).
 function backupPhotos(lists,store){
- const ids=new Set();
- for(const task of lists.tasks||[])for(const photo of rowPhotos(task))for(const id of [photo.preview,photo.full])if(store.hasBlob(id))ids.add(id);
- return {ids:[...ids],read:id=>store.readBlob(id)};
+ const ids=new Set(),photoOf=new Map();
+ for(const task of lists.tasks||[])for(const photo of rowPhotos(task))for(const id of [photo.preview,photo.full])
+  if(store.hasBlob(id)){ids.add(id);photoOf.set(id,photo.id);}
+ return {ids:[...ids],read:id=>store.readBlob(id),photoOf};
 }
 // blob id -> {key, kind} for every photo the backup's task rows list.
 function backupKeys(source){

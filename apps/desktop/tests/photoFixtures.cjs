@@ -23,6 +23,8 @@ function fakeServer({quota=1024*1024*1024}={}){
    async listAll(){calls.push(["list"]);return new Map([...blobs].map(([id,b])=>[id,{size:b.length,createdAt:0}]));},
    async usage(){return {used:[...blobs.values()].reduce((s,b)=>s+b.length,0),limit:server.quota,count:blobs.size};},
    canWrite:()=>server.write,
+   // The server's clock (photoFixture sets it to the fixture's clock).
+   serverTime:()=>server.clock?server.clock():Date.now(),
   }};
  return server;
 }
@@ -33,7 +35,7 @@ function photoFixture(t,{now=Date.parse("2026-12-02T03:00:00Z")}={}){
  let clock=now;
  const app=new ApplicationAdapter(new EncryptedReplica(db,{vaultId:"vault",epoch:"1",deviceId:"owner"}),{now:()=>clock});
  const store=new PhotoStore({directory:path.join(dir,"photos"),use:operation=>operation(db)});
- const server=fakeServer();
+ const server=fakeServer();server.clock=()=>clock;
  return {dir,db,app,store,server,client:server.client,now:()=>clock,tick:ms=>{clock+=ms;},set:ms=>{clock=ms;},
   mutate:async(topic,args)=>app.mutate(topic,args),lists:()=>app.lists(),task:tid=>app.lists().tasks.find(t=>t.tid===tid)};
 }

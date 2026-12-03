@@ -61,6 +61,8 @@ function restoreSnapshot(task, list, typed) {
     ...task.toEntity(),
     ...typed,
     tid: v4(),
+    // The deleted task's id: main gives its photos still uploading to the restored task (#114).
+    restoredFrom: task.id,
     categories: Object.keys(task.categories ?? {}),
     subtasks: sortSubtasks(Object.values(task.subtasks ?? {})).map((s) => s.toEntity()),
     prevId: list[i - 1]?.id ?? null,

@@ -143,6 +143,14 @@ test("backup export passes the generated code only after it was kept", async () 
   expect(changed).toHaveBeenCalled();
 });
 
+test("a backup that had to leave photos out says how many (D4)", async () => {
+  IpcSender.vault = { backup: group("backup", { code: "BACKUP1-CODE", list: [], export: { phase: "EXPORTED", count: 7, photosLeftOut: 3 } }) };
+  await act(async () => { render(<BackupDialog osAvailable onClose={jest.fn()} />); });
+  await check("백업 코드를 따로 보관했어요.");
+  await click("Windows Hello로 저장");
+  expect(screen.getByText("사진 3장은 백업에 넣지 못했어요 (용량 한도)")).toBeInTheDocument();
+});
+
 test("backup import reviews titles before adding them as new items", async () => {
   IpcSender.vault = { backup: group("backup", { code: "BACKUP1-CODE", list: [],
     restore: { phase: "REVIEW_REQUIRED", id: "c".repeat(32), count: 2 },

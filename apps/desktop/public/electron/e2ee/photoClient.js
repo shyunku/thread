@@ -24,6 +24,8 @@ function createBlobClient({engine,transport,resync,signal}){
  };
  const client={
   canWrite(){const e=engine();return e.history.current.devices.get(e.deviceId)?.role==="write";},
+  // The server's time from the last answer's Date header (null before one).
+  serverTime:()=>transport.serverTime?.()??null,
   put:(id,bytes,onProgress)=>call("blob-put",{blobId:id,size:bytes.length,sha256:blob.blobDigest(bytes)},
    record=>transport.blobPut(id,record,bytes,{signal,onProgress})),
   get:id=>call("blob-get",{blobId:id},record=>transport.blobGet(id,record,signal)),

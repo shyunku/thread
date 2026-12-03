@@ -96,3 +96,17 @@ test("main's own photo changes wait for a running vault action and then apply",{
  assert.deepEqual([done[0],done.at(-1)],["queued","done"]);
  await w.settle();
 });
+
+test("S3: a regular sync counts as the pull a deleted photo's purge waits for",{timeout:30000},async t=>{
+ const w=await workspace(t),{s,photos}=w;
+ await s.interceptApplication("task/addTask","add",[{tid:"a",title:"A"}]);
+ await w.settle();
+ const [up]=(await photos.request("add",["a",[prepared(5)]])).data;
+ await photos.runQueue(w.entry());await w.settle();
+ const before=Date.now();
+ await photos.request("remove",["a",up.photoId]);
+ // The removal's own change starts a sync; once it ran, its start counts as a pull after the delete.
+ await w.settle();
+ for(let i=0;i<50&&!(w.entry().photos.pulledAt>=before);i++)await wait(20);
+ assert.equal(w.entry().photos.pulledAt>=before,true);
+});
