@@ -3,31 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thread 관리자 웹 0.2.0 업데이트 게시 시안</title>
+<title>Thread 관리자 웹 0.2.0 업데이트 게시 · 앱 스타일 시안</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
-<!-- #68: the admin web (apps/web/admin) screen that publishes a locally signed TUF repository.
-     Sample data is synthetic; folder and metadata shapes follow .local/release/repo-29. -->
+<!-- #68 round 2: the whole admin web (apps/web/admin) in the desktop app's look, with the new
+     Publish screen for locally signed TUF repositories. Sample data is synthetic; folder and
+     metadata shapes follow .local/release/repo-29. -->
 <style>
+  /* Oxanium with the vertical metrics the app uses (apps/desktop/src/styles/fonts.scss). */
+  @font-face { font-family: 'Oxanium'; font-style: normal; font-weight: 300 700; font-display: swap;
+    ascent-override: 95%; descent-override: 5%; line-gap-override: 0%;
+    src: url(https://fonts.gstatic.com/s/oxanium/v21/RrQQboN_4yJ0JmiMe2zE0YBB.woff2) format('woff2');
+    unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+  @font-face { font-family: 'Oxanium'; font-style: normal; font-weight: 300 700; font-display: swap;
+    ascent-override: 95%; descent-override: 5%; line-gap-override: 0%;
+    src: url(https://fonts.gstatic.com/s/oxanium/v21/RrQQboN_4yJ0JmiMe2LE0Q.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  /* apps/desktop/src/styles/index.scss tokens with the main-screen values (.home-layout). */
   :root {
-    /* apps/web/admin/src/static/scss/constants.scss */
-    --hl: rgb(0, 132, 255); --hl-d: rgb(0, 104, 201); --hl-l: rgb(62, 162, 255); --hl-xl: rgb(135, 197, 255);
-    --hl-ul: rgb(195, 226, 255); --hl-sl: rgb(232, 244, 255); --cbg: rgb(242, 242, 242);
-    /* The legacy upload states (.uploaded, .will-be-deleted) and an amber for warnings. */
-    --ok: rgb(0, 167, 0); --ok-bg: rgb(239, 255, 239); --ok-bd: rgb(0, 191, 0);
-    --bad: rgb(225, 20, 20); --bad-bg: rgb(255, 234, 234); --bad-bd: rgb(255, 43, 43);
-    --warn: rgb(176, 98, 0); --warn-bg: rgb(255, 246, 229); --warn-bd: rgb(240, 165, 50);
-    --t1: rgb(28, 28, 28); --t2: rgb(105, 105, 105); --t3: rgb(160, 160, 160); --row: #f0f0f0;
-    --shadow: 0 3px 5px 1px rgba(0, 0, 0, 0.219);
+    --canvas: #101216; --panel: #14171d; --surface: #1a1e25; --hover: #1d2129; --border: #2b303b;
+    --text: #edf1f7; --secondary: #a3acbb; --muted: #7f8a9c; --accent: #6294ff; --selected: #253858;
+    --violet: #a18aff; --success: #70d5a0; --warning: #edbc72; --danger: #f0838b; --radius: 10px;
+    --raise: #222731; --line: #232831; --faint: #5f697a; --accent-soft: #1b2741;
+    --row-h: 40px;
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
   body { margin: 0; overflow: hidden; background: #0b0d10; color: #edf1f7; font: 14px/1.5 Pretendard, "Malgun Gothic", "Segoe UI", sans-serif; word-break: keep-all; }
   svg { display: block; flex: none; }
 
-  /* One screen: the admin page at 1:1 in the browser area that is left, notes on the right. */
   .stage { display: flex; gap: 20px; align-items: stretch; height: 100%; padding: 16px; }
   .pieces { flex: 1; min-width: 0; display: flex; }
 
@@ -50,7 +56,7 @@
   .notes .n-row.on .n-ds { color: #b9c6dc; }
   .notes .n-cm { display: block; margin-top: 6px; width: 100%; min-height: 30px; padding: 5px 8px; border: 1px solid #3a4a66; border-radius: 6px; background: #151b26; color: #edf1f7; font: inherit; font-size: 12.5px; line-height: 1.5; outline: none; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .notes .n-cm:focus { border-color: #6fa0ff; }
-  .notes .n-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 2px 6px 8px; font-size: 12px; color: #8b95a7; }
+  .notes .n-sim { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin: 4px 6px 8px; font-size: 12px; color: #8b95a7; }
   .notes .n-sim b { width: 100%; font-weight: 600; color: #8b95a7; font-size: 11.5px; }
   .notes .n-sim button { padding: 3px 8px; border: 1px solid #3a4252; border-radius: 7px; background: #1a2030; color: #cfd6e2; font: inherit; font-size: 12px; cursor: pointer; }
   .notes .n-sim button:hover { background: #232b3d; }
@@ -61,269 +67,368 @@
   .notes .n-new { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #242a35; cursor: pointer; user-select: none; }
   .notes .n-new input { accent-color: #3ddc84; }
   body.show-new .adm .is-new { outline: 2px solid #3ddc84; outline-offset: 3px; }
+  body.show-new .adm .menu-item.is-new { outline-offset: -2px; }
 
   /* Shift + hover pickers. */
   body.shift-on .adm .hot { outline: 1px dashed #8a94a6; outline-offset: 1px; }
-  body.shift-on .adm [data-opts] { outline: 2px dashed #3d7bff; outline-offset: -2px; }
+  body.shift-on .adm [data-opts] { outline: 2px dashed #6fa0ff; outline-offset: -2px; }
   .opt-pop { position: fixed; z-index: 500; display: none; min-width: 200px; max-width: 420px; padding: 8px; border: 1px solid #3a5486; border-radius: 10px; background: #161b24f5; box-shadow: 0 12px 32px #000b; font: 12.5px/1.45 Pretendard, "Malgun Gothic", sans-serif; color: #cfd6e2; }
   .opt-pop.on { display: block; }
   .opt-pop b { display: block; margin: 0 4px 6px; font-size: 11.5px; color: #8b95a7; font-weight: 600; }
   .opt-pop button { display: block; width: 100%; margin: 2px 0; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
   .opt-pop button:hover { background: #232a37; }
   .opt-pop button.on { background: #253858; color: #fff; }
+  /* The app's tooltip (thread-tooltip). */
+  .thread-tooltip { position: fixed; z-index: 400; padding: 6px 9px; border: 1px solid #46536a; border-radius: 6px; background: #101720; color: #edf1f7; font: 12px/1.4 "Oxanium", "Noto Sans KR", "Pretendard", sans-serif; white-space: nowrap; pointer-events: none; display: none; }
+  .thread-tooltip.on { display: block; }
 
-  /* ---------- Admin web (apps/web/admin/src/static/scss: default, index) ---------- */
-  .adm { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 1440px; height: 100%; overflow: hidden; border-radius: 4px; background: rgb(19, 21, 25); color: white; font-family: 'Open Sans', sans-serif; font-size: 14px; line-height: 1.45; }
-  .adm button { border: none; color: white; background-color: gray; font-family: inherit; font-size: inherit; cursor: pointer; }
-  .adm button:focus, .adm input:focus { outline: none; }
-  .adm input { font-family: inherit; font-size: inherit; }
-  .adm *::-webkit-scrollbar { width: 7px; }
-  .adm *::-webkit-scrollbar-thumb { border-radius: 5px; background-color: rgba(174, 174, 174, 0.289); }
-  .adm *::-webkit-scrollbar-thumb:hover { background-color: rgb(174, 174, 174); }
-  .top-banner { display: flex; align-items: center; flex: none; height: 40px; padding: 5px 15px; background-color: rgb(36, 46, 55); }
-  .top-banner .logo { display: flex; align-items: center; cursor: pointer; }
-  .top-banner .logo img { width: 28px; height: 28px; margin-right: 6px; }
-  .top-banner .text { display: flex; align-items: center; font-size: 18px; font-weight: bold; }
-  .top-banner .hyper { color: var(--hl-l); }
-  .top-banner .admin { color: rgb(162, 162, 162); font-weight: lighter; font-size: 15px; margin-left: 5px; margin-bottom: -3px; }
+  /* ---------- Admin web in the app's look ---------- */
+  .adm { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 1440px; height: 100%; overflow: hidden; border: 1px solid var(--border); border-radius: 8px; background: var(--canvas); color: var(--text); font-family: "Oxanium", "Noto Sans KR", "Pretendard", sans-serif; font-size: 14px; line-height: 1.5; }
+  .adm.dens-old { --row-h: 32px; }
+  :where(.adm) :where(button, input, textarea) { font: inherit; color: inherit; }
+  :where(.adm) :where(button) { margin: 0; padding: 0; border: 0; background: none; text-align: left; cursor: pointer; transition: background-color .16s ease, border-color .16s ease, color .16s ease, filter .16s ease; }
+  :where(.adm) :where(button:disabled) { cursor: not-allowed; opacity: .45; }
+  .adm input, .adm textarea { outline: none; }
+  .adm *::-webkit-scrollbar { width: 5px; height: 5px; }
+  .adm *::-webkit-scrollbar-thumb { border-radius: 5px; background: transparent; }
+  .adm *:hover::-webkit-scrollbar-thumb { background-color: rgba(96, 160, 255, 0.197); }
+  .adm *::-webkit-scrollbar-thumb:hover { background-color: rgb(44, 101, 188); }
+  .adm ::selection { background-color: rgba(44, 102, 188, 0.413); }
   .adm .body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
-  .sidebar { width: 180px; flex: none; background-color: rgb(23, 28, 31); padding-top: 15px; }
-  .sidebar .menu { display: flex; align-items: center; color: rgb(106, 106, 106); font-size: 15px; padding: 8px 20px; height: 45px; cursor: pointer; border-radius: 5px 0 0 5px; margin: 5px 0 5px 10px; transition: 0.2s linear; }
-  .sidebar .menu.selected { font-weight: bold; color: var(--hl-d); background-color: var(--cbg); }
-  .sidebar .menu:not(.selected):hover { color: white; }
-  .content { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; padding: 20px; background-color: var(--cbg); color: var(--t1); }
-  .box { box-shadow: var(--shadow); }
 
-  /* Dashboard (Dashboard.js) for the "기능 없음" screens. */
-  .dcard { display: flex; flex-direction: column; flex: none; background: white; padding: 15px 20px; height: 110px; width: 100%; cursor: pointer; }
-  .dcard + .dcard { margin-top: 15px; }
-  .dcard .dc { display: flex; align-items: flex-end; flex: 1; }
-  .dcard .high { color: var(--hl-l); font-size: 40px; font-weight: bold; margin-bottom: -5px; line-height: 1.2; }
-  .dcard .title { font-weight: bold; color: rgb(169, 169, 169); font-size: 13px; margin: 8px 0 3px; }
-  .dcard .last { font-size: 12px; color: rgb(202, 202, 202); }
+  /* Top bar: the app's (42px), the old banner, or none. */
+  .topbar { display: flex; align-items: center; flex: none; }
+  .topbar.app { height: 42px; padding: 0 12px; gap: 9px; background: #13161b; border-bottom: 1px solid var(--border); }
+  .topbar.app img { width: 26px; height: 26px; }
+  .topbar.app .nm { font-size: 14px; font-weight: 600; }
+  .topbar.app .env { font-size: 12px; font-weight: 500; color: var(--muted); }
+  .topbar .pill { padding: 1px 7px; border-radius: 99px; background: #2a303b; color: var(--secondary); font-size: 11px; font-weight: 600; line-height: 16px; }
+  .topbar.old { height: 40px; padding: 5px 15px; background: rgb(36, 46, 55); }
+  .topbar.old img { width: 28px; height: 28px; margin-right: 6px; }
+  .topbar.old .nm { font-size: 18px; font-weight: bold; color: rgb(62, 162, 255); }
+  .topbar.old .ad { margin: 0 0 -3px 5px; font-size: 15px; font-weight: 300; color: rgb(162, 162, 162); }
 
-  /* Version > tabs (the "Version 안의 탭" candidate). */
-  .ver-tabs { display: flex; gap: 22px; flex: none; margin: -4px 0 16px; border-bottom: 1px solid rgb(210, 210, 210); }
-  .ver-tabs .vt { padding: 0 2px 8px; margin-bottom: -1px; font-size: 14px; color: rgb(140, 140, 140); cursor: pointer; border-bottom: 2px solid transparent; }
-  .ver-tabs .vt.on { color: var(--hl); font-weight: bold; border-bottom-color: var(--hl); }
+  /* Sidebars. */
+  .sidebar { display: flex; flex-direction: column; flex: none; min-height: 0; }
+  .sb-brand { display: flex; align-items: center; gap: 9px; flex: none; height: 44px; padding: 0 10px; margin-bottom: 8px; }
+  .sb-brand img { width: 26px; height: 26px; }
+  .sb-brand .nm { font-size: 14px; font-weight: 600; }
+  .sb-brand .pill { padding: 1px 7px; border-radius: 99px; background: #2a303b; color: var(--secondary); font-size: 11px; font-weight: 600; line-height: 16px; }
+  .menu-item { display: flex; align-items: center; gap: 10px; flex: none; width: 100%; height: 34px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 14px; white-space: nowrap; cursor: pointer; }
+  .menu-item .ic { display: grid; place-items: center; width: 16px; color: inherit; }
+  .menu-item:hover { background: var(--hover); color: var(--text); }
+  .sb-foot { display: flex; align-items: center; gap: 10px; flex: none; margin-top: auto; }
+  .sb-foot .av { width: 30px; height: 30px; flex: none; border-radius: 50%; background: #2a3242; display: grid; place-items: center; color: var(--secondary); font-size: 13px; font-weight: 600; }
+  .sb-foot .who { flex: 1; min-width: 0; font-size: 13px; line-height: 1.3; }
+  .sb-foot .who small { display: block; color: var(--muted); font-size: 11.5px; }
+  .sb-foot .out { display: flex; align-items: center; gap: 6px; height: 28px; padding: 0 9px; border-radius: 7px; color: var(--secondary); font-size: 12.5px; }
+  .sb-foot .out:hover { background: var(--hover); color: var(--text); }
+  /* 앱 설정 창처럼 (Settings.modal.scss). */
+  .sb-settings { width: 200px; padding: 18px 10px 12px; gap: 2px; background: #12161d; border-right: 1px solid #262d39; }
+  .sb-settings .menu-item.selected { background: var(--selected); color: var(--text); font-weight: 600; }
+  .sb-settings .sb-foot { padding: 10px 4px 0; border-top: 1px solid #262d39; }
+  /* 앱 메인 사이드바처럼 (LeftSidebar). */
+  .sb-main { width: 232px; padding: 12px 10px 0; gap: 2px; background: var(--panel); }
+  .sb-main .grp { display: flex; align-items: center; height: 28px; margin-top: 6px; padding: 0 10px; font-size: 12px; color: var(--muted); }
+  .sb-main .menu-item.selected { background: var(--raise); color: var(--text); }
+  .sb-main .menu-item.selected .ic { color: var(--text); }
+  .sb-main .sb-foot { margin: auto -10px 0; height: 60px; padding: 0 20px; border-top: 1px solid var(--line); background: #0e1014; }
+  /* 아이콘 줄. */
+  .sb-rail { width: 58px; padding: 12px 9px; gap: 4px; align-items: center; background: #12161d; border-right: 1px solid #262d39; }
+  .sb-rail .sb-brand { justify-content: center; padding: 0; width: 40px; }
+  .sb-rail .menu-item { justify-content: center; width: 40px; height: 40px; padding: 0; }
+  .sb-rail .menu-item .ic { width: 18px; }
+  .sb-rail .menu-item.selected { background: var(--selected); color: var(--text); }
+  .sb-rail .sb-foot { flex-direction: column; gap: 8px; }
+  /* 기존 (index.scss .sidebar, 어두운 본문에 맞춘 탭). */
+  .sb-old { width: 180px; padding-top: 15px; background: rgb(23, 28, 31); }
+  .sb-old .menu-item { height: 45px; margin: 5px 0 5px 10px; width: auto; padding: 8px 20px; border-radius: 5px 0 0 5px; font-size: 15px; color: rgb(106, 106, 106); }
+  .sb-old .menu-item:hover { background: none; color: white; }
+  .sb-old .menu-item .ic { display: none; }
+  .sb-old .menu-item.selected { font-weight: bold; color: var(--accent); background: var(--canvas); }
 
-  /* ---------- Publish page ---------- */
-  .pub { display: flex; flex-direction: column; flex: none; min-height: 100%; }
-  .ph { display: flex; align-items: center; gap: 20px; flex: none; margin-bottom: 16px; }
-  .ph-title { font-size: 22px; font-weight: bold; color: var(--t1); line-height: 1.25; }
-  .ph-desc { margin-top: 4px; font-size: 13px; color: rgb(130, 130, 130); }
-  .ph-cur { display: flex; align-items: center; gap: 14px; margin-left: auto; flex: none; padding: 9px 16px; background: white; }
-  .ph-cur .pc-l { font-size: 12px; font-weight: bold; color: rgb(169, 169, 169); line-height: 1.3; }
-  .ph-cur .pc-v { font-size: 26px; font-weight: bold; color: var(--hl); line-height: 1; }
-  .ph-cur .pc-m { font-size: 12px; color: var(--t2); line-height: 1.5; }
-  .ph-cur .pc-none { font-size: 15px; font-weight: bold; color: var(--bad); }
+  .content { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; padding: 24px 28px 28px; }
 
-  .stepper { display: flex; align-items: center; flex: none; margin: 0 0 16px; padding: 12px 20px; background: white; }
-  .st { display: flex; align-items: center; gap: 10px; flex: none; }
-  .st .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: bold; background: rgb(200, 200, 200); color: white; }
-  .st.cur .num { background: var(--hl); box-shadow: 0 0 0 4px var(--hl-ul); }
-  .st.done .num { background: var(--ok); }
-  .st.fail .num { background: var(--bad); }
-  .st .lb { font-size: 14px; font-weight: bold; color: rgb(160, 160, 160); line-height: 1.25; }
-  .st.cur .lb { color: var(--hl-d); } .st.done .lb, .st.fail .lb { color: var(--t1); }
-  .st .sb { font-size: 12px; color: var(--t3); line-height: 1.3; }
-  .st.fail .sb { color: var(--bad); } .st.cur .sb { color: var(--hl-d); }
-  .st-line { flex: 1; height: 2px; min-width: 20px; margin: 0 16px; background: rgb(220, 220, 220); }
-  .st-line.done { background: var(--ok); }
+  /* Page head (settings-page__head). */
+  .ph { display: flex; align-items: flex-start; gap: 20px; flex: none; margin-bottom: 18px; }
+  .ph h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; }
+  .ph p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; line-height: 1.5; }
+  .ph .right { margin-left: auto; flex: none; }
+  .sec-h3 { margin: 0 0 8px; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
 
-  .card { background: white; box-shadow: var(--shadow); padding: 14px 18px; }
-  .card-t { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 14px; font-weight: bold; color: var(--hl); }
-  .card-t .muted { font-weight: normal; }
-  .muted { color: var(--t3); font-size: 12.5px; }
+  /* Cards (settings-card). */
+  .card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 14px 16px; min-width: 0; }
+  .card.flush { padding: 0; overflow: hidden; }
+  .card-t { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .card-t .muted { font-weight: 400; }
+  .muted { color: var(--muted); font-size: 12.5px; }
+  .note { font-size: 12.5px; color: var(--secondary); }
   .stack { display: flex; flex-direction: column; gap: 14px; flex: none; }
   .grid2 { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 14px; align-items: start; }
   .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
   .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-  .note { font-size: 12.5px; color: var(--t2); }
-  .mono, .code { font-family: Consolas, 'Courier New', monospace; }
-  .code { display: inline-block; padding: 1px 6px; border-radius: 3px; background: rgb(238, 238, 238); color: rgb(60, 60, 60); font-size: 12.5px; }
-  .code.bad { background: var(--bad-bg); color: var(--bad); font-weight: bold; }
-  .path { font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; color: var(--t2); overflow-wrap: anywhere; }
+  .mono, .code, .path { font-family: Consolas, "Cascadia Mono", monospace; }
+  .code { display: inline-block; padding: 1px 6px; border-radius: 5px; background: #232a35; color: var(--secondary); font-size: 12px; }
+  .code.bad { background: #3a2025; color: var(--danger); font-weight: 600; }
+  .path { font-size: 12px; color: var(--secondary); overflow-wrap: anywhere; }
 
-  .btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 16px; border-radius: 5px; font-weight: 600; white-space: nowrap; transition: 0.2s linear; }
-  .adm .btn { background-color: var(--hl); color: white; box-shadow: 0 2px 5px 0 rgba(0, 0, 0, 0.213); }
-  .adm .btn:hover { background-color: var(--hl-d); }
-  .adm .btn.sub { background-color: rgb(206, 206, 206); color: rgb(90, 90, 90); box-shadow: none; }
-  .adm .btn.sub:hover { background-color: rgb(188, 188, 188); }
-  .adm .btn.danger { background-color: rgb(225, 30, 30); }
-  .adm .btn.danger:hover { background-color: rgb(180, 0, 0); }
-  .adm .btn:disabled, .adm .btn:disabled:hover { background-color: rgb(196, 196, 196); color: white; box-shadow: none; cursor: default; }
-  .adm .lnk { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; color: var(--hl); font-size: 13px; }
-  .adm .lnk:hover { background: none; text-decoration: underline; }
+  /* Buttons (settings-button). */
+  .sbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 32px; padding: 0 12px; border: 1px solid #39414f; border-radius: 8px; background: #232a35; color: var(--text); font-size: 13px; white-space: nowrap; }
+  .sbtn:hover:not(:disabled) { background: #2b3441; }
+  .sbtn.primary { border-color: var(--accent); background: var(--accent); color: #0b1222; font-weight: 600; }
+  .sbtn.primary:hover:not(:disabled) { background: #79a5ff; }
+  .sbtn.ghost { border-color: transparent; background: none; color: var(--secondary); }
+  .sbtn.ghost:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+  .sbtn.full { width: 100%; height: 36px; }
+  .sbtn.sm { height: 26px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+  /* 위험한 버튼 candidates. */
+  .sbtn.dz-line { border-color: #5a3238; background: none; color: var(--danger); }
+  .sbtn.dz-line:hover:not(:disabled) { background: #2a1c20; }
+  .sbtn.dz-fill { border-color: #c4434c; background: #c4434c; color: #fff; font-weight: 600; }
+  .sbtn.dz-fill:hover:not(:disabled) { background: #d8525b; }
+  .sbtn.dz-old { border-color: #3d4452; background: #3d4452; color: #d7dde8; }
+  .sbtn.dz-old:hover:not(:disabled) { border-color: #e5484d; background: #e5484d; color: #fff; }
+  .lnk { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); font-size: 12.5px; }
+  .lnk:hover { text-decoration: underline; }
 
-  .tag { display: inline-block; padding: 1px 6px; border-radius: 5px; font-size: 12px; line-height: 17px; color: white; background-color: rgba(0, 201, 124, 0.535); white-space: nowrap; }
-  .tag.new { background-color: var(--hl); }
-  .tag.must { background-color: rgb(255, 71, 71); }
-  .tag.gray { background-color: rgb(196, 196, 196); }
-  .tag.warn { background-color: rgb(240, 150, 30); }
-  .tag.okk { background-color: rgb(0, 175, 90); }
-  .tag.bad { background-color: rgb(255, 71, 71); }
+  /* Badges (settings-badge) and the admin's tags. */
+  .tg { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 99px; font-size: 11.5px; font-weight: 600; line-height: 16px; white-space: nowrap; background: #2a303b; color: var(--secondary); }
+  .tg.ok { background: #1f3a2d; color: var(--success); }
+  .tg.warn { background: #3d3220; color: var(--warning); }
+  .tg.bad { background: #3a2025; color: var(--danger); }
+  .tg.acc { background: var(--accent-soft); color: #8fb0ff; }
+  .tg.vio { background: #2a2440; color: var(--violet); }
+  button.tg:hover { filter: brightness(1.15); }
 
-  /* Lists in the admin's .workspace-item style. */
-  .tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-  .tbl th { height: 30px; padding: 0 8px; border-bottom: 1px solid rgb(199, 199, 199); font-weight: bold; color: var(--hl); text-align: left; white-space: nowrap; }
-  .tbl td { height: 31px; padding: 0 8px; border-bottom: 1px solid var(--row); color: rgb(120, 120, 120); white-space: nowrap; }
-  .tbl tr:last-child td { border-bottom: 0; }
-  .tbl tbody tr:hover td { background-color: var(--hl-sl); color: black; }
+  /* Tables in the app's look (rows like settings rows, density from the notes). */
+  .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .tbl th { height: 34px; padding: 0 12px; border-bottom: 1px solid var(--border); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; white-space: nowrap; }
+  .tbl td { height: var(--row-h); padding: 0 12px; border-bottom: 1px solid var(--line); color: var(--secondary); white-space: nowrap; }
+  .tbl tbody tr:last-child td { border-bottom: 0; }
+  .tbl tbody tr:hover td { background: var(--hover); }
   .tbl .r { text-align: right; } .tbl .c { text-align: center; }
-  .tbl td.b { color: black; font-weight: bold; }
-  .tbl td.f { color: rgb(60, 60, 60); }
-  .tbl td.wrap { white-space: normal; }
-  .tbl tr.bad td { background-color: var(--bad-bg); color: var(--bad); }
-  .tbl tr.dim td { color: rgb(170, 170, 170); }
-  .tbl tr.fold td { color: var(--hl); cursor: pointer; }
+  .tbl td.b { color: var(--text); font-weight: 600; }
+  .tbl td.f { color: var(--text); }
+  .tbl tr.bad td { background: #2a1c20; color: #f3afb5; }
+  .tbl tr.dim td { color: var(--faint); }
+  .tbl tr.fold td { color: var(--accent); cursor: pointer; }
+  .tbl tr.click { cursor: pointer; }
+  .card .tbl { margin: -4px 0 -6px; }
+  .card.flush .tbl { margin: 0; }
 
-  /* Banner (pass / fail / done). */
-  .bn { display: flex; align-items: center; gap: 14px; flex: none; padding: 12px 16px; border: 1px solid; background: white; }
-  .bn.ok { background-color: var(--ok-bg); border-color: var(--ok-bd); }
-  .bn.bad { background-color: var(--bad-bg); border-color: var(--bad-bd); }
-  .bn .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; color: white; }
-  .bn.ok .ic { background: var(--ok); } .bn.bad .ic { background: var(--bad); }
+  /* Banners: success / failure / warning / info (login-notice, settings-error). */
+  .bn { display: flex; align-items: center; gap: 14px; flex: none; padding: 12px 16px; border: 1px solid; border-radius: var(--radius); }
+  .bn.ok { background: #15231c; border-color: #2c5a43; }
+  .bn.bad { background: #2a1c20; border-color: #5a3238; }
+  .bn .ic { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #0b1222; }
+  .bn.ok .ic { background: var(--success); } .bn.bad .ic { background: var(--danger); }
   .bn .tx { display: flex; flex-direction: column; min-width: 0; }
-  .bn .tx b { font-size: 16px; color: var(--t1); line-height: 1.3; }
-  .bn .tx span { font-size: 12.5px; color: var(--t2); }
+  .bn .tx b { font-size: 15.5px; font-weight: 600; color: var(--text); line-height: 1.35; }
+  .bn .tx span { font-size: 12.5px; color: var(--secondary); }
+  .bn.bad .tx span { color: #f3afb5; }
   .bn .act { display: flex; align-items: center; gap: 8px; margin-left: auto; flex: none; padding: 2px; }
-  .warnbox { display: flex; gap: 10px; flex: none; padding: 10px 14px; border: 1px solid var(--warn-bd); background: var(--warn-bg); color: var(--warn); font-size: 13px; }
-  .warnbox b { color: rgb(130, 70, 0); }
+  .warnbox { display: flex; gap: 10px; align-items: flex-start; flex: none; padding: 10px 14px; border: 1px solid #5a4a2a; border-radius: var(--radius); background: #241f16; color: #e6cfa4; font-size: 13px; }
+  .warnbox svg { color: var(--warning); margin-top: 2px; }
+  .warnbox b { color: var(--warning); font-weight: 600; }
 
-  /* Stat cards (Dashboard look, smaller). */
-  .stat { display: flex; flex-direction: column; background: white; padding: 12px 18px; box-shadow: var(--shadow); min-width: 0; }
-  .stat .l { font-size: 13px; font-weight: bold; color: rgb(169, 169, 169); }
-  .stat .v { display: flex; align-items: baseline; gap: 8px; margin: 2px 0; font-size: 28px; font-weight: bold; color: var(--hl); line-height: 1.25; white-space: nowrap; }
-  .stat .v .was { font-size: 20px; color: rgb(175, 175, 175); }
-  .stat .v .arr { font-size: 18px; color: rgb(175, 175, 175); }
-  .stat .v.warn { color: rgb(220, 120, 0); }
-  .stat .v.none { color: rgb(175, 175, 175); font-size: 22px; }
-  .stat .m { font-size: 12px; color: var(--t2); }
+  /* Stat cards (Dashboard, Version boxes, Publish numbers). */
+  .stat { display: flex; flex-direction: column; min-width: 0; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .stat .l { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .stat .v { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 2px; font-size: 26px; font-weight: 600; line-height: 1.2; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .stat .v.acc { color: var(--accent); }
+  .stat .v .was { font-size: 18px; color: var(--faint); }
+  .stat .v .arr { font-size: 16px; color: var(--faint); }
+  .stat .v.warn { color: var(--warning); }
+  .stat .v.none { color: var(--faint); font-size: 20px; }
+  .stat .m { font-size: 12px; color: var(--secondary); }
+  .stat.click { cursor: pointer; } .stat.click:hover { background: #1e232b; }
+  .meter { height: 6px; margin-top: 8px; border-radius: 99px; background: #232a35; overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 99px; background: var(--accent); }
 
   /* Checks. */
-  .ck { display: flex; align-items: center; gap: 10px; min-height: 31px; padding: 4px 6px; border-bottom: 1px solid var(--row); font-size: 13.5px; }
+  .ck { display: flex; align-items: center; gap: 10px; min-height: var(--row-h); padding: 4px 4px; border-bottom: 1px solid var(--line); font-size: 13px; }
   .ck:last-child { border-bottom: 0; }
-  .ck .ci { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; color: white; }
-  .ck.ok .ci { background: var(--ok); } .ck.bad .ci { background: var(--bad); } .ck.skip .ci { background: rgb(215, 215, 215); }
-  .ck.wait .ci { background: rgb(225, 225, 225); }
-  .ck .nm { width: 96px; flex: none; font-weight: 600; color: var(--t1); }
-  .ck .ds { flex: 1; min-width: 0; color: var(--t2); font-size: 13px; }
-  .ck.bad { background: var(--bad-bg); } .ck.bad .ds { color: var(--bad); }
-  .ck.skip .nm, .ck.skip .ds, .ck.wait .nm, .ck.wait .ds { color: rgb(175, 175, 175); }
-  .ck.run .ds { color: var(--hl-d); }
-
-  .spin { width: 16px; height: 16px; flex: none; border: 2px solid var(--hl-ul); border-top-color: var(--hl); border-radius: 50%; animation: rot 0.8s linear infinite; }
+  .ci { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #0b1222; }
+  .ck.ok .ci, .ci.ok { background: var(--success); } .ck.bad .ci { background: var(--danger); } .ck.skip .ci, .ck.wait .ci { background: #2a303b; color: var(--muted); }
+  .ck .nm { width: 96px; flex: none; font-weight: 600; color: var(--text); }
+  .ck .ds { flex: 1; min-width: 0; color: var(--secondary); }
+  .ck.bad { background: #2a1c20; border-radius: 6px; } .ck.bad .ds { color: #f3afb5; }
+  .ck.skip .nm, .ck.skip .ds { color: var(--faint); }
+  .ck.run .ds { color: #8fb0ff; }
+  .spin { width: 16px; height: 16px; flex: none; border: 2px solid #2b3d5d; border-top-color: var(--accent); border-radius: 50%; animation: rot 0.8s linear infinite; }
   .spin.big { width: 20px; height: 20px; border-width: 3px; }
   @keyframes rot { to { transform: rotate(360deg); } }
 
-  /* Entry. */
-  .entry { display: grid; grid-template-columns: minmax(0, 1fr) 470px; gap: 14px; flex: none; }
-  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 250px; border: 2px dashed rgb(181, 181, 181); border-radius: 5px; background: rgb(250, 250, 250); color: var(--t2); text-align: center; transition: 0.15s linear; }
-  .drop .dz-ic { color: rgb(170, 170, 170); margin-bottom: 4px; }
-  .drop .dz-t { font-size: 16px; font-weight: bold; color: rgb(80, 80, 80); }
-  .drop .dz-s { font-size: 12.5px; color: var(--t3); margin-bottom: 6px; }
-  .drop.over { border-color: var(--hl); background: var(--hl-sl); }
-  .drop.over .dz-ic, .drop.over .dz-t { color: var(--hl-d); }
-  .drop.off { opacity: 0.55; }
-  .rule { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--row); font-size: 13px; }
+  /* Inputs (login inputs, settings fields). */
+  .inp { display: block; width: 100%; height: 36px; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: #10141a; color: var(--text); font-size: 14px; transition: border-color .16s ease; }
+  .inp:focus { border-color: var(--accent); }
+  .inp::placeholder { color: rgba(161, 182, 227, 0.344); }
+  .inp[readonly] { color: var(--muted); background: #161a21; }
+  textarea.inp { height: auto; padding: 8px 12px; resize: none; }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field > label { color: var(--secondary); font-size: 12.5px; font-weight: 600; }
+  .field .err { min-height: 16px; color: var(--danger); font-size: 12px; }
+  .chk { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; cursor: pointer; }
+  .chk + .chk { margin-top: 6px; }
+  .chk .bx { display: grid; place-items: center; width: 18px; height: 18px; flex: none; border: 1.5px solid #4a5466; border-radius: 5px; background: #10141a; color: #0b1222; }
+  .chk.on { border-color: #3a5486; background: #1b2740; }
+  .chk.on .bx { border-color: var(--accent); background: var(--accent); }
+  .chk.off { opacity: .5; cursor: not-allowed; }
+
+  /* ---------- Login / Secret ---------- */
+  .lg-page { position: relative; flex: 1; min-height: 0; overflow: hidden; }
+  .lg-page.v-app { background-image: radial-gradient(ellipse at 78% 35%, #6294ff18, transparent 50%), radial-gradient(ellipse at 70% 80%, #a18aff12, transparent 55%); }
+  .lg { position: absolute; display: flex; flex-direction: column; }
+  .lg .t { font-weight: 700; color: var(--text); }
+  .lg .d { color: var(--secondary); }
+  .lg .logo { width: 44px; height: 44px; margin-bottom: 18px; }
+  .lg.v-app { top: 50%; left: 100px; width: 350px; transform: translateY(-50%); }
+  .lg.v-app .t { font-size: 40px; letter-spacing: -1px; line-height: 1.2; margin-bottom: 10px; }
+  .lg.v-app .d { font-size: 15px; font-weight: 300; margin-bottom: 36px; }
+  .lg.v-app .inp { height: 40px; font-size: 15px; background: var(--surface); }
+  .lg.v-app .inp + .inp { margin-top: 15px; }
+  .lg.v-app .sbtn { margin-top: 24px; }
+  .lg.v-card { top: 50%; left: 50%; width: 400px; padding: 30px; transform: translate(-50%, -50%); border: 1px solid var(--border); border-radius: 16px; background: var(--panel); box-shadow: 0 24px 90px #0008; }
+  .lg.v-card .t { font-size: 24px; margin-bottom: 4px; }
+  .lg.v-card .d { font-size: 13px; margin-bottom: 24px; }
+  .lg.v-card .inp + .inp { margin-top: 10px; }
+  .lg.v-card .sbtn { margin-top: 18px; }
+  .lg.v-old { top: 50%; left: 50%; width: 350px; transform: translate(-50%, -50%); }
+  .lg.v-old .t { font-size: 25px; text-align: center; margin-bottom: 30px; font-weight: bold; }
+  .lg.v-old .d { font-size: 12px; text-align: center; letter-spacing: .5px; color: gray; margin-bottom: 30px; }
+  .lg.v-old .inp { height: auto; padding: 6px 12px; font-size: 13px; border-radius: 5px; border-color: #313131; background: black; margin-bottom: 10px; }
+  .lg.v-old .sbtn { margin-top: 10px; height: 36px; border-radius: 5px; border-color: rgb(0, 132, 255); background: rgb(0, 132, 255); color: white; font-weight: 600; }
+  .lg .hash { margin: 12px 0 6px; font-family: Consolas, monospace; font-size: 10px; color: var(--secondary); text-align: center; text-shadow: 0 0 5px #f0838b88; overflow-wrap: anywhere; }
+  .lg .same { align-self: center; margin-top: 6px; }
+
+  /* ---------- Version (legacy 1.x releases) ---------- */
+  .vstats { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; flex: none; margin-bottom: 16px; }
+  .vstats .stat .v { font-size: 24px; }
+  .vstats .stat .m { color: var(--muted); font-size: 11.5px; }
+  .vwrap { display: flex; gap: 16px; flex: 1; min-height: 0; align-items: flex-start; }
+  .vwrap > .card { flex: 1; min-width: 0; }
+  .vtag { display: inline-flex; gap: 6px; margin-left: 10px; vertical-align: 1px; }
+  .vver { color: var(--text); font-weight: 600; }
+  .vver.beta { color: var(--faint); font-weight: 400; }
+  .rl { position: relative; display: inline-block; }
+  .rl-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 130px; padding: 4px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); box-shadow: 0 12px 32px #000a; }
+  .rl-menu button { display: block; width: 100%; height: 30px; padding: 0 10px; border-radius: 7px; color: var(--secondary); font-size: 13px; }
+  .rl-menu button:hover { background: var(--hover); color: var(--text); }
+  .toast { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); z-index: 30; padding: 9px 14px; border: 1px solid #2b3d5d; border-radius: 10px; background: #182234; color: #c7d7f5; font-size: 13px; box-shadow: 0 12px 32px #0008; }
+  .vpanel { width: 380px; flex: none; display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .vpanel .vp-h { display: flex; align-items: center; }
+  .vpanel .vp-h b { font-size: 15px; }
+  .vpanel .vp-h .sbtn { margin-left: auto; }
+  .upf { position: relative; display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border: 1px dashed #39414f; border-radius: 8px; background: #161a21; overflow: hidden; font-size: 12.5px; }
+  .upf + .upf { margin-top: 6px; }
+  .upf .fn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--secondary); }
+  .upf .fn.none { color: var(--faint); }
+  .upf.set { border-style: solid; border-color: #3a5486; background: #1b2740; }
+  .upf.done { border-style: solid; border-color: #2c5a43; background: #15231c; }
+  .upf .xb { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--muted); }
+  .upf .xb:hover { background: #2a1c20; color: var(--danger); }
+  .upf .prog { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: #10141ae6; color: var(--text); font-size: 12px; }
+  .upf .prog i { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
+
+  /* ---------- Publish ---------- */
+  .pub { display: flex; flex-direction: column; flex: none; min-height: 100%; }
+  .ph-cur { display: flex; align-items: center; gap: 14px; padding: 9px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .ph-cur .pc-l { font-size: 12px; font-weight: 600; color: var(--muted); line-height: 1.3; }
+  .ph-cur .pc-v { font-size: 24px; font-weight: 600; color: var(--accent); line-height: 1.1; }
+  .ph-cur .pc-m { font-size: 12px; color: var(--secondary); line-height: 1.5; }
+  .ph-cur .pc-none { font-size: 15px; font-weight: 600; color: var(--danger); }
+
+  .stepper { display: flex; align-items: center; flex: none; margin: 0 0 14px; padding: 12px 18px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .st { display: flex; align-items: center; gap: 10px; flex: none; }
+  .st .num { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-size: 13px; font-weight: 600; background: #2a303b; color: var(--muted); }
+  .st.cur .num { background: var(--accent); color: #0b1222; box-shadow: 0 0 0 4px var(--accent-soft); }
+  .st.done .num { background: var(--success); color: #0b1222; }
+  .st.fail .num { background: var(--danger); color: #0b1222; }
+  .st .lb { font-size: 14px; font-weight: 600; color: var(--faint); line-height: 1.25; }
+  .st.cur .lb, .st.done .lb, .st.fail .lb { color: var(--text); }
+  .st .sb { font-size: 12px; color: var(--faint); line-height: 1.3; }
+  .st.done .sb { color: var(--muted); } .st.fail .sb { color: var(--danger); } .st.cur .sb { color: #8fb0ff; }
+  .st-line { flex: 1; height: 2px; min-width: 20px; margin: 0 16px; border-radius: 2px; background: var(--border); }
+  .st-line.done { background: #2c5a43; }
+
+  .entry { display: grid; grid-template-columns: minmax(0, 1fr) 480px; gap: 14px; flex: none; }
+  .drop { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; height: 100%; min-height: 250px; border: 1.5px dashed #3a4252; border-radius: var(--radius); background: #161a21; color: var(--secondary); text-align: center; transition: .15s ease; }
+  .drop .dz-ic { color: var(--muted); margin-bottom: 4px; }
+  .drop .dz-t { font-size: 16px; font-weight: 600; color: var(--text); }
+  .drop .dz-s { font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+  .drop.over { border-color: var(--accent); background: var(--accent-soft); }
+  .drop.over .dz-ic, .drop.over .dz-t { color: #8fb0ff; }
+  .drop.off { opacity: .5; }
+  .rule { display: flex; gap: 10px; align-items: baseline; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   .rule:last-child { border-bottom: 0; }
-  .rule .k { width: 160px; flex: none; color: var(--t1); font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; }
-  .rule .v { flex: 1; color: var(--t2); }
-  .rule .tag { flex: none; }
-  .rules .card-t + .rule { padding-top: 0; }
+  .rule .k { width: 150px; flex: none; color: var(--text); font-family: Consolas, monospace; font-size: 12px; }
+  .rule .k.plain { font-family: inherit; font-size: 13px; }
+  .rule .v { flex: 1; color: var(--secondary); }
   .rules .gap { height: 12px; }
 
-  /* Picked. */
   .pk-head { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
-  .pk-head .fd { color: rgb(240, 180, 40); }
-  .pk-head b { font-size: 18px; }
-  .pk-stats { display: flex; gap: 12px; margin-bottom: 10px; }
-  .pk-stat { flex: 1; padding: 8px 14px; background: rgb(247, 247, 247); border-left: 3px solid var(--hl); }
-  .pk-stat.skip { border-left-color: rgb(190, 190, 190); }
-  .pk-stat.ex { border-left-color: rgb(240, 165, 50); }
-  .pk-stat.bad { border-left-color: var(--bad); background: var(--bad-bg); }
-  .pk-stat .v { font-size: 20px; font-weight: bold; color: var(--t1); line-height: 1.3; }
-  .pk-stat .l { font-size: 12px; color: var(--t2); }
-  .pk-foot { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--row); }
+  .pk-head .fd { color: var(--warning); }
+  .pk-head b { font-size: 18px; font-weight: 600; }
+  .pk-stats { display: flex; gap: 10px; margin-bottom: 8px; }
+  .pk-stat { flex: 1; padding: 8px 14px; border-radius: 8px; background: #161a21; border-left: 3px solid var(--accent); }
+  .pk-stat.skip { border-left-color: #3a4252; }
+  .pk-stat.ex { border-left-color: var(--warning); }
+  .pk-stat.bad { border-left-color: var(--danger); background: #2a1c20; }
+  .pk-stat .v { font-size: 20px; font-weight: 600; color: var(--text); line-height: 1.3; }
+  .pk-stat .l { font-size: 12px; color: var(--secondary); }
+  .pk-foot { display: flex; align-items: center; gap: 14px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
 
-  /* Upload. */
   .up-head { display: flex; align-items: baseline; gap: 12px; margin-bottom: 10px; }
-  .up-head b { font-size: 16px; }
-  .up-head .pct { font-size: 15px; color: var(--hl-d); font-weight: bold; }
-  .up-head .btn { margin-left: auto; align-self: center; }
-  .bar { height: 8px; border-radius: 3px; overflow: hidden; background: rgb(221, 221, 221); }
-  .bar i { display: block; height: 100%; border-radius: 3px; background: var(--hl); transition: width 0.15s linear; }
-  .bar.big { height: 12px; }
-  .bar.mini { width: 120px; height: 6px; display: inline-block; vertical-align: middle; margin-right: 8px; }
-  .phases { display: flex; gap: 12px; margin: 12px 0 8px; }
-  .phase { display: flex; align-items: center; gap: 8px; flex: 1; padding: 8px 12px; background: rgb(247, 247, 247); font-size: 13px; }
-  .phase b { color: var(--t1); }
-  .phase span { color: var(--t2); font-size: 12.5px; }
-  .phase .ci { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; background: var(--ok); color: white; flex: none; }
-  .st-ok { color: var(--ok); font-weight: 600; }
-  .st-run { color: var(--hl-d); font-weight: 600; }
+  .up-head b { font-size: 15.5px; font-weight: 600; }
+  .up-head .pct { font-size: 15px; color: var(--accent); font-weight: 600; }
+  .up-head .sbtn { margin-left: auto; align-self: center; }
+  .bar { height: 6px; border-radius: 99px; overflow: hidden; background: #232a35; }
+  .bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent); transition: width .15s linear; }
+  .bar.big { height: 8px; }
+  .bar.mini { width: 120px; height: 5px; display: inline-block; vertical-align: middle; margin-right: 8px; }
+  .phases { display: flex; gap: 10px; margin: 12px 0 8px; }
+  .phase { display: flex; align-items: center; gap: 10px; flex: 1; padding: 8px 12px; border-radius: 8px; background: #161a21; font-size: 13px; }
+  .phase span { color: var(--secondary); font-size: 12.5px; }
+  .phase b { color: var(--text); font-weight: 600; font-size: 13px; }
+  .st-ok { color: var(--success); font-weight: 600; }
+  .st-run { color: #8fb0ff; font-weight: 600; }
 
-  /* Result. */
-  .why-t { font-size: 17px; font-weight: bold; color: var(--t1); margin: 2px 0 8px; }
-  .kv { display: flex; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--row); font-size: 13px; }
+  .why-t { font-size: 16.5px; font-weight: 600; color: var(--text); margin: 0 0 8px; }
+  .kv { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   .kv:last-of-type { border-bottom: 0; }
-  .kv .k { width: 92px; flex: none; color: var(--t3); font-weight: 600; }
-  .kv .v { flex: 1; min-width: 0; color: var(--t1); overflow-wrap: anywhere; }
-  .fix { margin-top: 10px; padding: 10px 12px; background: var(--hl-sl); border-left: 3px solid var(--hl); font-size: 13px; color: rgb(40, 60, 90); }
-  .fix b { display: block; margin-bottom: 2px; color: var(--hl-d); }
-  .order { display: flex; flex-direction: column; gap: 0; }
-  .od { display: flex; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--row); font-size: 13px; }
+  .kv .k { width: 92px; flex: none; color: var(--muted); font-weight: 600; }
+  .kv .v { flex: 1; min-width: 0; color: var(--text); overflow-wrap: anywhere; }
+  .fix { margin-top: 10px; padding: 10px 12px; border: 1px solid #2b3d5d; border-radius: 8px; background: #182234; font-size: 13px; color: #c7d7f5; }
+  .fix b { display: block; margin-bottom: 2px; color: #8fb0ff; font-weight: 600; }
+  .od { display: flex; gap: 10px; align-items: flex-start; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
   .od:last-of-type { border-bottom: 0; }
-  .od .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--hl); color: white; font-size: 12px; font-weight: bold; margin-top: 1px; }
-  .od .n.last { background: rgb(0, 71, 138); }
+  .od .n { width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--accent-soft); color: #8fb0ff; font-size: 11.5px; font-weight: 600; margin-top: 1px; }
+  .od .n.last { background: var(--accent); color: #0b1222; }
   .od .t { flex: 1; min-width: 0; }
-  .od .t b { color: var(--t1); }
-  .od .t .path { display: block; font-size: 12px; }
-  .od .s { flex: none; font-size: 12.5px; color: var(--t3); }
-  .od .s.ok { color: var(--ok); font-weight: 600; } .od .s.run { color: var(--hl-d); font-weight: 600; }
-  .sumrows .kv .k { width: 110px; }
-  .raw { font-family: Consolas, 'Courier New', monospace; font-size: 13px; padding: 10px 12px; background: rgb(30, 30, 30); color: rgb(220, 220, 220); border-radius: 3px; white-space: pre-wrap; }
-  .raw-l { font-size: 15px; font-weight: bold; margin-bottom: 8px; }
-  .raw-l.ok { color: var(--ok); } .raw-l.bad { color: var(--bad); }
+  .od .t b { color: var(--text); font-weight: 600; }
+  .od .t .path { display: block; }
+  .od .s { flex: none; font-size: 12.5px; color: var(--faint); }
+  .od .s.ok { color: var(--success); font-weight: 600; } .od .s.run { color: #8fb0ff; font-weight: 600; }
+  .hist .empty { padding: 12px 12px 4px; font-size: 13px; color: var(--muted); }
 
-  /* Single-page sections (the "한 페이지에 이어서" candidate). */
-  .sec { display: flex; flex-direction: column; gap: 12px; flex: none; }
-  .sec + .sec { margin-top: 12px; }
-  .sec-h { display: flex; align-items: center; gap: 12px; height: 46px; padding: 0 18px; background: white; box-shadow: var(--shadow); }
-  .sec-h .num { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; flex: none; font-size: 12.5px; font-weight: bold; color: white; background: rgb(200, 200, 200); }
-  .sec.cur .sec-h .num { background: var(--hl); box-shadow: 0 0 0 4px var(--hl-ul); }
-  .sec.done .sec-h .num { background: var(--ok); } .sec.fail .sec-h .num { background: var(--bad); }
-  .sec-h b { font-size: 15px; color: var(--t1); }
-  .sec.todo .sec-h { box-shadow: none; background: rgb(233, 233, 233); }
-  .sec.todo .sec-h b { color: rgb(160, 160, 160); }
-  .sec-h .sum { font-size: 13px; color: var(--t2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sec.fail .sec-h .sum { color: var(--bad); }
-  .sec-h .lnk { margin-left: auto; }
-  .sec.cur .sec-h { border-left: 3px solid var(--hl); }
-
-  /* History. */
-  .hist .tbl td:first-child { color: rgb(80, 80, 80); }
-  .hist .empty { padding: 12px 8px 4px; font-size: 13px; color: var(--t3); }
-
-  /* Confirm dialog. */
-  .scrim { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); }
-  .dlg { width: 500px; padding: 20px 24px 18px; border-radius: 5px; background: white; color: var(--t1); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
-  .dlg h3 { margin: 0 0 12px; font-size: 19px; }
+  /* Modal (surfaces.scss .modal-content). */
+  .scrim { position: absolute; inset: 0; z-index: 50; display: grid; place-items: center; background: #080a1099; }
+  .dlg { width: 500px; padding: 24px 26px 20px; border: 1px solid var(--border); border-radius: 16px; background: var(--panel); color: var(--text); box-shadow: 0 24px 90px #0008; }
+  .dlg h3 { margin: 0 0 12px; font-size: 19px; font-weight: 700; }
   .dlg .kv .k { width: 100px; }
   .dlg .warnbox { margin-top: 12px; }
-  .dlg p { margin: 12px 0 0; font-size: 13px; color: var(--t2); }
+  .dlg p { margin: 12px 0 0; font-size: 13px; color: var(--secondary); }
   .dlg .type { margin-top: 14px; }
-  .dlg .type label { display: block; font-size: 13px; font-weight: bold; color: var(--hl); margin-bottom: 5px; }
-  .dlg .type input { width: 160px; padding: 5px 8px; border: 1px solid rgb(181, 181, 181); border-radius: 5px; font-size: 15px; color: var(--t1); transition: 0.15s linear; }
-  .dlg .type input:focus { border-color: var(--hl); }
-  .dlg .type input.match { border-color: var(--ok); background: var(--ok-bg); }
+  .dlg .type label { display: block; font-size: 12.5px; font-weight: 600; color: var(--secondary); margin-bottom: 6px; }
+  .dlg .type .inp { width: 160px; }
+  .dlg .type .inp.match { border-color: #2c5a43; background: #15231c; }
   .dlg .dl-act { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 </style>
 </head>
 <body>
 <div class="stage" id="stage"></div>
 <div class="opt-pop" id="optpop"></div>
+<div class="thread-tooltip" id="tip"></div>
 <script>
 const LOGO = "data:image/png;base64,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";
 const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -334,11 +439,17 @@ const sv = (d, z = 16, w = 2) => `<svg width="${z}" height="${z}" viewBox="0 0 2
 const I = {
   check: (z = 11) => sv('<path d="M5 12.5l4.5 4.5L19 7.5"/>', z, 3.4),
   x: (z = 11) => sv('<path d="M6 6l12 12M18 6L6 18"/>', z, 3.4),
+  close: (z = 16) => sv('<path d="M6 6l12 12M18 6L6 18"/>', z, 2),
   dash: (z = 11) => sv('<path d="M7 12h10"/>', z, 3),
   folder: (z = 18) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="currentColor"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4.6l2 2.2h8.4A1.5 1.5 0 0 1 21 8.7v9.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5z"/></svg>`,
   upload: (z = 44) => sv('<path d="M12 15V4M7.5 8.5L12 4l4.5 4.5"/><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14"/>', z, 1.6),
   warn: (z = 16) => sv('<path d="M12 3.5l9.5 16.5h-19z"/><path d="M12 10v4.5M12 17.3v.2"/>', z, 2),
   ext: (z = 12) => sv('<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>', z, 2),
+  download: (z = 14) => sv('<path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 20h14"/>', z, 2),
+  dash4: (z = 16) => sv('<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>', z, 1.8),
+  box: (z = 16) => sv('<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>', z, 1.8),
+  publish: (z = 16) => sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/><path d="M12 15.5V9M9.3 11.5L12 8.8l2.7 2.7"/>', z, 1.8),
+  logout: (z = 15) => sv('<path d="M9 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H9"/><path d="M15 16l4-4-4-4M19 12H9"/>', z, 1.8),
 };
 
 // ---------- Data (synthetic; shapes follow .local/release/repo-29, no key material) ----------
@@ -349,6 +460,17 @@ const OLD = [['2.0.0', 152103556], ['2.0.1', 151929639], ['2.0.2', 151930137], [
   .map(([v, size]) => ({ v, size, must: v === '2.4.1' }));
 const NEW = { v: '2.8.0', size: 163120448 };
 const CHUNK = 8 * 1024 * 1024;
+// Legacy 1.x releases on the Version page (synthetic).
+const VERS = [
+  { v: '1.5.3', verified: true, alerted: true, rel: ['win', 'mac'], upd: '2026.08.21 09:12:44 PM', edit: '4 months ago', dl: 1284 },
+  { v: '1.5.2', verified: true, rel: ['win', 'mac'], upd: '2026.07.30 04:03:10 PM', edit: '5 months ago', dl: 932 },
+  { v: '1.5.2-beta.1', beta: true, rel: ['win'], upd: '2026.07.22 11:20:05 AM', edit: '5 months ago', dl: 41 },
+  { v: '1.5.1', verified: true, alerted: true, rel: ['win', 'mac'], upd: '2026.06.11 08:44:51 PM', edit: '7 months ago', dl: 2210 },
+  { v: '1.5.0', verified: true, rel: ['win'], upd: '2026.05.02 10:05:37 AM', edit: '8 months ago', dl: 1876 },
+  { v: '1.4.9', verified: true, rel: ['win'], upd: '2026.03.19 06:31:12 PM', edit: '9 months ago', dl: 1503 },
+  { v: '1.4.8', rel: ['win'], upd: '2026.02.27 02:17:48 PM', edit: '10 months ago', dl: 640 },
+  { v: '1.4.7', verified: true, rel: ['win'], upd: '2026.01.30 09:58:02 AM', edit: '11 months ago', dl: 1122 },
+];
 
 const CHECKS = [['files', '파일 구성'], ['root', 'root 체인'], ['sig', '서명'], ['ver', '버전'], ['exp', '만료'], ['unl', '목록 외 파일'], ['chg', '게시된 파일'], ['hash', '파일 해시']];
 const FAIL = {
@@ -389,20 +511,21 @@ const HIST = [
 ];
 
 // ---------- State ----------
+// Decided in round 1: menu "Publish", steps, checks + tables, version typed only when risky,
+// history with failed attempts. Round 2 decides the look.
 const s = {
-  nav: 'menu', layout: 'steps', result: 'checks', confirm: 'risky', hist: 'all', showNew: false,
+  bar: 'app', side: 'settings', dens: 'mid', danger: 'line', login: 'app', showNew: false,
+  page: 'publish', vDraft: null, vEdit: null, vUp: 0, vLink: null, toast: '', pw: '', pw2: '',
   screen: 'result', sc: 'ok', drag: false, first: false, norepo: false, dialog: false, typed: '', showOld: false,
   up: 0, upPhase: 'inst', pubStep: 0,
 };
-const BASE = { screen: 'entry', sc: 'ok', drag: false, first: false, norepo: false, dialog: false, typed: '', showOld: false, up: 0, upPhase: 'inst', pubStep: 0 };
-const featureOn = () => s.nav !== 'none' && s.layout !== 'none';
+const BASE = { page: 'publish', vDraft: null, vEdit: null, vUp: 0, vLink: null, toast: '', screen: 'entry', sc: 'ok', drag: false, first: false, norepo: false, dialog: false, typed: '', showOld: false, up: 0, upPhase: 'inst', pubStep: 0 };
 const failOf = () => FAIL[s.sc] || null;
 const isRot = () => s.sc === 'rot' || s.sc === 'f-root';
 const isMand = () => s.sc === 'mand';
-const needType = () => s.confirm === 'always' || (s.confirm === 'risky' && (isRot() || isMand()));
+const needType = () => isRot() || isMand();
+const dangerBtn = (label, act, extra = '') => `<button class="sbtn dz-${s.danger}" data-act="${act}" data-odanger ${extra}>${label}</button>`;
 
-// The chosen folder as the browser reads it: what goes up, what is skipped (same hash as the
-// published copy, from the published targets.json) and what is left out.
 function repo() {
   const rot = isRot(), back = s.sc === 'f-ver';
   const ver = back ? 30 : 32, hasNew = !rot && !back;
@@ -424,39 +547,94 @@ function repo() {
 }
 const curVer = () => s.screen === 'done' ? repo().ver : PUB.ver;
 
-// ---------- Admin frame ----------
+// ---------- Frame: top bar, sidebar ----------
+const brand = (cls, extra = '') => `<div class="${cls}" ${extra} data-act="menu" data-m="dashboard"><img src="${LOGO}" alt=""><span class="nm">Thread</span><span class="pill">Admin</span></div>`;
+function topbar() {
+  if (s.bar === 'none') return '';
+  if (s.bar === 'old') return `<div class="topbar old" data-obar><img src="${LOGO}" alt=""><span class="nm">Thread</span><span class="ad">Admin</span></div>`;
+  return `<div class="topbar app" data-obar><img src="${LOGO}" alt=""><span class="nm">Thread</span><span class="pill">Admin</span><span class="env">0.2.0</span></div>`;
+}
+const MENUS = [['dashboard', 'Dashboard', I.dash4()], ['version', 'Version', I.box()], ['publish', 'Publish', I.publish()]];
+function sidebar() {
+  const st = s.side;
+  const items = MENUS.map(([m, l, ic]) => `<div class="menu-item${s.page === m ? ' selected' : ''}${m === 'publish' ? ' is-new' : ''}" data-act="menu" data-m="${m}"${st === 'rail' ? ` data-tip="${l}"` : ''}><span class="ic">${ic}</span>${st === 'rail' ? '' : `<span>${l}</span>`}</div>`).join('');
+  const top = s.bar === 'none' ? (st === 'rail' ? `<div class="sb-brand" data-obar data-act="menu" data-m="dashboard"><img src="${LOGO}" alt=""></div>` : brand('sb-brand', 'data-obar')) : '';
+  if (st === 'old') return `<div class="sidebar sb-old" data-oside>${top}${items}<div class="menu-item" data-act="logout"><span class="ic">${I.logout()}</span><span>Logout</span></div></div>`;
+  const foot = st === 'rail'
+    ? `<div class="sb-foot"><span class="av" data-tip="admin">A</span><button class="menu-item" data-act="logout" data-tip="Logout"><span class="ic">${I.logout()}</span></button></div>`
+    : `<div class="sb-foot"><span class="av">A</span><span class="who">admin<small>관리자</small></span><button class="out" data-act="logout">${I.logout(14)}Logout</button></div>`;
+  return `<div class="sidebar sb-${st}" data-oside>${top}${st === 'main' ? '<div class="grp">관리</div>' : ''}${items}${foot}</div>`;
+}
 function adminFrame() {
-  const on = featureOn();
-  const menus = on && s.nav === 'menu' ? ['dashboard', 'version', 'publish', 'logout'] : ['dashboard', 'version', 'logout'];
-  const sel = !on ? 'dashboard' : s.nav === 'menu' ? 'publish' : 'version';
-  const side = `<div class="sidebar">${menus.map(m => `<div class="menu${m === sel ? ' selected' : ''}${m === 'publish' ? ' is-new' : ''}" data-act="menu" data-m="${m}">${m[0].toUpperCase() + m.slice(1)}</div>`).join('')}</div>`;
-  let content;
-  if (!on) content = `<div class="content" data-olayout>${dashboard()}</div>`;
-  else content = `<div class="content">${s.nav === 'tab' ? '<div class="ver-tabs is-new"><span class="vt" data-act="menu">1.x 릴리스</span><span class="vt on" data-act="menu">서명 업데이트 게시</span></div>' : ''}${page()}</div>`;
-  return `<div class="adm">
-    <div class="top-banner"><div class="logo" data-act="menu"><img src="${LOGO}" alt=""><div class="text hyper">Thread</div><div class="text admin">Admin</div></div></div>
-    <div class="body">${side}${content}</div>
-    ${on && s.dialog ? confirmDialog() : ''}
-  </div>`;
+  const login = s.page === 'login' || s.page === 'secret';
+  let body;
+  if (login) body = `<div class="body">${loginPage()}</div>`;
+  else body = `<div class="body">${sidebar()}<div class="content">${s.page === 'dashboard' ? dashboard() : s.page === 'version' ? versionPage() : page()}</div></div>`;
+  return `<div class="adm${s.dens === 'old' ? ' dens-old' : ''}">${topbar()}${body}${s.page === 'publish' && s.dialog ? confirmDialog() : ''}${s.toast ? `<div class="toast">${esc(s.toast)}</div>` : ''}</div>`;
+}
+
+// ---------- Existing pages (content as in apps/web/admin/src) ----------
+function loginPage() {
+  const v = s.login, secret = s.page === 'secret';
+  const logo = s.bar === 'none' || v === 'card' ? `<img class="logo" src="${LOGO}" alt="">` : '';
+  const form = secret
+    ? `<div class="t">Secret Page</div><div class="d">How did you get here?!</div>
+       <input class="inp" type="password" placeholder="Your password..." value="${esc(s.pw)}" data-fk="pw" data-in="pw">
+       <input class="inp" type="password" placeholder="Your password once again..." value="${esc(s.pw2)}" data-fk="pw2" data-in="pw2">
+       <div class="hash">${s.pw ? '5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8' : 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855'}</div>
+       <span class="tg same ${s.pw === s.pw2 ? 'ok' : 'bad'}">${s.pw === s.pw2 ? 'Identical' : 'Unidentical'}</span>`
+    : `<div class="t">Sign In</div><div class="d">Manage everything in Thread.</div>
+       <input class="inp" placeholder="Your ID..." spellcheck="false" data-fk="id">
+       <input class="inp" type="password" placeholder="Your password..." data-fk="pw">
+       <button class="sbtn primary full" data-act="signin">Sign in</button>`;
+  return `<div class="lg-page v-${v}"><div class="lg v-${v}" data-ologin>${logo}${form}</div></div>`;
 }
 function dashboard() {
-  return `<div class="dcard box"><div class="dc"><div class="high">1.5.3</div></div><div class="title">Currently Latest Version</div><div class="last">3 seconds ago</div></div>
-    <div class="dcard box"><div class="dc"><div class="high">214</div></div><div class="title">Total Users</div><div class="last">3 seconds ago</div></div>`;
+  return `<div class="ph"><div><h2>Dashboard</h2></div></div>
+    <div class="grid2" style="grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div class="stat click" data-act="menu" data-m="version"><span class="v acc" style="font-size:36px">1.5.3</span><span class="l">Currently Latest Version</span><span class="m" style="color:var(--faint)">3 seconds ago</span></div>
+      <div class="stat click"><span class="v acc" style="font-size:36px">214</span><span class="l">Total Users</span><span class="m" style="color:var(--faint)">3 seconds ago</span></div>
+    </div>`;
+}
+function versionPage() {
+  const stats = [['Currently Latest Version', '1.5.3', '2026.08.21 09:12:44 PM'], ['Alerted Latest Version', '1.5.3', '2026.08.21 09:20:03 PM'], ['Latest Windows Version', '1.5.3', '2026.08.21 09:12:44 PM'], ['Latest MacOS Version', '1.5.2', '2026.07.30 04:03:10 PM']]
+    .map(([l, v, m]) => `<div class="stat"><span class="l">${l}</span><span class="v acc">${v}</span><span class="m">${m}</span></div>`).join('')
+    + `<div class="stat"><span class="l">Disk Free Space</span><span class="v">38.42GB</span><div class="meter"><i style="width:71%"></i></div></div>`;
+  const tag = (cls, t) => `<span class="tg ${cls}">${I.check(9)}${t}</span>`;
+  const rows = VERS.map(r => `<tr class="click" data-act="vedit" data-v="${r.v}"><td><span class="vver${r.beta ? ' beta' : ''}">${r.v}</span>${r.verified ? `<span class="vtag">${tag('acc', 'verified')}${r.alerted ? tag('vio', 'alerted') : ''}</span>` : ''}</td>
+      <td class="c">${r.rel.map(c => `<span class="rl"><button class="tg ${c === 'win' ? 'ok' : 'vio'}" data-act="vlink" data-v="${r.v}:${c}">${c}</button>${s.vLink === r.v + ':' + c ? `<span class="rl-menu"><button data-act="vdl">다운로드</button><button data-act="vcopy">링크 복사</button></span>` : ''}</span>`).join(' ')}</td>
+      <td class="c">${r.upd}</td><td class="c">${r.edit}</td><td class="c">${r.dl}</td>
+      <td class="c">${dangerBtn('Delete', 'vdel', 'style="height:26px;padding:0 10px;font-size:12px"')}</td></tr>`).join('');
+  const list = `<div class="card flush"><table class="tbl"><thead><tr><th>Version</th><th class="c" style="width:110px">Link</th><th class="c" style="width:200px">Update Datetime</th><th class="c" style="width:130px">Last Edit</th><th class="c" style="width:70px"><span data-tip="Downloads" style="display:inline-grid">${I.download()}</span></th><th class="c" style="width:90px">Delete</th></tr></thead>
+    <tbody><tr><td colspan="6" style="padding:8px 12px"><button class="sbtn full" data-act="vnew">+ New Release Draft</button></td></tr>${rows}</tbody></table></div>`;
+  return `<div class="ph"><div><h2>Version</h2></div></div><div class="vstats">${stats}</div><div class="vwrap">${list}${s.vDraft ? draftPanel() : ''}</div>`;
+}
+function draftPanel() {
+  const edit = s.vDraft === 'edit', v = edit ? s.vEdit || '1.5.3' : '1.5.4', up = s.vUp > 0;
+  const chk = (on, t, off) => `<div class="chk${on ? ' on' : ''}${off ? ' off' : ''}"><span class="bx">${on ? I.check(11) : ''}</span>${t}</div>`;
+  const fileRow = (label, name, size, state) => `<div class="upf${state ? ' ' + state : ''}"><span class="tg ${label === 'Windows' ? 'ok' : 'vio'}">${label}</span><span class="fn${name ? '' : ' none'}">${name ? `${name} (${size})` : 'File not selected'}</span>${name ? `<button class="xb" data-act="vfdel" data-tip="파일 빼기">${I.close(14)}</button>` : ''}${state === 'set' && up ? `<span class="prog">${fmt(s.vUp * 85150310)} / 81.2MB (${(s.vUp * 100).toFixed(2)}%)<i style="width:${s.vUp * 100}%"></i></span>` : ''}</div>`;
+  return `<div class="vpanel">
+    <div class="vp-h"><b>${edit ? 'Version' : 'New Version'}</b><button class="sbtn ghost sm" data-act="vclose" data-tip="닫기">${I.close(14)}</button></div>
+    <div class="field"><label>${edit ? 'Version' : 'New Version'}</label><input class="inp" value="${v}" ${edit ? 'readonly' : ''} spellcheck="false" data-fk="ver"><div class="err"></div></div>
+    <div class="field"><label>Release Options</label><div>${chk(false, 'This is for beta test.')}${chk(true, 'This is verified.')}${chk(false, 'Not compatible with previous')}</div></div>
+    <div class="field"><label>Update Time</label><input class="inp" type="datetime-local" value="2027-01-14T10:41:00"></div>
+    <div class="field"><label>Update Contents (Not supported yet!)</label><textarea class="inp" rows="3" readonly></textarea></div>
+    <div class="field"><label>Upload files</label>${edit ? fileRow('Windows', `Thread Setup ${v}.exe`, '80.9MB', 'done') + fileRow('MacOS', `Thread-${v}.dmg`, '92.4MB', 'done') : fileRow('Windows', 'Thread Setup 1.5.4.exe', '81.2MB', 'set') + fileRow('MacOS', '', '', '')}</div>
+    <button class="sbtn primary full" data-act="vrelease" ${up ? 'disabled' : ''}>${edit ? 'Edit' : 'Release!'}</button>
+  </div>`;
 }
 
 // ---------- Publish page ----------
 function page() {
+  const done = s.screen === 'done';
   const head = `<div class="ph">
-    <div><div class="ph-title">업데이트 게시</div><div class="ph-desc">이 PC에서 오프라인 키로 서명한 TUF 저장소(repo-N)를 올리면 서버가 현재 게시본 기준으로 검증한 뒤 게시합니다. 서명 키는 올리지 않습니다.</div></div>
-    ${s.norepo
-      ? `<div class="ph-cur box" data-ohist><div><div class="pc-l">현재 게시본</div><div class="pc-none">없음</div></div><div class="pc-m">/tuf/metadata/root.json이<br>서버에 없습니다</div></div>`
-      : `<div class="ph-cur box" data-ohist><div><div class="pc-l">현재 게시본</div><div class="pc-v">v${curVer()}</div></div><div class="pc-m">최신 ${s.screen === 'done' && repo().hasNew ? NEW.v : PUB.latest} · root v${s.screen === 'done' && isRot() ? 2 : 1}<br>만료 ${s.screen === 'done' ? '2028-01-14' : PUB.exp} · ${s.screen === 'done' ? '방금' : PUB.at.slice(0, 10)} 게시</div></div>`}
+    <div><h2>업데이트 게시</h2><p>이 PC에서 오프라인 키로 서명한 TUF 저장소(repo-N)를 올리면 서버가 현재 게시본 기준으로 검증한 뒤 게시합니다. 서명 키는 올리지 않습니다.</p></div>
+    <div class="right">${s.norepo
+      ? `<div class="ph-cur"><div><div class="pc-l">현재 게시본</div><div class="pc-none">없음</div></div><div class="pc-m">/tuf/metadata/root.json이<br>서버에 없습니다</div></div>`
+      : `<div class="ph-cur"><div><div class="pc-l">현재 게시본</div><div class="pc-v">v${curVer()}</div></div><div class="pc-m">최신 ${done && repo().hasNew ? NEW.v : PUB.latest} · root v${done && isRot() ? 2 : 1}<br>만료 ${done ? '2028-01-14' : PUB.exp} · ${done ? '방금' : PUB.at.slice(0, 10)} 게시</div></div>`}</div>
   </div>`;
-  const body = s.layout === 'page' ? pageLayout() : stepsLayout();
-  return `<div class="pub is-new">${head}${body}</div>`;
+  return `<div class="pub is-new">${head}${stepsLayout()}</div>`;
 }
-
-// Step states: 1 폴더 선택, 2 올리기, 3 서버 검증, 4 게시.
 function steps() {
   const r = repo(), f = failOf(), sc = s.screen;
   const st = [['todo', '폴더를 고르세요'], ['todo', ''], ['todo', ''], ['todo', '']];
@@ -479,49 +657,20 @@ function steps() {
 const STEP_NAMES = ['폴더 선택', '올리기', '서버 검증', '게시'];
 function stepsLayout() {
   const st = steps();
-  const bar = `<div class="stepper" data-olayout>${st.map(([k, sub], i) => `${i ? `<div class="st-line${k !== 'todo' ? ' done' : ''}"></div>` : ''}<div class="st ${k}"><span class="num">${k === 'done' ? I.check(13) : k === 'fail' ? I.x(13) : i + 1}</span><span><div class="lb">${STEP_NAMES[i]}</div><div class="sb">${esc(sub) || '&nbsp;'}</div></span></div>`).join('')}</div>`;
+  const bar = `<div class="stepper">${st.map(([k, sub], i) => `${i ? `<div class="st-line${k !== 'todo' ? ' done' : ''}"></div>` : ''}<div class="st ${k}"><span class="num">${k === 'done' ? I.check(13) : k === 'fail' ? I.x(13) : i + 1}</span><span><div class="lb">${STEP_NAMES[i]}</div><div class="sb">${esc(sub) || '&nbsp;'}</div></span></div>`).join('')}</div>`;
   const sc = s.screen;
-  let body = '';
-  if (sc === 'entry') body = entryBody();
-  else if (sc === 'picked') body = pickedBody();
-  else if (sc === 'upload') body = uploadBody();
-  else if (sc === 'verifying') body = verifyingBody();
-  else if (sc === 'result') body = resultBody();
-  else if (sc === 'publishing') body = publishingBody();
-  else if (sc === 'done') body = doneBody();
-  const withHist = (sc === 'entry' || sc === 'done') && s.hist !== 'none';
+  const body = { entry: entryBody, picked: pickedBody, upload: uploadBody, verifying: verifyingBody, result: resultBody, publishing: publishingBody, done: doneBody }[sc]();
+  const withHist = sc === 'entry' || sc === 'done';
   return `${bar}<div class="stack">${body}${withHist ? histCard() : ''}</div>`;
 }
-function pageLayout() {
-  const st = steps(), r = repo(), f = failOf(), sc = s.screen;
-  const idx = { entry: 0, picked: 0, upload: 1, verifying: 2, result: 2, publishing: 3, done: 3 }[sc];
-  const sums = [
-    `${r.name} · 올릴 파일 ${r.up.length}개 ${fmt(r.upBytes)} · 건너뜀 ${r.skipCount}개`,
-    f ? '메타데이터와 파일 목록만 올림' : `${r.up.length}개 · ${fmt(r.upBytes)} 올림`,
-    sc === 'verifying' ? '검증 중' : f ? `실패: ${f.code}` : `통과 · v${PUB.ver} → v${r.ver}`,
-    sc === 'done' ? `v${r.ver} 게시됨` : sc === 'result' && !f ? '위 검증 결과의 "게시하기"로 시작합니다' : '',
-  ];
-  const bodies = [sc === 'entry' ? entryBody() : sc === 'picked' ? pickedBody() : '', sc === 'upload' ? uploadBody() : '',
-    sc === 'verifying' ? verifyingBody() : sc === 'result' ? resultBody() : '', sc === 'publishing' ? publishingBody() : sc === 'done' ? doneBody() : ''];
-  const todoSum = ['', '폴더를 고르면 올립니다', '올린 뒤 서버가 검증합니다', '검증을 통과하면 게시할 수 있습니다'];
-  const secs = st.map(([k], i) => {
-    const open = i === idx;
-    const state = open && k === 'done' ? 'done' : open ? (k === 'fail' ? 'fail' : 'cur') : k;
-    const sum = state === 'todo' ? todoSum[i] : open && i !== 2 ? '' : sums[i];
-    return `<div class="sec ${state}"><div class="sec-h" data-olayout><span class="num">${state === 'done' ? I.check(12) : state === 'fail' ? I.x(12) : i + 1}</span><b>${STEP_NAMES[i]}</b><span class="sum">${esc(sum)}</span>${i === 0 && !open && sc !== 'done' && sc !== 'publishing' ? '<button class="lnk" data-act="repick">다른 폴더</button>' : ''}</div>${open ? bodies[i] : ''}</div>`;
-  }).join('');
-  return `<div class="stack" style="gap:0">${secs}</div>${s.hist !== 'none' ? `<div class="stack" style="margin-top:16px">${histCard()}</div>` : ''}`;
-}
-
 function entryBody() {
   const off = s.norepo;
-  const drop = `<div class="card" style="padding:14px">
-    <div class="drop${s.drag ? ' over' : ''}${off ? ' off' : ''}" data-act="${off ? '' : 'pick'}">
+  const drop = `<div class="drop${s.drag ? ' over' : ''}${off ? ' off' : ''}" data-act="${off ? '' : 'pick'}">
       <span class="dz-ic">${I.upload()}</span>
       <div class="dz-t">${s.drag ? '놓으면 폴더 안 파일을 먼저 확인합니다' : 'repo-N 폴더를 여기에 끌어 놓으세요'}</div>
       <div class="dz-s">.local\\release\\repo-N 폴더를 통째로 고르면 됩니다. 파일은 아직 올라가지 않습니다.</div>
-      ${off ? '<button class="btn" disabled>폴더 선택</button>' : '<button class="btn" data-act="pick">폴더 선택</button>'}
-    </div></div>`;
+      ${off ? '<button class="sbtn primary" disabled>폴더 선택</button>' : '<button class="sbtn primary" data-act="pick">폴더 선택</button>'}
+    </div>`;
   const rules = `<div class="card rules">
     <div class="card-t">올라가는 것</div>
     <div class="rule"><span class="k">metadata/</span><span class="v">root.json · N.root.json · targets.json · snapshot.json · timestamp.json</span></div>
@@ -529,20 +678,19 @@ function entryBody() {
     <div class="rule"><span class="k"></span><span class="v">이미 게시된 설치 파일과 해시가 같은 파일은 다시 올리지 않습니다.</span></div>
     <div class="gap"></div>
     <div class="card-t">받지 않는 것</div>
-    <div class="rule"><span class="k">*.pem, *.key</span><span class="v">개인키. 폴더 어디에 있든 아무것도 보내지 않고 멈춤</span><span class="tag must">멈춤</span></div>
-    <div class="rule"><span class="k">*passphrase*.json</span><span class="v">키 비밀번호 파일 (release-passphrases.json 등)</span><span class="tag must">멈춤</span></div>
-    <div class="rule"><span class="k">plan-N.json</span><span class="v">릴리스 계획 · publish-N.sh 같은 게시 스크립트</span><span class="tag must">멈춤</span></div>
-    <div class="rule"><span class="k">READY</span><span class="v">로컬 확인 표시. 빼고 올림</span><span class="tag warn">뺌</span></div>
-    <div class="rule"><span class="k" style="font-family:inherit;font-size:13px">그 밖의 위치</span><span class="v">metadata/ · targets/ 밖의 파일은 빼고 올림</span><span class="tag warn">뺌</span></div>
+    <div class="rule"><span class="k">*.pem, *.key</span><span class="v">개인키. 폴더 어디에 있든 아무것도 보내지 않고 멈춤</span><span class="tg bad">멈춤</span></div>
+    <div class="rule"><span class="k">*passphrase*.json</span><span class="v">키 비밀번호 파일 (release-passphrases.json 등)</span><span class="tg bad">멈춤</span></div>
+    <div class="rule"><span class="k">plan-N.json</span><span class="v">릴리스 계획 · publish-N.sh 같은 게시 스크립트</span><span class="tg bad">멈춤</span></div>
+    <div class="rule"><span class="k">READY</span><span class="v">로컬 확인 표시. 빼고 올림</span><span class="tg warn">뺌</span></div>
+    <div class="rule"><span class="k plain">그 밖의 위치</span><span class="v">metadata/ · targets/ 밖의 파일은 빼고 올림</span><span class="tg warn">뺌</span></div>
   </div>`;
   const block = off ? `<div class="warnbox">${I.warn()}<span><b>서버에 게시된 저장소가 없습니다.</b> 이 화면은 이미 게시된 root를 기준으로만 검증하므로 첫 게시는 하지 않습니다. docs/production.md 6.4 절차(SSH)로 먼저 게시하세요.</span></div>` : '';
   return `${block}<div class="entry">${drop}${rules}</div>`;
 }
-
 function fileRows(r, { status } = {}) {
   const rows = r.files.slice().sort((a, b) => (b[2] === 'key') - (a[2] === 'key')).map(([p, size, kind]) => {
-    if (kind === 'key') return `<tr class="bad"><td class="f mono">${esc(p)}</td><td class="r">${fmt(size)}</td><td>개인키: 멈춤 (보내지 않음)</td></tr>`;
-    return `<tr><td class="f mono">${esc(p)}${kind === 'new' ? ' <span class="tag new">새 릴리스</span>' : ''}</td><td class="r">${fmt(size)}</td><td>${status ? status(p, size, kind) : '올림'}</td></tr>`;
+    if (kind === 'key') return `<tr class="bad"><td class="mono">${esc(p)}</td><td class="r">${fmt(size)}</td><td>개인키: 멈춤 (보내지 않음)</td></tr>`;
+    return `<tr><td class="f mono">${esc(p)}${kind === 'new' ? ' <span class="tg acc">새 릴리스</span>' : ''}</td><td class="r">${fmt(size)}</td><td>${status ? status(p, size, kind) : '올림'}</td></tr>`;
   });
   const first = r.old[0].v, last = r.old[r.old.length - 1].v;
   rows.push(`<tr class="dim"><td class="mono">targets/win/x64/${first} ~ ${last}/installer.exe (${r.old.length}개)${r.same.length ? ' · releases.json' : ''}</td><td class="r">${fmt(r.skipBytes)}</td><td>건너뜀: 게시본과 해시 같음</td></tr>`);
@@ -550,17 +698,15 @@ function fileRows(r, { status } = {}) {
   return `<table class="tbl"><thead><tr><th>파일</th><th class="r">크기</th><th style="width:230px">처리</th></tr></thead><tbody>${rows.join('')}</tbody></table>`;
 }
 function pickedBody() {
-  const r = repo(), f = failOf();
-  const key = f && f.client;
-  const head = `<div class="pk-head"><span class="fd">${I.folder(26)}</span><b>${r.name}</b><span class="muted">폴더 안 파일 ${r.files.length + r.old.length + r.same.length + 1}개 · ${fmt(r.upBytes + r.skipBytes + 39)}</span><button class="btn sub" data-act="repick" style="margin-left:auto">다른 폴더</button></div>`;
+  const r = repo(), f = failOf(), key = f && f.client;
+  const head = `<div class="pk-head"><span class="fd">${I.folder(24)}</span><b>${r.name}</b><span class="muted">폴더 안 파일 ${r.files.length + r.old.length + r.same.length + 1}개 · ${fmt(r.upBytes + r.skipBytes + 39)}</span><button class="sbtn" data-act="repick" style="margin-left:auto">다른 폴더</button></div>`;
   const stats = key
     ? `<div class="pk-stats"><div class="pk-stat bad"><div class="v">1개</div><div class="l">개인키 파일 · 아무것도 보내지 않음</div></div><div class="pk-stat skip"><div class="v">${r.up.length}개</div><div class="l">올릴 수 있던 파일 · ${fmt(r.upBytes)}</div></div><div class="pk-stat skip"><div class="v">${r.skipCount}개</div><div class="l">건너뜀 · ${fmt(r.skipBytes)}</div></div></div>`
     : `<div class="pk-stats"><div class="pk-stat"><div class="v">${r.up.length}개</div><div class="l">올릴 파일 · ${fmt(r.upBytes)}</div></div><div class="pk-stat skip"><div class="v">${r.skipCount}개</div><div class="l">건너뜀 · ${fmt(r.skipBytes)} · 게시본과 같음</div></div><div class="pk-stat ex"><div class="v">1개</div><div class="l">뺀 파일 · READY</div></div></div>`;
   if (key) return `${failBlock()}<div class="card">${head}${stats}${fileRows(r)}</div>`;
   return `<div class="card">${head}${stats}${fileRows(r)}
-    <div class="pk-foot"><button class="btn" data-act="upload">올리고 검증하기</button><span class="note">메타데이터와 파일 목록을 먼저 보내 서명 · 버전을 확인한 뒤 설치 파일을 올립니다. 게시는 검증을 통과한 뒤 따로 누릅니다.</span></div></div>`;
+    <div class="pk-foot"><button class="sbtn primary" data-act="upload">올리고 검증하기</button><span class="note">메타데이터와 파일 목록을 먼저 보내 서명 · 버전을 확인한 뒤 설치 파일을 올립니다. 게시는 검증을 통과한 뒤 따로 누릅니다.</span></div></div>`;
 }
-
 const upFrac = () => { const r = repo(); return s.upPhase === 'meta' ? 0.02 : (r.metaBytes + s.up * (r.upBytes - r.metaBytes)) / r.upBytes; };
 function uploadBody() {
   const r = repo(), inst = r.up.find(f => f[2] === 'new');
@@ -572,240 +718,221 @@ function uploadBody() {
     if (kind === 'new') return s.upPhase === 'meta' ? '<span class="muted">대기 (메타데이터 확인 뒤)</span>' : `<span class="bar mini"><i style="width:${s.up * 100}%"></i></span><span class="st-run">조각 ${ci} / ${chunks}</span>`;
     return s.upPhase === 'meta' ? '<span class="st-run">올리는 중</span>' : '<span class="st-ok">완료</span>';
   };
-  const ph1 = s.upPhase === 'meta' ? `<div class="phase"><span class="spin"></span><span><b>메타데이터 · 파일 목록 확인</b><br><span>서명 · 버전 · 만료 · 목록을 먼저 봅니다</span></span></div>` : `<div class="phase"><span class="ci">${I.check(11)}</span><span><b>메타데이터 · 파일 목록 확인</b><br><span>서명 · 버전 · 만료 · 목록 이상 없음</span></span></div>`;
-  const ph2 = `<div class="phase">${s.upPhase === 'meta' ? '<span class="ci" style="background:rgb(215,215,215)">2</span>' : '<span class="spin"></span>'}<span><b>설치 파일 올리기</b><br><span>${inst ? `8 MiB 조각 ${s.upPhase === 'meta' ? 0 : ci} / ${chunks} · ${fmt(inst[1])}` : '새 설치 파일 없음'}</span></span></div>`;
+  const ph1 = s.upPhase === 'meta' ? `<div class="phase"><span class="spin"></span><span><b>메타데이터 · 파일 목록 확인</b><br><span>서명 · 버전 · 만료 · 목록을 먼저 봅니다</span></span></div>` : `<div class="phase"><span class="ci ok">${I.check(11)}</span><span><b>메타데이터 · 파일 목록 확인</b><br><span>서명 · 버전 · 만료 · 목록 이상 없음</span></span></div>`;
+  const ph2 = `<div class="phase">${s.upPhase === 'meta' ? '<span class="ci" style="background:#2a303b;color:var(--muted);font-size:11px">2</span>' : '<span class="spin"></span>'}<span><b>설치 파일 올리기</b><br><span>${inst ? `8 MiB 조각 ${s.upPhase === 'meta' ? 0 : ci} / ${chunks} · ${fmt(inst[1])}` : '새 설치 파일 없음'}</span></span></div>`;
   return `<div class="card">
-    <div class="up-head"><b>올리는 중</b><span class="pct">${pct}%</span><span>${fmt(done)} / ${fmt(r.upBytes)}</span><span class="muted">약 ${left}초 남음</span><button class="btn sub" data-act="cancel">취소</button></div>
+    <div class="up-head"><b>올리는 중</b><span class="pct">${pct}%</span><span>${fmt(done)} / ${fmt(r.upBytes)}</span><span class="muted">약 ${left}초 남음</span><button class="sbtn" data-act="cancel">취소</button></div>
     <div class="bar big"><i style="width:${pct}%"></i></div>
     <div class="phases">${ph1}${ph2}</div>
     ${fileRows(r, { status })}
     <div class="pk-foot"><span class="note">서버의 임시 영역에만 저장합니다. 게시를 누르기 전까지 게시본(v${PUB.ver})은 바뀌지 않습니다. 창을 닫거나 취소하면 업로드를 멈추고 임시 파일을 지웁니다.</span></div>
   </div>`;
 }
-
 function checkRows() {
   const r = repo(), f = failOf();
   const okText = {
     files: `metadata ${r.files.filter(x => x[0].startsWith('metadata/')).length}개 · targets ${r.old.length + (r.hasNew ? 2 : 1)}개, 허용된 파일만`,
     root: r.rot ? 'v1 → v2: 이전 root v1 키와 새 root 키가 모두 서명 (각 1/1)' : '게시된 root v1과 같음',
     sig: r.rot ? 'targets · snapshot · timestamp 각 1/1 (root v2에 등록된 새 키)' : 'targets · snapshot · timestamp 각 1/1 (root v1에 등록된 키)',
-    ver: `v${PUB.ver} → v${r.ver}`,
-    exp: '가장 이른 만료 2028-01-14 (365일 남음)',
-    unl: '없음',
+    ver: `v${PUB.ver} → v${r.ver}`, exp: '가장 이른 만료 2028-01-14 (365일 남음)', unl: '없음',
     chg: `${r.skipCount}개 모두 게시본과 해시 같음`,
     hash: r.hasNew ? '새 파일 2개 일치 (installer.exe · releases.json)' : '바뀐 파일 없음 (메타데이터만)',
   };
   let failed = false;
-  return CHECKS.map(([id, nm]) => {
+  return `<div class="ck-list">${CHECKS.map(([id, nm]) => {
     if (failed) return `<div class="ck skip"><span class="ci">${I.dash()}</span><span class="nm">${nm}</span><span class="ds">확인 안 함</span></div>`;
     if (f && f.check === id) { failed = true; return `<div class="ck bad"><span class="ci">${I.x()}</span><span class="nm">${nm}</span><span class="ds">${esc(f.short)}</span></div>`; }
     return `<div class="ck ok"><span class="ci">${I.check()}</span><span class="nm">${nm}</span><span class="ds">${esc(okText[id])}</span></div>`;
-  }).join('');
+  }).join('')}</div>`;
 }
 function verifyingBody() {
   const rows = CHECKS.map(([id, nm], i) => i < 7
     ? `<div class="ck ok"><span class="ci">${I.check()}</span><span class="nm">${nm}</span><span class="ds">이상 없음</span></div>`
     : `<div class="ck run"><span class="spin"></span><span class="nm">${nm}</span><span class="ds">${repo().hasNew ? `올린 설치 파일 ${fmt(NEW.size)}의` : '올린 파일의'} sha256을 targets.json과 대조하는 중</span></div>`).join('');
-  return `<div class="card" data-oresult><div class="up-head"><span class="spin big"></span><b>서버에서 검증하는 중</b><span class="muted">보통 몇 초 걸립니다. 게시본(v${PUB.ver})은 그대로입니다.</span></div>${rows}</div>`;
+  return `<div class="card"><div class="up-head"><span class="spin big"></span><b>서버에서 검증하는 중</b><span class="muted">보통 몇 초 걸립니다. 게시본(v${PUB.ver})은 그대로입니다.</span></div><div class="ck-list">${rows}</div></div>`;
 }
-
-// Publish button (and the "게시 확인" picker area).
-const pubBtns = () => `<div class="act" data-oconfirm><button class="btn" data-act="publish">v${repo().ver} 게시하기</button><button class="btn sub" data-act="discard">취소하고 지우기</button></div>`;
+const pubBtns = () => `<div class="act"><button class="sbtn primary" data-act="publish">v${repo().ver} 게시하기</button>${dangerBtn('취소하고 지우기', 'discard')}</div>`;
 function resultBody() {
   const f = failOf();
   if (f) return failBlock();
   const r = repo();
-  if (s.result === 'none') {
-    return `<div class="card" data-oresult><div class="raw-l ok">검증 통과</div><div class="raw">{"metadataVersion":${r.ver},"releases":${r.old.length + (r.hasNew ? 1 : 0)},"rootVersion":${r.rot ? 2 : 1}}</div><div class="pk-foot">${pubBtns()}</div></div>`;
-  }
   const bn = `<div class="bn ok"><span class="ic">${I.check(16)}</span><span class="tx"><b>검증 통과 · 게시할 수 있습니다</b><span>${r.name} · ${NOW} 검증 · 올린 파일 ${r.up.length}개는 서버 임시 영역에 있습니다</span></span>${pubBtns()}</div>`;
   const warns = (r.rot ? `<div class="warnbox">${I.warn()}<span><b>root가 v1 → v2로 바뀝니다.</b> 게시한 뒤 apps/desktop/public/resources/update-trust/root.json을 v2로 바꿔 커밋해야 다음 빌드가 됩니다. 이전 trust 폴더는 게시를 확인한 뒤에 지우세요.</span></div>` : '')
     + (isMand() ? `<div class="warnbox">${I.warn()}<span><b>${NEW.v}은 필수 업데이트입니다.</b> ${NEW.v}보다 낮은 앱은 ${NEW.v} 이상으로 올려야 계속 쓸 수 있고, 다음 저장소에서도 필수로 남습니다.</span></div>` : '');
-  if (s.result === 'summary') {
-    return `<div class="stack" data-oresult>${bn}${warns}<div class="card sumrows">
-      <div class="kv"><span class="k">메타데이터</span><span class="v">v${PUB.ver} → <b>v${r.ver}</b> (targets · snapshot · timestamp)</span></div>
-      <div class="kv"><span class="k">root</span><span class="v">${r.rot ? 'v1 → <b>v2</b> (이전 root 서명 확인, 만료 2032-01-14)' : 'v1 그대로 (만료 2031-09-30)'}</span></div>
-      <div class="kv"><span class="k">새 릴리스</span><span class="v">${r.hasNew ? `<b>${NEW.v}</b> · win x64 · ${fmt(NEW.size)} · ${isMand() ? '<span class="tag must">필수</span>' : '선택 업데이트'}` : '없음 (만료 갱신 · 키 교체만)'}</span></div>
-      <div class="kv"><span class="k">만료</span><span class="v">targets · snapshot · timestamp 2028-01-14 (지금 게시본 ${PUB.exp})</span></div>
-      <div class="kv"><span class="k">게시 순서</span><span class="v">설치 파일 → 메타데이터 → timestamp.json</span></div>
-    </div></div>`;
-  }
   const stats = `<div class="grid3">
-    <div class="stat"><span class="l">메타데이터 버전</span><span class="v"><span class="was">v${PUB.ver}</span><span class="arr">→</span>v${r.ver}</span><span class="m">targets · snapshot · timestamp 모두 ${r.ver}</span></div>
-    <div class="stat"><span class="l">root</span>${r.rot ? `<span class="v warn"><span class="was">v1</span><span class="arr">→</span>v2</span><span class="m">이전 root v1 서명 확인 · 만료 2032-01-14</span>` : `<span class="v">v1 <span class="was" style="font-size:15px">그대로</span></span><span class="m">만료 2031-09-30</span>`}</div>
-    <div class="stat"><span class="l">새 릴리스</span>${r.hasNew ? `<span class="v">${NEW.v}${isMand() ? ' <span class="tag must" style="font-size:12px">필수</span>' : ''}</span><span class="m">win x64 · ${fmt(NEW.size)} · ${isMand() ? '필수 업데이트' : '선택 업데이트'}</span>` : `<span class="v none">없음</span><span class="m">만료 갱신 · 키 교체만</span>`}</div>
+    <div class="stat"><span class="l">메타데이터 버전</span><span class="v acc"><span class="was">v${PUB.ver}</span><span class="arr">→</span>v${r.ver}</span><span class="m">targets · snapshot · timestamp 모두 ${r.ver}</span></div>
+    <div class="stat"><span class="l">root</span>${r.rot ? `<span class="v warn"><span class="was">v1</span><span class="arr">→</span>v2</span><span class="m">이전 root v1 서명 확인 · 만료 2032-01-14</span>` : `<span class="v">v1 <span class="was" style="font-size:14px">그대로</span></span><span class="m">만료 2031-09-30</span>`}</div>
+    <div class="stat"><span class="l">새 릴리스</span>${r.hasNew ? `<span class="v acc">${NEW.v}${isMand() ? ' <span class="tg bad">필수</span>' : ''}</span><span class="m">win x64 · ${fmt(NEW.size)} · ${isMand() ? '필수 업데이트' : '선택 업데이트'}</span>` : `<span class="v none">없음</span><span class="m">만료 갱신 · 키 교체만</span>`}</div>
   </div>`;
   const exp = `<div class="card"><div class="card-t">만료</div><table class="tbl"><thead><tr><th>메타데이터</th><th>지금 게시본</th><th>새 저장소</th></tr></thead><tbody>
     <tr><td class="f">root</td><td>2031-09-30</td><td class="b">${r.rot ? '2032-01-14' : '2031-09-30 (같음)'}</td></tr>
     ${['targets', 'snapshot', 'timestamp'].map(k => `<tr><td class="f">${k}</td><td>${PUB.exp}</td><td class="b">2028-01-14</td></tr>`).join('')}
   </tbody></table></div>`;
   const metaList = ['1.root.json', ...(r.rot ? ['2.root.json'] : []), 'root.json', 'targets.json', 'snapshot.json'];
-  const order = `<div class="card"><div class="card-t">게시 순서</div><div class="order">
+  const order = `<div class="card"><div class="card-t">게시 순서</div>
     <div class="od"><span class="n">1</span><span class="t"><b>설치 파일</b><span class="path">${r.hasNew ? `targets/win/x64/${NEW.v}/installer.exe · targets/releases.json` : '새 설치 파일 없음'}</span></span></div>
     <div class="od"><span class="n">2</span><span class="t"><b>메타데이터</b><span class="path">${metaList.map(m => 'metadata/' + m).join(' · ')}</span></span></div>
     <div class="od"><span class="n last">3</span><span class="t"><b>timestamp.json</b> <span class="muted">마지막에 바꿔야 앱이 새 버전을 보기 시작합니다</span></span></div>
-  </div><div class="note" style="margin-top:6px">중간에 실패하면 바꾼 파일을 되돌려 v${PUB.ver}${eul(PUB.ver)} 그대로 둡니다.</div></div>`;
-  const rel = releasesCard(r);
-  return `<div class="stack" data-oresult>${bn}${warns}${stats}<div class="grid2"><div class="card"><div class="card-t">검사 ${CHECKS.length}가지 <span class="muted">모두 통과</span></div>${checkRows()}</div><div class="col">${exp}${order}</div></div>${rel}</div>`;
+    <div class="note" style="margin-top:6px">중간에 실패하면 바꾼 파일을 되돌려 v${PUB.ver}${eul(PUB.ver)} 그대로 둡니다.</div></div>`;
+  return `<div class="stack">${bn}${warns}${stats}<div class="grid2"><div class="card"><div class="card-t">검사 ${CHECKS.length}가지 <span class="muted">모두 통과</span></div>${checkRows()}</div><div class="col">${exp}${order}</div></div>${releasesCard(r)}</div>`;
 }
 function releasesCard(r) {
   const total = r.old.length + (r.hasNew ? 1 : 0);
-  const row = (v, size, must, state) => `<tr${state === 'new' ? '' : ''}><td><span class="tag">win</span></td><td>x64</td><td class="b">${v}</td><td>${must ? '<span class="tag must">필수</span>' : '아니오'}</td><td class="r">${fmt(size)}</td><td>${state === 'new' ? '<span class="tag new">새로 추가</span>' : '<span class="tag gray">게시됨</span>'}</td></tr>`;
+  const row = (v, size, must, state) => `<tr><td><span class="tg ok">win</span></td><td>x64</td><td class="b">${v}</td><td>${must ? '<span class="tg bad">필수</span>' : '아니오'}</td><td class="r">${fmt(size)}</td><td>${state === 'new' ? '<span class="tg acc">새로 추가</span>' : '<span class="tg">게시됨</span>'}</td></tr>`;
   const news = r.hasNew ? row(NEW.v, NEW.size, isMand(), 'new') : '';
   const olds = s.showOld ? r.old.slice().reverse().map(o => row(o.v, o.size, o.must, 'old')).join('') : '';
   const fold = `<tr class="fold" data-act="fold"><td colspan="6">${s.showOld ? '▴ 게시된 릴리스 접기' : `▾ 게시된 릴리스 ${r.old.length}개 그대로 (${r.old[0].v} ~ ${r.old[r.old.length - 1].v}, 필수 2.4.1) · 펼치기`}</td></tr>`;
   return `<div class="card"><div class="card-t">릴리스 <span class="muted">releases.json · ${total}개</span></div><table class="tbl"><thead><tr><th style="width:90px">플랫폼</th><th style="width:90px">아키텍처</th><th>버전</th><th>필수</th><th class="r">크기</th><th style="width:140px">상태</th></tr></thead><tbody>${news}${fold}${olds}</tbody></table></div>`;
 }
-
-// Failure (server checks, or the browser's folder check for key files).
 function failBlock() {
-  const f = failOf(), r = repo();
-  const client = !!f.client;
+  const f = failOf(), r = repo(), client = !!f.client;
   const sub = client ? '아무 파일도 서버로 보내지 않았습니다 · 게시본 v' + PUB.ver + '은 그대로입니다'
     : `게시본 v${PUB.ver}은 그대로입니다 · ${r.hasNew ? `먼저 올린 작은 파일 ${r.up.length - 1}개는 지웠고 설치 파일은 올리지 않았습니다` : `올린 파일 ${r.up.length}개는 지웠습니다`}`;
-  const title = client ? '올리기 전에 멈췄습니다' : '검증 실패 · 게시하지 않았습니다';
-  const bn = `<div class="bn bad"><span class="ic">${I.x(16)}</span><span class="tx"><b>${title}</b><span>${sub}</span></span><span class="act"><button class="btn" data-act="repick">다른 폴더 고르기</button></span></div>`;
-  if (s.result === 'none') return `<div class="card" data-oresult><div class="raw-l bad">${client ? '올리기 전에 멈춤' : '검증 실패'}</div><div class="raw">${f.code}</div><div class="pk-foot"><button class="btn" data-act="repick">다른 폴더 고르기</button></div></div>`;
+  const bn = `<div class="bn bad"><span class="ic">${I.x(16)}</span><span class="tx"><b>${client ? '올리기 전에 멈췄습니다' : '검증 실패 · 게시하지 않았습니다'}</b><span>${sub}</span></span><span class="act"><button class="sbtn primary" data-act="repick">다른 폴더 고르기</button></span></div>`;
   const why = `<div class="card"><div class="card-t">이유</div><div class="why-t">${esc(f.title)}</div>
     <div class="kv"><span class="k">코드</span><span class="v"><span class="code bad">${f.code}</span></span></div>
-    <div class="kv"><span class="k">파일</span><span class="v"><span class="path" style="color:var(--t1)">${esc(f.file)}</span></span></div>
-    ${s.result === 'checks' ? f.kv.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('') : ''}
+    <div class="kv"><span class="k">파일</span><span class="v"><span class="path" style="color:var(--text)">${esc(f.file)}</span></span></div>
+    ${f.kv.map(([k, v]) => `<div class="kv"><span class="k">${esc(k)}</span><span class="v">${esc(v)}</span></div>`).join('')}
     <div class="fix"><b>고치는 법</b>${esc(f.fix)}</div></div>`;
-  if (s.result === 'summary') return `<div class="stack" data-oresult>${bn}${why}</div>`;
-  if (client) return `<div class="stack" data-oresult>${bn}${why}</div>`;
-  return `<div class="stack" data-oresult>${bn}<div class="grid2">${why}<div class="card"><div class="card-t">검사 ${CHECKS.length}가지 <span class="muted">처음 막힌 곳에서 멈춤</span></div>${checkRows()}</div></div></div>`;
+  if (client) return `<div class="stack">${bn}${why}</div>`;
+  return `<div class="stack">${bn}<div class="grid2">${why}<div class="card"><div class="card-t">검사 ${CHECKS.length}가지 <span class="muted">처음 막힌 곳에서 멈춤</span></div>${checkRows()}</div></div></div>`;
 }
-
 function confirmDialog() {
   const r = repo(), typing = needType(), ok = !typing || s.typed.trim() === String(r.ver);
   const rows = `<div class="kv"><span class="k">메타데이터</span><span class="v">v${PUB.ver} → <b>v${r.ver}</b></span></div>
-    <div class="kv"><span class="k">새 릴리스</span><span class="v">${r.hasNew ? `<b>${NEW.v}</b> (win x64 · ${fmt(NEW.size)}) ${isMand() ? '<span class="tag must">필수</span>' : '· 선택 업데이트'}` : '없음 (만료 갱신 · 키 교체만)'}</span></div>
+    <div class="kv"><span class="k">새 릴리스</span><span class="v">${r.hasNew ? `<b>${NEW.v}</b> (win x64 · ${fmt(NEW.size)}) ${isMand() ? '<span class="tg bad">필수</span>' : '· 선택 업데이트'}` : '없음 (만료 갱신 · 키 교체만)'}</span></div>
     <div class="kv"><span class="k">root</span><span class="v">${r.rot ? '<b>v1 → v2</b>' : 'v1 그대로'}</span></div>
     <div class="kv"><span class="k">만료</span><span class="v">2028-01-14</span></div>`;
   const warn = r.rot ? `<div class="warnbox">${I.warn()}<span><b>root를 바꿉니다.</b> 게시한 뒤 앱에 든 update-trust/root.json을 v2로 바꿔 커밋하세요.</span></div>`
     : isMand() ? `<div class="warnbox">${I.warn()}<span><b>${NEW.v}을 필수로 게시합니다.</b> 낮은 버전 앱은 올려야 계속 쓸 수 있고 되돌릴 수 없습니다.</span></div>` : '';
-  return `<div class="scrim"><div class="dlg" data-oconfirm>
+  const okBtn = typing ? dangerBtn(`v${r.ver} 게시`, 'dlg-ok', ok ? '' : 'disabled') : `<button class="sbtn primary" data-act="dlg-ok">v${r.ver} 게시</button>`;
+  return `<div class="scrim"><div class="dlg">
     <h3>v${r.ver}${eul(r.ver)} 게시할까요?</h3>${rows}${warn}
     <p>설치 파일 → 메타데이터 → timestamp.json 순서로 넣습니다. 설치된 앱은 15초 안에 새 버전을 확인합니다. 게시를 되돌리려면 새로 서명한 저장소를 다시 올려야 합니다.</p>
-    ${typing ? `<div class="type"><label>확인을 위해 메타데이터 버전 ${r.ver}${eul(r.ver)} 입력하세요</label><input data-fk="type" data-act-in="type" value="${esc(s.typed)}" placeholder="${r.ver}" class="${ok ? 'match' : ''}" spellcheck="false"></div>` : ''}
-    <div class="dl-act"><button class="btn sub" data-act="dlg-cancel">취소</button><button class="btn${r.rot || isMand() ? ' danger' : ''}" data-act="dlg-ok" ${ok ? '' : 'disabled'}>v${r.ver} 게시</button></div>
+    ${typing ? `<div class="type"><label>확인을 위해 메타데이터 버전 ${r.ver}${eul(r.ver)} 입력하세요</label><input class="inp${ok ? ' match' : ''}" data-fk="type" data-in="type" value="${esc(s.typed)}" placeholder="${r.ver}" spellcheck="false"></div>` : ''}
+    <div class="dl-act"><button class="sbtn ghost" data-act="dlg-cancel">취소</button>${okBtn}</div>
   </div></div>`;
 }
-
 function publishingBody() {
   const r = repo(), p = s.pubStep;
   const stTxt = i => p > i ? '<span class="s ok">완료</span>' : p === i ? '<span class="s run">넣는 중</span>' : '<span class="s">대기</span>';
   return `<div class="card"><div class="up-head"><span class="spin big"></span><b>게시하는 중</b><span class="muted">서버에서 진행하므로 창을 닫아도 끝까지 진행됩니다</span></div>
-    <div class="order">
-      <div class="od"><span class="n">1</span><span class="t"><b>설치 파일</b><span class="path">${r.hasNew ? `targets/win/x64/${NEW.v}/installer.exe · targets/releases.json` : '새 설치 파일 없음'}</span></span>${stTxt(0)}</div>
-      <div class="od"><span class="n">2</span><span class="t"><b>메타데이터</b><span class="path">metadata/1.root.json${r.rot ? ' · 2.root.json' : ''} · root.json · targets.json · snapshot.json</span></span>${stTxt(1)}</div>
-      <div class="od"><span class="n last">3</span><span class="t"><b>timestamp.json</b></span>${stTxt(2)}</div>
-    </div>
+    <div class="od"><span class="n">1</span><span class="t"><b>설치 파일</b><span class="path">${r.hasNew ? `targets/win/x64/${NEW.v}/installer.exe · targets/releases.json` : '새 설치 파일 없음'}</span></span>${stTxt(0)}</div>
+    <div class="od"><span class="n">2</span><span class="t"><b>메타데이터</b><span class="path">metadata/1.root.json${r.rot ? ' · 2.root.json' : ''} · root.json · targets.json · snapshot.json</span></span>${stTxt(1)}</div>
+    <div class="od"><span class="n last">3</span><span class="t"><b>timestamp.json</b></span>${stTxt(2)}</div>
     <div class="note" style="margin-top:8px">실패하면 바꾼 파일을 되돌려 v${PUB.ver}${eul(PUB.ver)} 그대로 둡니다.</div></div>`;
 }
 function doneBody() {
   const r = repo();
-  const bn = `<div class="bn ok"><span class="ic">${I.check(16)}</span><span class="tx"><b>게시 완료 · 메타데이터 v${r.ver}</b><span>2027-01-14 10:43 · admin · 관리자 웹</span></span><span class="act"><button class="btn sub" data-act="restart">처음으로</button></span></div>`;
+  const bn = `<div class="bn ok"><span class="ic">${I.check(16)}</span><span class="tx"><b>게시 완료 · 메타데이터 v${r.ver}</b><span>2027-01-14 10:43 · admin · 관리자 웹</span></span><span class="act"><button class="sbtn" data-act="restart">처음으로</button></span></div>`;
   const stats = `<div class="grid3">
-    <div class="stat"><span class="l">게시된 버전</span><span class="v">v${r.ver}</span><span class="m">이전 v${PUB.ver}</span></div>
-    <div class="stat"><span class="l">새 릴리스</span>${r.hasNew ? `<span class="v">${NEW.v}</span><span class="m">win x64 · ${isMand() ? '필수' : '선택'} 업데이트</span>` : '<span class="v none">없음</span><span class="m">만료 갱신 · 키 교체만</span>'}</div>
+    <div class="stat"><span class="l">게시된 버전</span><span class="v acc">v${r.ver}</span><span class="m">이전 v${PUB.ver}</span></div>
+    <div class="stat"><span class="l">새 릴리스</span>${r.hasNew ? `<span class="v acc">${NEW.v}</span><span class="m">win x64 · ${isMand() ? '필수' : '선택'} 업데이트</span>` : '<span class="v none">없음</span><span class="m">만료 갱신 · 키 교체만</span>'}</div>
     <div class="stat"><span class="l">메타데이터 만료</span><span class="v">2028-01-14</span><span class="m">365일 남음 · 한 달 전에 다시 서명</span></div>
   </div>`;
-  const after = `<div class="card"><div class="card-t">게시 뒤 확인</div>
+  const after = `<div class="card"><div class="card-t">게시 뒤 확인</div><div class="ck-list">
     <div class="ck ok"><span class="ci">${I.check()}</span><span class="nm">게시본 대조</span><span class="ds">서버가 /tuf/의 ${r.up.length}개 파일을 다시 읽어 올린 파일과 같은지 확인했습니다</span></div>
     <div class="ck ok"><span class="ci">${I.check()}</span><span class="nm">공개 주소</span><span class="ds"><button class="lnk" data-act="noop">https://rms.threadapp.kr/tuf/metadata/timestamp.json ${I.ext()}</button> · v${r.ver}</span></div>
-    <div class="ck wait"><span class="ci">${I.dash()}</span><span class="nm" style="color:var(--t1)">앱에서</span><span class="ds" style="color:var(--t2)">설치된 앱은 15초마다 확인합니다. 한 대에서 ${r.hasNew ? NEW.v + ' 알림 · 다운로드 · 재시작' : '업데이트 확인 오류가 없는지'}을 확인하세요.</span></div>
-    <div class="ck wait"><span class="ci">${I.dash()}</span><span class="nm" style="color:var(--t1)">로컬</span><span class="ds" style="color:var(--t2)">${r.name} 폴더는 다음 게시의 previous로 보관하세요.${r.rot ? ' 앱의 update-trust/root.json을 v2로 바꿔 커밋하세요.' : ''}</span></div>
-  </div>`;
+    <div class="ck wait"><span class="ci">${I.dash()}</span><span class="nm">앱에서</span><span class="ds">설치된 앱은 15초마다 확인합니다. 한 대에서 ${r.hasNew ? NEW.v + ' 알림 · 다운로드 · 재시작' : '업데이트 확인 오류가 없는지'}을 확인하세요.</span></div>
+    <div class="ck wait"><span class="ci">${I.dash()}</span><span class="nm">로컬</span><span class="ds">${r.name} 폴더는 다음 게시의 previous로 보관하세요.${r.rot ? ' 앱의 update-trust/root.json을 v2로 바꿔 커밋하세요.' : ''}</span></div>
+  </div></div>`;
   return `${bn}${stats}${after}`;
 }
-
 function histCard() {
   const first = s.first;
   let rows = first ? [{ at: PUB.at, ok: true, ver: PUB.ver, rel: PUB.latest, root: 1, who: '—', via: '기록 전 게시본 (파일 시각)', base: true }] : HIST.slice();
   if (s.screen === 'done' && !first) {
     const r = repo();
-    rows.unshift({ at: '2027-01-14 10:43', ok: true, ver: r.ver, rel: r.hasNew ? NEW.v : '—', root: r.rot ? 2 : 1, who: 'admin', via: '관리자 웹', fresh: true });
+    rows.unshift({ at: '2027-01-14 10:43', ok: true, ver: r.ver, rel: r.hasNew ? NEW.v : '—', root: r.rot ? 2 : 1, who: 'admin', via: '관리자 웹' });
   }
   if (s.norepo) rows = [];
-  if (s.hist === 'ok') rows = rows.filter(h => h.ok);
-  const res = h => h.base ? '<span class="tag gray">기준</span>' : h.ok ? '<span class="tag okk">게시</span>' : `<span class="tag bad">실패</span> <span class="code bad" style="font-size:11.5px">${h.code}</span>`;
-  const body = rows.map(h => `<tr${h.ok ? '' : ' class="dim"'}><td>${h.at}</td><td>${res(h)}</td><td class="${h.ok ? 'b' : ''}">${h.ok ? 'v' + h.ver : '(v' + h.ver + ')'}</td><td>${h.rel}</td><td>v${h.root}</td><td>${h.who}</td><td>${h.via}</td></tr>`).join('');
-  return `<div class="card hist" data-ohist><div class="card-t">게시 기록 <span class="muted">${s.hist === 'all' ? '최근 20건 · 실패한 시도 포함 · 관리자 웹과 SSH 모두' : '최근 게시 20건 · 관리자 웹과 SSH 모두'}</span></div>
-    <table class="tbl"><thead><tr><th style="width:150px">시각</th><th style="width:${s.hist === 'all' ? 230 : 80}px">결과</th><th>메타데이터</th><th>새 릴리스</th><th>root</th><th>누가</th><th>경로</th></tr></thead><tbody>${body}</tbody></table>
+  const res = h => h.base ? '<span class="tg">기준</span>' : h.ok ? '<span class="tg ok">게시</span>' : `<span class="tg bad">실패</span> <span class="code bad" style="font-size:11.5px">${h.code}</span>`;
+  const body = rows.map(h => `<tr${h.ok ? '' : ' class="dim"'}><td class="f">${h.at}</td><td>${res(h)}</td><td class="${h.ok ? 'b' : ''}">${h.ok ? 'v' + h.ver : '(v' + h.ver + ')'}</td><td>${h.rel}</td><td>v${h.root}</td><td>${h.who}</td><td>${h.via}</td></tr>`).join('');
+  return `<div class="card hist"><div class="card-t">게시 기록 <span class="muted">최근 20건 · 실패한 시도 포함 · 관리자 웹과 SSH 모두</span></div>
+    <table class="tbl"><thead><tr><th style="width:150px">시각</th><th style="width:230px">결과</th><th>메타데이터</th><th>새 릴리스</th><th>root</th><th>누가</th><th>경로</th></tr></thead><tbody>${body}</tbody></table>
     ${s.norepo ? '<div class="empty">게시본이 없어 기록도 없습니다.</div>' : ''}
     ${first ? '<div class="empty">이 화면이나 SSH 게시 도구로 게시한 기록은 아직 없습니다. 첫 줄은 지금 게시본을 파일 시각으로 보여 줍니다.</div>' : ''}</div>`;
 }
 
-// ---------- Notes ----------
+// ---------- Notes (round 2: only the look is open) ----------
 const OPTS = [
-  { key: 'nav', at: '.sidebar, .ver-tabs', title: '메뉴 위치',
-    items: [['none', '기능 없음', '지금처럼 SSH로 볼륨에 복사. 관리자 웹에는 화면이 없음', 'old'],
-      ['menu', '사이드바 새 메뉴 "Publish"', 'Version(1.x 릴리스) 아래에 따로. 구 방식 화면은 손대지 않아 헷갈릴 일이 적음', 'rec'],
-      ['tab', 'Version 안의 탭', '"1.x 릴리스 | 서명 업데이트 게시" 탭. 릴리스 일이 한 메뉴에 모이지만 구 방식 화면 위에 탭이 생김', '']] },
-  { key: 'layout', at: '[data-olayout]', title: '화면 구성',
-    sim: [['entry', '처음 화면'], ['drag', '끌어 놓는 중'], ['picked', '폴더 고른 뒤'], ['upload', '올리는 중'], ['verifying', '검증 중'], ['result', '검증 통과'], ['publishing', '게시 중'], ['done', '게시 완료'], ['norepo', '게시본 없음']],
-    items: [['none', '기능 없음', '게시 화면이 없음', 'old'],
-      ['steps', '단계 표시', '위에 폴더 선택 → 올리기 → 서버 검증 → 게시 4단계, 지금 단계만 크게. 어디서 막혔는지 바로 보임', 'rec'],
-      ['page', '한 페이지에 이어서', '네 단계를 위에서 아래로 쌓고 끝난 단계는 한 줄 요약으로 접음. 기록은 맨 아래에 늘 보임', '']] },
-  { key: 'result', at: '[data-oresult]', title: '검증 결과 보여 주기',
-    sim: [['ok', '통과'], ['rot', '통과: root 교체'], ['mand', '통과: 필수 업데이트'], ['f-sig', '서명 불일치'], ['f-ver', '버전 역행'], ['f-exp', '만료됨'], ['f-unl', '목록 외 파일'], ['f-chg', '게시된 파일 바뀜'], ['f-key', '키 파일 포함'], ['f-root', '현재 root 서명 없음']],
-    items: [['none', '기능 없음', '지금 verify 스크립트처럼 통과 · 실패 코드 한 줄', 'old'],
-      ['summary', '요약만', '통과면 버전 · root · 새 릴리스 · 만료 · 순서를 한 줄씩, 실패면 이유 · 코드 · 고치는 법만', ''],
-      ['checks', '검사 목록 + 표', '검사 8가지를 ✓ ✗로, 버전 카드 · 만료 표 · 게시 순서 · 릴리스 목록까지. 실패는 처음 막힌 곳과 그 뒤 "확인 안 함"', 'rec']] },
-  { key: 'confirm', at: '[data-oconfirm]', title: '게시 확인',
-    sim: [['confirm', '확인 창 (보통)'], ['confirm-rot', '확인 창 (root 교체)'], ['confirm-mand', '확인 창 (필수 업데이트)']],
-    items: [['none', '기능 없음', '확인 없이 "게시하기" 한 번으로 바로 게시', 'old'],
-      ['dialog', '확인 창', '바뀌는 버전 · 새 릴리스 · root · 순서를 보여 주고 게시 / 취소', ''],
-      ['always', '확인 창 + 버전 입력', '매번 메타데이터 버전(32)을 입력해야 게시 버튼이 켜짐', ''],
-      ['risky', '위험할 때만 버전 입력', '평소엔 확인 창만, root 교체나 필수 업데이트가 들어 있으면 버전 입력과 빨간 버튼까지', 'rec']] },
-  { key: 'hist', at: '[data-ohist]', title: '게시 기록',
-    sim: [['entry', '처음 화면의 기록'], ['first', '처음 쓸 때 (기록 없음)'], ['done', '게시 직후']],
-    items: [['none', '기능 없음', '위 "현재 게시본"만. 지난 게시는 남기지 않음', 'old'],
-      ['ok', '게시한 것만', '시각 · 버전 · 새 릴리스 · root · 누가 · 경로(관리자 웹 / SSH)', ''],
-      ['all', '게시 + 실패한 시도', '실패 코드도 함께 남겨 누가 무엇을 올리려다 막혔는지 보임. 쓰기 권한이 새로 생기는 경로라 감사용으로 좋음', 'rec']] },
+  { key: 'bar', at: '[data-obar]', title: '위쪽 바',
+    items: [['old', '기존 배너', '40px 회청색 띠에 큰 파란 "Thread"와 회색 "Admin"', 'old'],
+      ['app', '앱 위쪽 바처럼', '42px 어두운 바, 26px 로고 + Thread + Admin 표시 + 관리자 웹 버전. 앱과 같은 첫인상', 'rec'],
+      ['none', '위쪽 바 없이', '로고를 사이드바 맨 위로 올리고 본문을 42px 더 씀', '']] },
+  { key: 'side', at: '[data-oside]', title: '사이드바',
+    items: [['old', '기존', '180px, 아이콘 없이 큰 글씨. 선택한 메뉴가 본문 색 탭으로 이어지고 Logout도 메뉴 한 줄', 'old'],
+      ['settings', '앱 설정 창처럼', '200px, 아이콘 + 이름, 선택은 파란 배경. 아래에 계정과 Logout. 메뉴가 3개라 한눈에 보임', 'rec'],
+      ['main', '앱 메인 사이드바처럼', '232px, "관리" 묶음 제목, 선택은 진한 회색. 아래 계정 띠는 앱과 같은 모양', ''],
+      ['rail', '아이콘 줄', '58px, 아이콘만 (이름은 툴팁). 본문이 가장 넓지만 처음엔 뭐가 뭔지 덜 보임', '']] },
+  { key: 'dens', at: '.tbl, .ck-list', title: '표 줄 높이',
+    items: [['old', '기존 32px', '지금처럼 촘촘. Version 목록 · 릴리스 · 기록이 한 화면에 가장 많이 보임', 'old'],
+      ['mid', '40px', '앱 설정 행처럼 여유 있고 태그 · 버튼이 들어가도 답답하지 않음. 줄 수가 많지 않은 목록들', 'rec']] },
+  { key: 'danger', at: '[data-odanger]', title: '위험한 버튼 (삭제 · 지우기 · root/필수 게시)',
+    items: [['old', '기존', '회색 버튼, 마우스를 올리면 빨강', 'old'],
+      ['line', '빨간 테두리', '앱 설정의 계정 삭제 버튼과 같음. 평소에도 위험한 줄 알지만 목록에서 시끄럽지 않음', 'rec'],
+      ['fill', '빨간 채움', '가장 눈에 띔. Version 목록의 Delete가 줄마다 빨갛게 보임', '']] },
+  { key: 'login', at: '[data-ologin]', title: '로그인 화면 (Secret 포함)',
+    items: [['old', '기존', '가운데 350px 폼, 검은 입력 칸, 파란 버튼', 'old'],
+      ['app', '앱 로그인처럼', '왼쪽에 큰 제목과 폼, 배경에 은은한 파랑 · 보라 빛. 앱 첫 화면과 같은 느낌', 'rec'],
+      ['card', '가운데 카드', '어두운 카드 안에 로고 · 폼. 창 크기와 상관없이 단정함', '']] },
+];
+const SCREENS = [
+  ['기존 화면 (내용 · 기능 그대로)', [['login', '로그인'], ['secret', 'Secret'], ['dash', 'Dashboard'], ['ver', 'Version 목록'], ['vlink', 'Version 링크 메뉴'], ['vnew', 'Version 새 초안'], ['vup', 'Version 올리는 중'], ['vedit', 'Version 고치기']]],
+  ['Publish', [['entry', '처음 화면'], ['drag', '끌어 놓는 중'], ['first', '처음 쓸 때'], ['norepo', '게시본 없음'], ['picked', '폴더 고른 뒤'], ['upload', '올리는 중'], ['verifying', '검증 중'], ['result', '검증 통과'], ['rot', '통과: root 교체'], ['mand', '통과: 필수 업데이트'], ['confirm', '확인 창'], ['confirm-rot', '확인 창: root 교체'], ['confirm-mand', '확인 창: 필수'], ['publishing', '게시 중'], ['done', '게시 완료']]],
+  ['Publish 검증 실패', [['f-sig', '서명 불일치'], ['f-ver', '버전 역행'], ['f-exp', '만료됨'], ['f-unl', '목록 외 파일'], ['f-chg', '게시된 파일 바뀜'], ['f-key', '키 파일 포함'], ['f-root', '현재 root 서명 없음']]],
 ];
 const SIMS = {
+  login: () => go({ page: 'login' }), secret: () => go({ page: 'secret' }), dash: () => go({ page: 'dashboard' }),
+  ver: () => go({ page: 'version' }), vlink: () => go({ page: 'version', vLink: '1.5.3:win' }), vnew: () => go({ page: 'version', vDraft: 'new' }),
+  vup: () => go({ page: 'version', vDraft: 'new', vUp: 0.64 }), vedit: () => go({ page: 'version', vDraft: 'edit', vEdit: '1.5.3' }),
   entry: () => go({ screen: 'entry' }), first: () => go({ screen: 'entry', first: true }), norepo: () => go({ screen: 'entry', norepo: true }),
   drag: () => go({ screen: 'entry', drag: true }), picked: () => go({ screen: 'picked' }),
   upload: () => go({ screen: 'upload', up: 0.64 }), verifying: () => go({ screen: 'verifying' }), result: () => go({ screen: 'result' }),
   publishing: () => go({ screen: 'publishing', pubStep: 1 }), done: () => go({ screen: 'done' }),
   confirm: () => go({ screen: 'result', dialog: true }), 'confirm-rot': () => go({ screen: 'result', sc: 'rot', dialog: true }), 'confirm-mand': () => go({ screen: 'result', sc: 'mand', dialog: true }),
 };
-['ok', 'rot', 'mand', 'f-sig', 'f-ver', 'f-exp', 'f-unl', 'f-chg', 'f-root'].forEach(k => { SIMS[k] = () => go({ screen: 'result', sc: k }); });
+['rot', 'mand', 'f-sig', 'f-ver', 'f-exp', 'f-unl', 'f-chg', 'f-root'].forEach(k => { SIMS[k] = () => go({ screen: 'result', sc: k }); });
 SIMS['f-key'] = () => go({ screen: 'picked', sc: 'f-key' });
 function simOn(k) {
-  const sc = s.screen, plain = !s.first && !s.norepo && !s.drag;
+  const sc = s.screen, pub = s.page === 'publish', plain = !s.first && !s.norepo && !s.drag;
+  switch (k) {
+    case 'login': return s.page === 'login';
+    case 'secret': return s.page === 'secret';
+    case 'dash': return s.page === 'dashboard';
+    case 'ver': return s.page === 'version' && !s.vDraft && !s.vLink;
+    case 'vlink': return s.page === 'version' && !!s.vLink;
+    case 'vnew': return s.page === 'version' && s.vDraft === 'new' && !s.vUp;
+    case 'vup': return s.page === 'version' && s.vDraft === 'new' && s.vUp > 0;
+    case 'vedit': return s.page === 'version' && s.vDraft === 'edit';
+  }
+  if (!pub) return false;
   switch (k) {
     case 'entry': return sc === 'entry' && plain;
     case 'first': return sc === 'entry' && s.first;
     case 'norepo': return sc === 'entry' && s.norepo;
     case 'drag': return sc === 'entry' && s.drag;
     case 'picked': return sc === 'picked' && s.sc !== 'f-key';
-    case 'result': return sc === 'result' && !failOf() && !s.dialog;
+    case 'result': return sc === 'result' && s.sc === 'ok' && !s.dialog;
     case 'confirm': return s.dialog && s.sc === 'ok';
     case 'confirm-rot': return s.dialog && s.sc === 'rot';
     case 'confirm-mand': return s.dialog && s.sc === 'mand';
     case 'f-key': return sc === 'picked' && s.sc === 'f-key';
-    default: return k in FAIL || k === 'ok' || k === 'rot' || k === 'mand' ? sc === 'result' && s.sc === k && !s.dialog : sc === k;
+    default: return k in FAIL || k === 'rot' || k === 'mand' ? sc === 'result' && s.sc === k && !s.dialog : sc === k;
   }
 }
-function go(p) {
-  stopTimers();
-  Object.assign(s, BASE, p);
-  // "해 보기" shows the feature, so a hidden feature comes back with the recommended place.
-  if (s.nav === 'none') s.nav = 'menu';
-  if (s.layout === 'none') s.layout = 'steps';
-  if (s.dialog && s.confirm === 'none') s.confirm = 'risky';
-}
+function go(p) { stopTimers(); Object.assign(s, BASE, p); }
 
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · "해 보기"로 화면 바꾸기</p></div>
-    <div class="n-scroll">${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? `<div class="n-sim"><b>해 보기</b>${o.sim.map(([k, l]) => `<button data-sim="${k}" class="${simOn(k) ? 'on' : ''}">${l}</button>`).join('')}</div>` : ''}${o.items.map(([val, nm, dsc, tag]) =>
-      `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · "화면 보기"로 페이지 · 상태 바꾸기</p></div>
+    <div class="n-scroll">
+      <section class="n-item"><h4>화면 보기</h4>${SCREENS.map(([h, list]) => `<div class="n-sim"><b>${h}</b>${list.map(([k, l]) => `<button data-sim="${k}" class="${simOn(k) ? 'on' : ''}">${l}</button>`).join('')}</div>`).join('')}</section>
+      ${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([val, nm, dsc, tag]) =>
+      `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}
+    </div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
   </aside>`;
 }
@@ -824,7 +951,7 @@ function render() {
   if (fk) { const el = document.querySelector(`[data-fk="${fk[0]}"]`); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fk[1], fk[2]); } catch (e) {} } }
 }
 
-// ---------- The flow (buttons in the mock work) ----------
+// ---------- The flows (buttons in the mock work) ----------
 let timers = [];
 const later = (ms, fn) => timers.push(setTimeout(fn, ms));
 function stopTimers() { timers.forEach(clearTimeout); timers.forEach(clearInterval); timers = []; }
@@ -851,50 +978,85 @@ function startPublish() {
   later(1400, () => { s.pubStep = 2; render(); });
   later(2000, () => { s.screen = 'done'; s.scrollTop = true; render(); });
 }
+function startLegacyUpload() {
+  stopTimers();
+  s.vUp = 0.01; render();
+  const t = setInterval(() => {
+    s.vUp = Math.min(1, s.vUp + 0.05); render();
+    if (s.vUp >= 1) { clearInterval(t); later(300, () => { Object.assign(s, { vUp: 0, vDraft: null }); render(); }); }
+  }, 90);
+  timers.push(t);
+}
+function toast(t) { s.toast = t; render(); later(1600, () => { s.toast = ''; render(); }); }
 
 document.addEventListener('click', e => {
   if (e.target.closest('.opt-pop, .notes') || document.body.classList.contains('shift-on')) return;
-  const a = e.target.closest('.adm [data-act]'); if (!a) return;
+  const a = e.target.closest('.adm [data-act]');
+  if (!a) { if (s.vLink && s.page === 'version') { s.vLink = null; render(); } return; }
   const k = a.dataset.act;
-  if (k === 'pick') { stopTimers(); Object.assign(s, { screen: 'picked', drag: false }); render(); }
+  if (k === 'menu') { stopTimers(); Object.assign(s, { page: a.dataset.m, vLink: null, dialog: false, scrollTop: true }); render(); }
+  else if (k === 'logout') { stopTimers(); s.page = 'login'; render(); }
+  else if (k === 'signin') { s.page = 'dashboard'; render(); }
+  else if (k === 'vnew') { s.vDraft = 'new'; s.vUp = 0; render(); }
+  else if (k === 'vedit') { if (!e.target.closest('button')) { Object.assign(s, { vDraft: 'edit', vEdit: a.dataset.v, vLink: null }); render(); } }
+  else if (k === 'vclose') { stopTimers(); Object.assign(s, { vDraft: null, vUp: 0 }); render(); }
+  else if (k === 'vlink') { e.stopPropagation(); s.vLink = s.vLink === a.dataset.v ? null : a.dataset.v; render(); }
+  else if (k === 'vcopy') { s.vLink = null; toast('링크가 복사되었습니다.'); }
+  else if (k === 'vdl') { s.vLink = null; render(); }
+  else if (k === 'vrelease') { if (s.vDraft === 'new') startLegacyUpload(); else { s.vDraft = null; render(); } }
+  else if (k === 'pick') { stopTimers(); Object.assign(s, { screen: 'picked', drag: false }); render(); }
   else if (k === 'repick' || k === 'discard' || k === 'restart') { stopTimers(); Object.assign(s, { screen: 'entry', dialog: false, typed: '', showOld: false, scrollTop: true }); if (failOf() && k !== 'repick') s.sc = 'ok'; render(); }
   else if (k === 'upload') startUpload();
   else if (k === 'cancel') { stopTimers(); s.screen = 'picked'; render(); }
-  else if (k === 'publish') { if (s.confirm === 'none') startPublish(); else { s.dialog = true; s.typed = ''; render(); const el = document.querySelector('[data-fk="type"]'); if (el) el.focus(); } }
+  else if (k === 'publish') { s.dialog = true; s.typed = ''; render(); const el = document.querySelector('[data-fk="type"]'); if (el) el.focus(); }
   else if (k === 'dlg-cancel') { s.dialog = false; s.typed = ''; render(); }
   else if (k === 'dlg-ok') { if (!a.disabled) startPublish(); }
   else if (k === 'fold') { s.showOld = !s.showOld; render(); }
 });
+// Right click on "Sign in" opens the secret page, as in Login.js.
+document.addEventListener('contextmenu', e => { if (e.target.closest('[data-act="signin"]')) { e.preventDefault(); s.page = 'secret'; render(); } });
 document.addEventListener('input', e => {
-  if (e.target.matches('[data-act-in="type"]')) {
+  const k = e.target.dataset.in;
+  if (k === 'type') {
     s.typed = e.target.value;
     const ok = s.typed.trim() === String(repo().ver);
     e.target.classList.toggle('match', ok);
     const b = document.querySelector('[data-act="dlg-ok"]'); if (b) b.disabled = !ok;
-  }
+  } else if (k === 'pw' || k === 'pw2') { s[k] = e.target.value; render(); }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.matches('[data-act-in="type"]')) { const b = document.querySelector('[data-act="dlg-ok"]'); if (b && !b.disabled) startPublish(); }
+  if (e.key === 'Enter' && e.target.matches('[data-in="type"]')) { const b = document.querySelector('[data-act="dlg-ok"]'); if (b && !b.disabled) startPublish(); }
 });
-// Drag a folder over the mock: the drop zone lights up, dropping "picks" repo-32.
-document.addEventListener('dragover', e => { if (s.screen === 'entry' && !s.norepo && featureOn()) { e.preventDefault(); if (!s.drag) { s.drag = true; render(); } } });
+document.addEventListener('dragover', e => { if (s.page === 'publish' && s.screen === 'entry' && !s.norepo) { e.preventDefault(); if (!s.drag) { s.drag = true; render(); } } });
 document.addEventListener('dragleave', e => { if (s.drag && !e.relatedTarget) { s.drag = false; render(); } });
 document.addEventListener('drop', e => { e.preventDefault(); if (s.drag) { s.drag = false; s.screen = 'picked'; render(); } });
 
+// The app's tooltip on [data-tip] (not while Shift shows the pickers).
+const tipEl = document.getElementById('tip');
+let tipT = null;
+const hideTip = () => { clearTimeout(tipT); tipEl.classList.remove('on'); };
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('.adm [data-tip]');
+  hideTip();
+  if (!el || shiftOn) return;
+  tipT = setTimeout(() => {
+    const r = el.getBoundingClientRect();
+    tipEl.textContent = el.dataset.tip; tipEl.classList.add('on');
+    const w = tipEl.offsetWidth;
+    tipEl.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+    tipEl.style.top = (r.bottom + 6) + 'px';
+  }, 350);
+});
+
 // ---------- Shift + hover pickers and the notes ----------
-function choose(o, val) {
-  s[o.key] = val;
-  if (o.key === 'confirm' && val === 'none') s.dialog = false;
-  if (o.key === 'confirm' && val !== 'none' && s.dialog) s.typed = '';
-  render();
-}
+function choose(o, val) { s[o.key] = val; render(); }
 let shiftOn = false;
 function markHot() {
   document.querySelectorAll('.adm .hot').forEach(el => el.classList.remove('hot'));
   document.querySelectorAll('.adm [data-opts]').forEach(el => delete el.dataset.opts);
   OPTS.forEach((o, i) => document.querySelectorAll('.adm').forEach(adm => adm.querySelectorAll(o.at).forEach(el => { if (!el.dataset.opts) el.dataset.opts = i; })));
   if (!shiftOn) return;
-  document.querySelectorAll('.adm button, .adm [data-act], .adm .menu, .adm .vt, .adm input').forEach(el => { if (!el.dataset.opts && !el.disabled && el.dataset.act !== '') el.classList.add('hot'); });
+  document.querySelectorAll('.adm button, .adm [data-act], .adm input, .adm textarea').forEach(el => { if (!el.dataset.opts && !el.disabled && el.dataset.act !== '') el.classList.add('hot'); });
 }
 const optPop = document.getElementById('optpop');
 let optAt = null;
@@ -908,7 +1070,7 @@ function showOpt(el, x, y) {
   optPop.style.top = Math.max(8, Math.min(innerHeight - h - 8, y - 12)) + 'px';
 }
 (() => {
-  const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); markHot(); };
+  const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); if (on) hideTip(); markHot(); };
   document.addEventListener('keydown', e => { if (e.key === 'Shift') setShift(true); if (e.key === 'Escape') { hideOpt(); if (s.dialog) { s.dialog = false; render(); } } });
   document.addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); });
   window.addEventListener('blur', () => setShift(false));
@@ -943,7 +1105,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return '관리자 웹 0.2.0 업데이트 게시 시안 선택 (#68)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return '관리자 웹 0.2.0 시안 2차 선택 (#68, 앱 스타일)\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
