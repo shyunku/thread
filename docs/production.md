@@ -126,6 +126,8 @@ docker rm -f thread-restore-check
    - 업데이트 파일의 진위는 TUF 서명으로 따로 검증되므로, 코드 서명이 없어도 업데이트 보안은 유지된다.
    - 나중에 인증서(유료)를 도입하면, 서명한 뒤 `Get-AuthenticodeSignature <설치파일>`로 확인하고 지문(Thumbprint)을 6.3에 쓴다.
 
+빌드한 설치 파일(사용자가 직접 설치하거나 나눠 줄 배포판)은 저장소 루트의 `release\pc\`에 복사한다. 모바일 AAB/APK는 `release\mobile\`에 둔다. `release/`는 Git에서 제외되어 있다. 빌드 폴더 · 로그 · TUF 작업물은 `.local\release\`에 그대로 둔다.
+
 ### 6.3 TUF 저장소 생성과 검증
 계획 파일과 결과 저장소는 Git에서 제외된 `.local\release\`에 둔다(`plan-N.json`, `repo-N`). `.local`은 Docker 빌드 재료에서도 제외되어 있다. 계획 파일에는 비밀값 없이 경로만 적는다.
 
