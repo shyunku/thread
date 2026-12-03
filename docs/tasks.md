@@ -1,4 +1,4 @@
-# Tasks
+| [108](tasks/0108.md) | shared/cleanup | 26.12.03 17:33 || [114](tasks/0114.md) | desktop/ai | 26.12.03 17:33 |# Tasks
 
 진행 중인 태스크만 이 문서에 둔다. 완료된 태스크는 [완료 기록](tasks_done.md)과 `tasks/done/`으로 이동한다. 번호는 두 목록 전체에서 증가하며 재사용하지 않는다.
 
