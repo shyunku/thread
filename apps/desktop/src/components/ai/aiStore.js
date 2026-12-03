@@ -37,6 +37,8 @@ export const EMPTY_VIEW = Object.freeze({
 });
 let view = EMPTY_VIEW;
 let loading = null;
+// Bumped by resetAiStore: an answer to a request sent before it (the account before) is dropped.
+let generation = 0;
 const listeners = new Set();
 const subscribe = (fn) => {
   listeners.add(fn);
@@ -48,31 +50,45 @@ export function setAiView(next) {
   listeners.forEach((fn) => fn());
 }
 export const aiView = () => view;
-// Back to "not loaded" (tests; a new account).
+// Back to "not loaded" (tests; another account, the lock closed): the screens showing it load it
+// again.
 export function resetAiStore() {
+  generation += 1;
+  const was = view;
   view = EMPTY_VIEW;
   loading = null;
   listeners.forEach((fn) => fn());
+  // Shown but already unloaded (a load the reset dropped): no render reloads it, so it loads here.
+  if (listeners.size && was === EMPTY_VIEW) void loadAiSettings();
 }
+// Asks main for the view (one request at a time); resolves with the view either way.
 export function loadAiSettings() {
   if (!loading) {
-    loading = aiCall("settings").then((data) => { setAiView(data); return view; }, () => view).finally(() => { loading = null; });
+    const gen = generation;
+    const request = aiCall("settings").then((data) => { if (gen === generation) setAiView(data); return view; }, () => view).finally(() => {
+      if (loading === request) loading = null;
+    });
+    loading = request;
   }
   return loading;
 }
-// The view, loaded once and kept current by every answer that carries it.
+// The view, loaded when a screen shows it unloaded (the first time, after a reset) and kept current
+// by every answer that carries it.
 export function useAiSettings() {
+  const current = useSyncExternalStore(subscribe, aiView);
+  const loaded = current.loaded;
   useEffect(() => {
-    if (!view.loaded) void loadAiSettings();
-  }, []);
-  return useSyncExternalStore(subscribe, aiView);
+    if (!loaded) void loadAiSettings();
+  }, [loaded]);
+  return current;
 }
 // patch: { provider?, models?, confirm?, noticeSeen? }. Shown at once; main's answer follows.
 export function saveAiSettings(patch) {
   const before = view;
+  const gen = generation;
   setAiView({ ...view, ...patch, models: { ...view.models, ...(patch.models ?? {}) } });
-  return aiCall("setSettings", patch).then((data) => { setAiView(data); return data; }, (error) => {
-    setAiView(before);
+  return aiCall("setSettings", patch).then((data) => { if (gen === generation) setAiView(data); return data; }, (error) => {
+    if (gen === generation) setAiView(before);
     throw error;
   });
 }

@@ -1129,6 +1129,69 @@ describe("AI mode: adding without the confirm window", () => {
     expect(IpcSender.req.task.deleteTask.mock.calls.map((c) => c[0])).toEqual([adds[0].tid, adds[1].tid]);
   });
 
+  // #114.5 review (U3): the focus stays in the emptied quick add after 바로 추가.
+  test("Ctrl Z in the emptied quick add takes the AI add back; with text in it, it is the field's own undo", async () => {
+    view();
+    await sendAi("다음 주 할 일 두 개");
+    const input = screen.getByRole("textbox", { name: "새 할 일" });
+    input.focus();
+    fireEvent.change(input, { target: { value: "다른 글" } });
+    ctrlZ(input);
+    expect(IpcSender.req.task.deleteTask).not.toHaveBeenCalled();
+    expect(notice()).toHaveTextContent("할 일 2개를 추가했어요");
+    fireEvent.change(input, { target: { value: "" } });
+    ctrlZ(input);
+    expect(IpcSender.req.task.deleteTask).toHaveBeenCalledTimes(2);
+  });
+
+  // #114.5 review (N11): some tasks refused.
+  test("a refused task: 되돌리기 deletes only the added ones; photos the first task did not take are discarded", async () => {
+    const prepare = jest.spyOn(require("../utils/photoImage"), "preparePhoto").mockImplementation(async (file) => ({ name: file.name }));
+    IpcSender.photo = {
+      stage: jest.fn((images, _o, cb) => cb({ success: true, data: images.map((image, i) => ({ photoId: `ai${i}`, stageId: `ai${i}`, state: "deferred", photo: { id: `ai${i}`, name: image.name } })) })),
+      discard: jest.fn((_ids, cb) => cb({ success: true, data: true })),
+    };
+    attach = true;
+    let n = 0;
+    IpcSender.req.task.addTask.mockImplementation((entity, cb) => cb(++n === 1 ? { success: false, data: { code: "X" } } : { success: true, data: [] }));
+    jest.spyOn(Toast, "error").mockImplementation(() => {});
+    const { container } = view();
+    await act(async () => {});
+    const file = new File([new Uint8Array([1])], "a.png", { type: "image/png" });
+    fireEvent.paste(container.querySelector(".tc-quick input"), {
+      clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => file }], getData: () => "" },
+    });
+    await act(async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); });
+    await sendAi("다음 주 할 일 두 개");
+    const adds = IpcSender.req.task.addTask.mock.calls.map((c) => c[0]);
+    expect(adds[0].photos).toEqual([{ stage: "ai0" }]);
+    // The first (with the photo) was refused: the photo is discarded.
+    expect(IpcSender.photo.discard).toHaveBeenCalledWith(["ai0"], expect.any(Function));
+    fireEvent.click(undoButton());
+    expect(IpcSender.req.task.deleteTask.mock.calls.map((c) => c[0])).toEqual([adds[1].tid]);
+    Toast.error.mockRestore();
+    delete IpcSender.photo;
+    prepare.mockRestore();
+  });
+
+  // #114.5 review (U6): the AI settings belong to the account.
+  test("another account loads the AI settings again", async () => {
+    const { aiView } = require("./ai/aiStore");
+    const settings = jest.spyOn(IpcSender.ai, "settings");
+    mockContext = { ...mockContext, syncStatus: { protocolVersion: 3, uid: "u1" } };
+    const { rerender } = view();
+    await act(async () => {});
+    const before = settings.mock.calls.length;
+    expect(aiView().loaded).toBe(true);
+    IpcSender.ai.settings = jest.fn((cb) => cb({ success: true, data: { provider: "anthropic", models: {}, confirm: true, keys: {} } }));
+    mockContext = { ...mockContext, syncStatus: { protocolVersion: 3, uid: "u2" } };
+    rerender(ui());
+    await act(async () => {});
+    expect(before).toBeGreaterThan(0);
+    expect(IpcSender.ai.settings).toHaveBeenCalled();
+    expect(aiView()).toMatchObject({ loaded: true, provider: "anthropic", confirm: true });
+  });
+
   test("one: '…'을 추가했어요; read photos go into it only when 붙이기 is on", async () => {
     attach = true;
     view();

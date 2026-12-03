@@ -9,6 +9,9 @@ export const LEAVE_TIME = 160;
 
 const isEditable = (el) =>
   el instanceof Element && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
+// The quick add field with nothing typed (#114.5): after an AI add the focus stays in it, and Ctrl+Z
+// there has no text to take back, so it reaches that add's notice.
+const isEmptyQuickAdd = (el) => el instanceof HTMLInputElement && el.hasAttribute("data-quick-add") && el.value === "";
 // Ctrl+Z (Meta+Z on macOS); the code also matches the Korean layout.
 const isUndoKey = (event) =>
   (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey &&
@@ -111,15 +114,18 @@ export default function useUndoNotice() {
     end(entry.current);
   }, [cancelWaiting]);
 
-  // Ctrl+Z while it can be undone; text fields keep their own undo, and an open popup, dialog or
-  // modal keeps the keys (an `over` notice: only popups other than the photo windows).
+  // Ctrl+Z while it can be undone; text fields keep their own undo (but an AI add's notice takes it
+  // in the empty quick add field), and an open popup, dialog or modal keeps the keys (an `over`
+  // notice: only popups other than the photo windows).
   const armed = !!notice && notice.canUndo && !notice.leaving;
   const over = !!notice?.over;
+  const kind = notice?.kind ?? null;
   useEffect(() => {
     if (!armed) return undefined;
     const onKey = (event) => {
       if (event.defaultPrevented || event.isComposing || event.repeat || !isUndoKey(event)) return;
-      if (isEditable(event.target) || isEditable(document.activeElement)) return;
+      const field = isEditable(event.target) ? event.target : isEditable(document.activeElement) ? document.activeElement : null;
+      if (field && !(kind === "add" && isEmptyQuickAdd(field))) return;
       if (over) {
         if (openPopupCount() > document.querySelectorAll("[data-photo-layer]").length) return;
       } else if (openPopupCount() > 0 || document.querySelector(".modal.active")) return;
@@ -128,7 +134,7 @@ export default function useUndoNotice() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [armed, over, undo]);
+  }, [armed, over, kind, undo]);
 
   return useMemo(() => ({ notice, show, undo, dismissDone, clear }), [notice, show, undo, dismissDone, clear]);
 }

@@ -124,4 +124,41 @@ test("QR: shown with company, model and expiry; loaded from an image, another ac
   dialog = screen.getByRole("dialog", { name: "QR로 AI 키 불러오기" });
   expect(dialog).toHaveTextContent("✓ AI 키를 불러왔어요.");
   expect(dialog).toHaveTextContent("GPT · gpt-6.2-sol · 이 PC의 이 계정에만 암호화해서 둬요.");
+  // The imported key's check answers (40 ms) here, not in the next test.
+  await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+});
+
+// #114.5 review: Enter in the key field while it checks does not ask again.
+test("Enter in the key field while 확인하는 중 does not check the key again", async () => {
+  let answer;
+  IpcSender.ai.checkKey = (provider, cb) => { calls.push(["check", provider]); state.keys[provider].check = "bad"; answer = () => cb({ success: true, data: view() }); };
+  await page();
+  const field = screen.getByRole("textbox", { name: "OpenAI API 키" });
+  fireEvent.focus(field);
+  fireEvent.change(field, { target: { value: "sk-proj-NEWKEY000000000000abcd" } });
+  await act(async () => { fireEvent.keyDown(field, { key: "Enter" }); });
+  expect(screen.getByText("확인하는 중")).toBeInTheDocument();
+  await act(async () => {
+    fireEvent.keyDown(field, { key: "Enter" });
+    fireEvent.keyDown(field, { key: "Enter" });
+  });
+  expect(calls.filter((c) => c[0] === "check")).toHaveLength(1);
+  await act(async () => { answer(); });
+  expect(screen.getByText("올바르지 않아요")).toBeInTheDocument();
+  expect(calls.filter((c) => c[0] === "check")).toHaveLength(1);
+});
+
+// #114.5 review: the view belongs to the account; opening the settings again shows the current one.
+test("the page loads the view again each time the settings window opens", async () => {
+  const host = document.createElement("div");
+  host.className = "modal active";
+  document.body.appendChild(host);
+  render(<SettingAi />, { container: host });
+  await act(async () => {});
+  expect(screen.getByRole("radio", { name: "GPT" })).toHaveAttribute("aria-checked", "true");
+  await act(async () => { host.className = "modal"; });
+  // Another account signed in while it was closed.
+  state.provider = "anthropic";
+  await act(async () => { host.className = "modal active"; });
+  expect(screen.getByRole("radio", { name: "Claude" })).toHaveAttribute("aria-checked", "true");
 });

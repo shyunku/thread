@@ -10,8 +10,8 @@ import AiNotice from "../ai/AiNotice";
 import { aiCall, aiFailure, aiView, loadAiSettings, nameOf, openAiSettings, PROVIDER_NAMES, saveAiSettings, useAiSettings } from "../ai/aiStore";
 import { aiDrafts, entriesOf } from "../ai/aiTasks";
 import {
-  PHOTO_LIMIT, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState, showPhotoNotice,
-  usePhotoPreview, usePhotoStates,
+  PHOTO_LIMIT, openSettingsPage, pastedPhotoFiles, photoCall, photoErrorText, photoSize, photoState, prepareImages, putPhotoState,
+  showPhotoNotice, usePhotoPreview, usePhotoStates,
 } from "../photo/photoStore";
 import { categoryColor } from "utils/categoryColors";
 import { TODO_MENU_TYPE } from "utils/menuFilters";
@@ -58,42 +58,37 @@ export function buildQuickTask(title, draft, stageIds = []) {
 }
 
 // A pasted photo above the input (#114 mock .qpc.file): 20px thumbnail, the file name, its size and
-// × (사진 빼기). Pressing it opens the viewer.
+// × (사진 빼기). Pressing it opens the viewer. The open button and the × are siblings in the chip's
+// box (no button inside a button).
 function PhotoChip({ id, onOpen, onRemove }) {
   const view = photoState(id);
   const url = usePhotoPreview(id, view?.state);
   const name = view?.photo?.name ?? "사진";
   return (
-    <span
-      className="qpc"
-      role="button"
-      tabIndex={0}
-      aria-label={`사진 크게 보기: ${name}`}
-      onClick={onOpen}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
-        event.preventDefault();
-        onOpen();
-      }}
-    >
-      <span className="th">{url && <img src={url} alt="" draggable={false} />}</span>
-      <span className="nm">{name}</span>
-      {view?.photo?.size > 0 && <span className="sz">{photoSize(view.photo.size)}</span>}
-      <button
-        type="button"
-        className="x"
-        aria-label={`사진 빼기: ${name}`}
-        data-tip="사진 빼기"
-        onClick={(event) => { event.stopPropagation(); onRemove(); }}
-      >
-        <CloseIcon size={11} />
+    <span className="qpc">
+      <button type="button" className="qpc-open" aria-label={`사진 크게 보기: ${name}`} onClick={onOpen}>
+        <span className="th">{url && <img src={url} alt="" draggable={false} />}</span>
+        <span className="nm">{name}</span>
+        {view?.photo?.size > 0 && <span className="sz">{photoSize(view.photo.size)}</span>}
       </button>
+      {onRemove && (
+        <button type="button" className="x" aria-label={`사진 빼기: ${name}`} data-tip="사진 빼기" onClick={onRemove}>
+          <CloseIcon size={11} />
+        </button>
+      )}
     </span>
   );
 }
 
 const composing = (event) => event.nativeEvent?.isComposing || event.keyCode === 229;
 const isModalOpen = () => !!document.querySelector(".modal.active");
+// A task title: at most 500 UTF-16 units (the field's own limit outside AI mode, which allows a
+// longer note), never ending in half an emoji.
+export const TITLE_MAX = 500;
+export function cutTitle(text) {
+  const cut = text.slice(0, TITLE_MAX);
+  return /[\uD800-\uDBFF]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
 
 // The AI mode (#114.5): { on, phase: "idle" | "wait" | "fail" | "confirm", code, failAt, request,
 // result }, kept in the bar's store with the title so it stays across the views.
@@ -196,8 +191,10 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   photosRef.current = photos;
   const preparing = useRef(0);
 
-  // Pasted pictures: decoded here (utils/photoImage), staged in main, then shown as chips.
+  // Pasted pictures: decoded here (utils/photoImage), staged in main, then shown as chips. Like
+  // editing the text, a paste takes a failure's reason away.
   const pastePhotos = async (files) => {
+    setAi((cur) => (cur.phase === "fail" ? { ...cur, phase: "idle", code: null } : cur));
     const room = PHOTO_LIMIT - photosRef.current.length - preparing.current;
     if (room <= 0) {
       Toast.warn(photoErrorText("PHOTO_LIMIT"));
@@ -229,7 +226,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
   // (right away when there is no notice).
   const deleteChip = (id) => {
     const index = photosRef.current.indexOf(id);
-    if (index < 0) return;
+    if (index < 0 || latest.current.ai?.phase === "wait") return;
     setPhotos((list) => list.filter((x) => x !== id));
     const discard = () => photoCall("discard", [id]).catch(() => {});
     const settle = showPhotoNotice({
@@ -340,7 +337,11 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     return () => clearTimeout(timer);
   }, [ai.failAt, ai.phase]);
 
-  const clearBar = () => update((s) => ({ ...s, title: "", draft: defaults, photos: [] }));
+  // After an AI add: the text and the chips start over; of the photos only the request's go (a
+  // paste that finished while the AI read stays for the next one).
+  const clearBar = (used) => update((s) => ({ ...s, title: "", draft: defaults, photos: (s.photos ?? []).filter((id) => !used.includes(id)) }));
+  // The request's photos still in the bar (one deleted from the viewer meanwhile is not added).
+  const stillThere = (ids) => ids.filter((id) => latest.current.photos.includes(id));
   // The AI's tasks into the list. Photos go into the (first) task or are discarded (onAddMany).
   const addAiEntries = (entries, stageIds, attach, withNotice) => {
     if (!entries.length) return;
@@ -357,44 +358,62 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
     aiRun.current = id;
     setAi({ phase: "wait", code: null, request: id, result: null });
     const fresh = loadAiSettings();
+    const fail = (error) => {
+      const code = error?.message || "AI_FAILED";
+      setAi(code === "AI_CANCELLED" ? { phase: "idle", request: null } : { phase: "fail", code, failAt: Date.now(), request: null });
+    };
+    let result, settings;
     try {
-      const result = await aiCall("extract", { text, stageIds }, id);
+      result = await aiCall("extract", { text, stageIds }, id);
       if (aiRun.current !== id) return;
-      const settings = await fresh;
+      settings = await fresh;
+    } catch (error) {
       if (aiRun.current !== id) return;
       aiRun.current = null;
+      fail(error);
+      return;
+    }
+    if (aiRun.current !== id) return;
+    aiRun.current = null;
+    // From here on this request settles whatever happens (a failure shows as one).
+    try {
       const drafts = aiDrafts(result?.tasks, chips, latest.current.categories.map((c) => c.id));
       if (!drafts.length) throw Error("AI_NO_TASK");
-      const attach = settings.attachPhotos === true;
-      if (settings.confirm !== false) {
+      const attach = settings?.attachPhotos === true;
+      if (settings?.confirm !== false) {
         const name = (PROVIDER_NAMES[result.provider] ?? nameOf(settings)).name;
         setAi({ phase: "confirm", request: null, result: { drafts, photos: stageIds, attach, source: [name, result.model].filter(Boolean).join(" · ") } });
         return;
       }
       setAi({ phase: "idle", request: null, result: null });
-      addAiEntries(entriesOf(drafts, buildQuickTask, latest.current.canStar), stageIds, attach, true);
-      clearBar();
+      addAiEntries(entriesOf(drafts, buildQuickTask, latest.current.canStar), stillThere(stageIds), attach, true);
+      clearBar(stageIds);
     } catch (error) {
-      if (aiRun.current !== id) return;
-      aiRun.current = null;
-      const code = error?.message || "AI_FAILED";
-      if (code === "AI_CANCELLED") { setAi({ phase: "idle", request: null }); return; }
-      setAi({ phase: "fail", code, failAt: Date.now(), request: null });
+      fail(error);
     }
   };
   const confirmAdd = (drafts, never) => {
     const result = latest.current.ai.result;
     if (!result) return;
-    addAiEntries(entriesOf(drafts, buildQuickTask, latest.current.canStar), result.photos, result.attach, false);
+    addAiEntries(entriesOf(drafts, buildQuickTask, latest.current.canStar), stillThere(result.photos), result.attach, false);
     if (never) saveAiSettings({ confirm: false }).catch(() => Toast.error("설정을 저장하지 못했어요."));
     setAi({ phase: "idle", result: null });
-    clearBar();
+    clearBar(result.photos);
     inputRef.current?.focus();
   };
   const confirmCancel = () => {
     setAi({ phase: "idle", result: null });
     inputRef.current?.focus();
   };
+  // 설정 > 사진 from the confirm window: it closes first (the text and the photos stay, so Enter
+  // asks again), then the settings open where they can be seen.
+  const confirmPhotoSettings = () => {
+    confirmCancel();
+    openSettingsPage("PHOTO");
+  };
+  // The confirm window's edits, kept with the result in the store: a bar drawn again (a search, a
+  // locked category screen and back) opens them as they were.
+  const confirmEdit = (list) => setAi((cur) => (cur.phase === "confirm" && cur.result ? { ...cur, result: { ...cur.result, drafts: list } } : cur));
 
   const byId = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
   const chosen = (draft.categoryIds ?? []).map((id) => byId[id]).filter(Boolean);
@@ -411,7 +430,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
 
   const add = () => {
     if (ai.on) { void aiAdd(); return; }
-    const text = title.trim();
+    const text = cutTitle(title.trim()).trim();
     if (!text) return;
     onAdd?.(buildQuickTask(text, { ...draft, important: canStar && draft.important, categoryIds: chosen.map((c) => c.id) }, photos));
     update((s) => ({ ...s, title: "", draft: defaults, photos: [] }));
@@ -485,7 +504,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
       {photos.length > 0 && (
         <div className="qa-phline" aria-label="붙인 사진">
           {photos.map((id) => (
-            <PhotoChip key={id} id={id} onOpen={() => setViewing(id)} onRemove={() => dropPhoto(id)} />
+            <PhotoChip key={id} id={id} onOpen={() => setViewing(id)} onRemove={waiting ? null : () => dropPhoto(id)} />
           ))}
         </div>
       )}
@@ -503,6 +522,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
         <input
           ref={inputRef}
           type="text"
+          data-quick-add=""
           aria-label="새 할 일"
           placeholder={ai.on ? "말하듯 적거나 사진을 붙여 넣으세요" : "할 일 추가"}
           value={title}
@@ -617,7 +637,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           items={viewerItems}
           index={Math.max(0, photos.indexOf(viewing))}
           onClose={() => setViewing(null)}
-          onDelete={(item) => deleteChip(item.photoId)}
+          onDelete={waiting ? undefined : (item) => deleteChip(item.photoId)}
         />
       )}
       {notice && (
@@ -636,7 +656,7 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
       {ai.on && ai.phase === "confirm" && ai.result && (
         <AiConfirm
           drafts={ai.result.drafts}
-          photos={ai.result.photos}
+          photos={ai.result.photos.filter((id) => photos.includes(id))}
           attachPhotos={ai.result.attach}
           source={ai.result.source}
           categories={categories}
@@ -645,6 +665,8 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           canStar={canStar}
           onAdd={confirmAdd}
           onCancel={confirmCancel}
+          onChange={confirmEdit}
+          onPhotoSettings={confirmPhotoSettings}
         />
       )}
     </div>

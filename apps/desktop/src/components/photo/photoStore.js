@@ -123,6 +123,9 @@ export function usePhotoCount(taskId, rowPhotos) {
 const PREVIEW_CACHE_MAX = 400;
 const previews = new Map();
 const pending = new Map();
+// Bumped by clearPhotoImages: an answer asked for before it (a secret photo's, before the lock) is
+// not kept.
+let imageGeneration = 0;
 
 export function cachedPreview(photoId) {
   return previews.get(photoId) ?? null;
@@ -133,20 +136,27 @@ export function loadPhotoImage(photoId, variant = "preview") {
   if (variant === "preview" && previews.has(photoId)) return Promise.resolve(previews.get(photoId));
   const key = `${variant}:${photoId}`;
   if (pending.has(key)) return pending.get(key);
+  const generation = imageGeneration;
   const request = photoCall("image", photoId, { variant }).then((info) => {
     if (!info?.url) throw Error("PHOTO_NOT_FOUND");
-    if (variant === "preview" && info.variant === "preview") {
+    if (variant === "preview" && info.variant === "preview" && generation === imageGeneration) {
       previews.set(photoId, info);
       while (previews.size > PREVIEW_CACHE_MAX) previews.delete(previews.keys().next().value);
     }
     return info;
-  }).finally(() => pending.delete(key));
+  }).finally(() => {
+    if (pending.get(key) === request) pending.delete(key);
+  });
   pending.set(key, request);
   return request;
 }
 
+// Drops the cached previews; the requests still out are not kept when they answer, and a new
+// request does not wait for them.
 export function clearPhotoImages() {
+  imageGeneration += 1;
   previews.clear();
+  pending.clear();
 }
 
 // The preview's data URL for a tile or a chip (null while it loads or when it cannot be had).

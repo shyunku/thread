@@ -1,8 +1,8 @@
 import { act, render } from "@testing-library/react";
 import IpcSender from "utils/IpcSender";
 import {
-  pastedPhotoFiles, photoCall, photoErrorText, photoSize, prepareImages, putPhotoState, setPhotoSecretSession, taskQueue,
-  usePhotoCount,
+  cachedPreview, clearPhotoImages, loadPhotoImage, pastedPhotoFiles, photoCall, photoErrorText, photoSize, prepareImages, putPhotoState,
+  setPhotoSecretSession, taskQueue, usePhotoCount,
 } from "./photoStore";
 
 const clipboard = (files, text = "") => ({
@@ -159,4 +159,28 @@ test("the photos go for good once the notice is over without 되돌리기, after
   setPhotoNoticeHandler(null);
   await act(async () => { await deletePhotos([{ taskId: "ed", photoId: "e4" }]); await Promise.resolve(); });
   expect(IpcSender.photo.purge).toHaveBeenCalledWith([{ taskId: "ed", photoId: "e4" }], expect.any(Function));
+});
+
+// #114.5 review: a secret photo's preview asked for before the lock and answered after it.
+test("a preview answered after the lock dropped the cache is not kept, and a new request asks again", async () => {
+  const answers = [];
+  IpcSender.photo = {
+    image: jest.fn((id, options, callback) => {
+      const url = `data:image/jpeg;base64,p${answers.length}`;
+      answers.push(() => callback({ success: true, data: { url, variant: "preview" } }));
+    }),
+  };
+  const before = loadPhotoImage("lockrace");
+  clearPhotoImages(); // the lock
+  const after = loadPhotoImage("lockrace");
+  expect(IpcSender.photo.image).toHaveBeenCalledTimes(2); // not joined to the request before
+  answers[0]();
+  await expect(before).resolves.toMatchObject({ url: "data:image/jpeg;base64,p0" });
+  expect(cachedPreview("lockrace")).toBeNull();
+  answers[1]();
+  await expect(after).resolves.toMatchObject({ url: "data:image/jpeg;base64,p1" });
+  expect(cachedPreview("lockrace")).toMatchObject({ url: "data:image/jpeg;base64,p1" });
+  // Kept: no new request.
+  await loadPhotoImage("lockrace");
+  expect(IpcSender.photo.image).toHaveBeenCalledTimes(2);
 });

@@ -4,9 +4,10 @@ import { Popover } from "../../molecules/pickers";
 import { AlertIcon, ChevIcon, LockIcon, QrIcon, TickIcon } from "../../molecules/pickers/icons";
 import Toast from "../../molecules/Toast";
 import {
-  aiCall, aiSettingsError, PROVIDER_NAMES, PROVIDERS, providerOf, saveAiSettings, setAiView, useAiSettings,
+  aiCall, aiSettingsError, loadAiSettings, PROVIDER_NAMES, PROVIDERS, providerOf, saveAiSettings, setAiView, useAiSettings,
 } from "../../components/ai/aiStore";
 import AiQrDialog from "./AiQrDialog";
+import { useModalOpen } from "./Photo.settings";
 import { Badge, Segmented, SettingsButton, SettingsCard, SettingsPage, SettingsRow, SettingsSection, Skeleton, Toggle } from "./SettingsUI";
 
 const KEY_PLACEHOLDER = { openai: "sk-…", anthropic: "sk-ant-…", google: "AIza…" };
@@ -45,9 +46,15 @@ function ModelMenu({ list, value, onPick, onCustom }) {
 
 // 설정 > AI (#114.5 mock aiPage): the company, its model, its API key (kept encrypted for this PC
 // and this account; the page never sees it, only a masked hint and the check), moving them to
-// another device by QR, and 추가 전에 확인.
+// another device by QR, and 추가 전에 확인. The view loads again each time the page or the settings
+// window opens (another account, a change made on the quick add).
 const SettingAi = () => {
   const view = useAiSettings();
+  const pageRef = useRef(null);
+  const open = useModalOpen(pageRef);
+  useEffect(() => {
+    if (open) void loadAiSettings();
+  }, [open]);
   const provider = providerOf(view);
   const names = PROVIDER_NAMES[provider];
   const list = view.catalog?.[provider] ?? [];
@@ -73,9 +80,12 @@ const SettingAi = () => {
     if (!MODEL_NAME.test(name)) { Toast.error("모델 이름에는 영문, 숫자와 . _ - : / @만 쓸 수 있어요."); return; }
     save({ models: { [provider]: name } });
   };
+  // One check at a time (Enter while 확인하는 중 does nothing).
+  const checking = useRef(false);
   const check = async () => {
     const value = (draftKey ?? "").trim();
-    if (!value && !key.hasKey) return;
+    if (checking.current || key.check === "checking" || view.locked || (!value && !key.hasKey)) return;
+    checking.current = true;
     try {
       let next = view;
       if (value) {
@@ -88,6 +98,8 @@ const SettingAi = () => {
     } catch (error) {
       Toast.error(aiSettingsError(error?.message, "키를 확인하지 못했어요. 다시 해 주세요."));
       aiCall("settings").then(setAiView, () => {});
+    } finally {
+      checking.current = false;
     }
   };
 
@@ -98,7 +110,7 @@ const SettingAi = () => {
 
   return (
     <SettingsPage title="AI" description="할 일 추가 칸의 AI 모드가 쓸 회사와 키를 정해요.">
-      <div className="ai-settings">
+      <div className="ai-settings" ref={pageRef}>
         <SettingsCard>
           <SettingsRow label="회사">
             {view.loaded

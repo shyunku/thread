@@ -5,7 +5,8 @@ import { Provider } from "react-redux";
 import prefsReducer from "store/prefsSlice";
 import IpcSender from "utils/IpcSender";
 import { resetAiStore } from "../ai/aiStore";
-import QuickAdd from "./QuickAdd";
+import { SETTINGS_PAGE_EVENT, setPhotoNoticeHandler } from "../photo/photoStore";
+import QuickAdd, { cutTitle, TITLE_MAX } from "./QuickAdd";
 
 // The quick add's AI mode (#114.5): the chip and Ctrl J, the first-time notice, waiting and Esc,
 // failures, the confirm window and adding without it. IpcSender.ai is a stand-in (no main).
@@ -267,4 +268,186 @@ test("pasted photos go with the note; the confirm window says whether they are a
   fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
   expect(onAddMany.mock.calls[0][1]).toEqual({ stageIds: [ID], attach: true, notice: false });
   rerender(<Provider store={reduxStore}><WithPhoto onAddMany={onAddMany} /></Provider>);
+});
+
+/* ------------------------------ 2.7.0 release review ------------------------------ */
+describe("release review", () => {
+  const A = "a".repeat(32), B = "b".repeat(32);
+  const photoBridge = IpcSender.photo;
+  let pending, setStore;
+  beforeEach(() => {
+    pending = null;
+    extract = jest.fn((input, id, callback) => { pending = () => callback({ success: true, data: { tasks: [ONE], provider: "openai", model: "gpt-6-luna" } }); });
+    IpcSender.photo = {
+      discard: jest.fn((ids, callback) => callback({ success: true, data: true })),
+      image: (id, options, callback) => callback({ success: false, data: { code: "PHOTO_NOT_FOUND" } }),
+      states: (callback) => callback({ success: true, data: [] }),
+      stage: jest.fn((images, options, callback) => callback({ success: true, data: [] })),
+    };
+  });
+  afterEach(() => {
+    IpcSender.photo = photoBridge;
+    setPhotoNoticeHandler(null);
+  });
+  // A bar whose store starts with `photos` (stage ids); setStore changes it from outside.
+  async function withPhotos(photos, props = {}) {
+    function Host(p) {
+      const store = useState({ title: "", draft: NONE, base: NONE, screenKey: JSON.stringify(NONE), photos });
+      setStore = store[1];
+      return <QuickAdd defaults={NONE} categories={cats} store={store} {...p} />;
+    }
+    const onAddMany = jest.fn();
+    const utils = render(<Provider store={configureStore({ reducer: { prefs: prefsReducer } })}><Host onAddMany={onAddMany} {...props} /></Provider>);
+    await act(async () => {});
+    return { ...utils, onAddMany, input: screen.getByRole("textbox", { name: "새 할 일" }) };
+  }
+  const paste = (input, name) => fireEvent.paste(input, {
+    clipboardData: { items: [{ kind: "file", type: "image/png", getAsFile: () => new File([new Uint8Array([1])], name, { type: "image/png" }) }], getData: () => "" },
+  });
+  const flush = () => act(async () => { for (let i = 0; i < 10; i++) await Promise.resolve(); });
+
+  test("U4: while it reads, its photos cannot be deleted (no ×, no 사진 삭제 in the viewer)", async () => {
+    let noticed = false;
+    setPhotoNoticeHandler(() => { noticed = true; return () => {}; });
+    const { input } = await withPhotos([A]);
+    await turnOn();
+    await send(input, "치과");
+    expect(input).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: /^사진 빼기/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^사진 크게 보기/ }));
+    const viewer = screen.getByRole("dialog", { name: /사진 크게 보기/ });
+    expect(within(viewer).queryByRole("button", { name: "사진 삭제" })).toBeNull();
+    fireEvent.click(within(viewer).getByRole("button", { name: "닫기" }));
+    expect(noticed).toBe(false);
+    expect(screen.getAllByRole("button", { name: /^사진 크게 보기/ })).toHaveLength(1);
+    // Answered: the chip can go again.
+    await act(async () => { pending(); });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "취소" }));
+    expect(screen.getByRole("button", { name: /^사진 빼기/ })).toBeInTheDocument();
+  });
+
+  test("U4: a photo no longer in the bar when the tasks are added is not attached (confirm and direct)", async () => {
+    settings.attachPhotos = true;
+    const { input, onAddMany } = await withPhotos([A, B]);
+    await turnOn();
+    await send(input, "치과");
+    await act(async () => { pending(); });
+    // B leaves the bar meanwhile.
+    act(() => setStore((s) => ({ ...s, photos: [A] })));
+    let dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("사진 1장도 할 일에 붙여요");
+    fireEvent.keyDown(dialog, { key: "Enter", ctrlKey: true });
+    expect(onAddMany.mock.calls[0][1]).toEqual({ stageIds: [A], attach: true, notice: false });
+    // Without the confirm window: the photo leaves while it reads.
+    settings.confirm = false; // each request reads the settings again
+    act(() => setStore((s) => ({ ...s, photos: [A, B] })));
+    await send(input, "치과 다시");
+    act(() => setStore((s) => ({ ...s, photos: [B] })));
+    await act(async () => { pending(); });
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(onAddMany.mock.calls[1][1]).toEqual({ stageIds: [B], attach: true, notice: true });
+  });
+
+  test("U5: a paste that finished while it read stays in the bar for the next one and is not discarded", async () => {
+    const prepare = jest.spyOn(require("utils/photoImage"), "preparePhoto").mockImplementation(async (file) => ({ name: file.name }));
+    const { input, onAddMany } = await withPhotos([A]);
+    await turnOn();
+    let release;
+    IpcSender.photo.stage = jest.fn((images, options, callback) => {
+      release = () => callback({ success: true, data: [{ photoId: B, stageId: B, state: "deferred", photo: { id: B, name: "late.png" } }] });
+    });
+    paste(input, "late.png");
+    fireEvent.change(input, { target: { value: "치과" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await flush();
+    expect(extract.mock.calls[0][0]).toEqual({ text: "치과", stageIds: [A] });
+    await act(async () => { release(); });
+    expect(screen.getByRole("button", { name: "사진 크게 보기: late.png" })).toBeInTheDocument();
+    await act(async () => { pending(); });
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Enter", ctrlKey: true });
+    expect(onAddMany.mock.calls[0][1].stageIds).toEqual([A]);
+    // The request's photo left the bar; the late one stays, not discarded.
+    expect(screen.getAllByRole("button", { name: /^사진 크게 보기/ }).map((b) => b.getAttribute("aria-label"))).toEqual(["사진 크게 보기: late.png"]);
+    expect(IpcSender.photo.discard).not.toHaveBeenCalled();
+    expect(input).toHaveValue("");
+    prepare.mockRestore();
+  });
+
+  test("N9: a failure after the answer (no task in it) settles as a failure, not 해석하는 중", async () => {
+    extract = jest.fn((input, id, callback) => callback({ success: true, data: { tasks: [], provider: "openai", model: "gpt-6-luna" } }));
+    const { input } = await setup();
+    await turnOn();
+    await send(input, "치과");
+    expect(screen.getByRole("alert")).toHaveTextContent("할 일로 볼 내용이 없어요");
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(input).not.toHaveAttribute("readonly");
+    expect(input).toHaveValue("치과");
+  });
+
+  test("N10: a pasted photo takes a failure's reason away", async () => {
+    const prepare = jest.spyOn(require("utils/photoImage"), "preparePhoto").mockImplementation(async (file) => ({ name: file.name }));
+    IpcSender.photo.stage = jest.fn((images, options, callback) => callback({ success: true, data: [{ photoId: B, stageId: B, state: "deferred", photo: { id: B, name: "p.png" } }] }));
+    extract = jest.fn((input, id, callback) => callback({ success: false, data: { code: "AI_KEY_INVALID" } }));
+    const { container, input } = await setup();
+    await turnOn();
+    await send(input, "치과");
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    paste(input, "p.png");
+    await flush();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(container.querySelector(".tc-quick")).not.toHaveClass("fail");
+    prepare.mockRestore();
+  });
+
+  test("U8: a long AI note added after AI mode is off is cut to 500 (not half an emoji)", async () => {
+    const { input, onAdd } = await setup();
+    await turnOn();
+    fireEvent.change(input, { target: { value: "가".repeat(1500) } });
+    await turnOn(); // off
+    expect(input).toHaveAttribute("maxlength", "500");
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(onAdd.mock.calls[0][0].title).toBe("가".repeat(TITLE_MAX));
+    expect(cutTitle("a".repeat(499) + "😀")).toBe("a".repeat(499));
+    expect(cutTitle("짧은 제목")).toBe("짧은 제목");
+  });
+
+  test("U7: the confirm window's edits survive the bar being drawn again (a search, the lock)", async () => {
+    let shown;
+    function Host(props) {
+      const store = useState(null);
+      const [on, setOn] = useState(true);
+      shown = setOn;
+      return on ? <QuickAdd defaults={NONE} categories={cats} store={store} {...props} /> : null;
+    }
+    render(<Provider store={configureStore({ reducer: { prefs: prefsReducer } })}><Host onAddMany={jest.fn()} /></Provider>);
+    await act(async () => {});
+    await turnOn();
+    const input = screen.getByRole("textbox", { name: "새 할 일" });
+    await send(input, "치과");
+    await act(async () => { pending(); });
+    const title = within(screen.getByRole("dialog")).getByRole("textbox", { name: "할 일 이름" });
+    fireEvent.change(title, { target: { value: "치과 정기 검진 (고침)" } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "중요" }));
+    act(() => shown(false));
+    act(() => shown(true));
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByRole("textbox", { name: "할 일 이름" })).toHaveValue("치과 정기 검진 (고침)");
+    expect(within(dialog).getByRole("button", { name: "중요" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("U1: 설정 > 사진 closes the confirm window (the note and photos stay) and opens the settings", async () => {
+    const pages = [];
+    const onPage = (event) => pages.push(event.detail.page);
+    window.addEventListener(SETTINGS_PAGE_EVENT, onPage);
+    const { input } = await withPhotos([A]);
+    await turnOn();
+    await send(input, "치과");
+    await act(async () => { pending(); });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "설정 > 사진" }));
+    expect(pages).toEqual(["PHOTO"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(input).toHaveValue("치과");
+    expect(screen.getAllByRole("button", { name: /^사진 크게 보기/ })).toHaveLength(1);
+    window.removeEventListener(SETTINGS_PAGE_EVENT, onPage);
+  });
 });

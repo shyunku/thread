@@ -28,6 +28,7 @@ import ListHeader from "./list/ListHeader";
 import RightPanel, { PanelOpenButton } from "./panel/RightPanel";
 import { PickedDayContext, startOfDay } from "./panel/pickedDay";
 import QuickAdd, { quickAddDefaults } from "./list/QuickAdd";
+import { resetAiStore } from "./ai/aiStore";
 import { OPEN_TASK_EVENT, photoCall, refreshPhotoStates, setPhotoNoticeHandler, setPhotoTaskLookup, startPhotoStates } from "./photo/photoStore";
 import { searchSections, storedOrder } from "./list/listModel";
 import { TaskSelectionContext } from "./list/taskSelection";
@@ -339,7 +340,10 @@ const TodoContent = ({ children }) => {
     // secretOf reads `current`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [secretUnlocked, clearNotice]);
-  useEffect(() => IpcSender.vault?.onLocked?.(null, () => clearNotice()), [clearNotice]);
+  useEffect(() => IpcSender.vault?.onLocked?.(null, () => {
+    clearNotice();
+    resetAiStore();
+  }), [clearNotice]);
   // Deleted photos (#114, photoStore.deletePhotos) use this notice too, from the detail, the viewer
   // and 설정 > 사진 > 모든 사진 (over those windows).
   useEffect(() => {
@@ -350,6 +354,8 @@ const TodoContent = ({ children }) => {
   }, [showNotice]);
   const accountKey = syncStatus?.uid ?? null;
   useEffect(() => () => clearNotice(), [accountKey, clearNotice]);
+  // The AI settings (#114.5) belong to the account: another one (or a new sign-in) loads them again.
+  useEffect(() => { resetAiStore(); }, [accountKey]);
   // A deleted task that was selected is selected again once its restore shows (it has a new id),
   // unless another task was selected meanwhile.
   const [reselect, setReselect] = useState(null);
@@ -386,26 +392,28 @@ const TodoContent = ({ children }) => {
   }, []);
 
   // The quick add's AI mode (#114.5): the tasks it found, each with its subtasks (created in order
-  // after the task). attach: the staged photos go into the first task, else they are discarded
-  // once the tasks are sent. notice: the undo notice ("'…'을 추가했어요", "할 일 N개를 추가했어요")
-  // whose 되돌리기 deletes the tasks just added.
+  // after the task). attach: the staged photos go into the first task, else (or when that task was
+  // not added) they are discarded once the tasks are answered. notice: the undo notice ("'…'을
+  // 추가했어요", "할 일 N개를 추가했어요") whose 되돌리기 deletes the tasks that were added.
   const onAddMany = useCallback((entries, { stageIds = [], attach = false, notice = false } = {}) => {
     const list = (entries ?? []).filter((e) => e?.task instanceof Task);
     if (!list.length) return;
     if (attach && stageIds.length) list[0].task.photos = stageIds.map((stage) => ({ stage }));
     const tids = list.map((e) => e.task.id);
     const hidden = list.some((e) => (secretFilterRef.current ? !secretFilterRef.current(e.task) : false));
-    let left = list.length, added = 0;
+    let left = list.length;
+    const created = []; // the tasks main added (an undo deletes only these)
     const settle = notice ? showNotice({
       kind: "add", name: list[0].task.title, count: list.length, target: { tid: tids[0] },
       secret: list.some((e) => isSecretTask(e.task, current.current.categories)),
-      undo: () => tids.forEach((tid) => IpcSender.req.task.deleteTask(tid, undoFailed)),
+      undo: () => created.forEach((tid) => IpcSender.req.task.deleteTask(tid, undoFailed)),
     }) : null;
     const done = () => {
       if (--left > 0) return;
-      settle?.(added > 0);
-      if (!attach && stageIds.length) photoCall("discard", stageIds).catch(() => {});
-      if (added > 0 && hidden) Toast.info("비밀 카테고리 할 일은 잠금을 풀면 보여요.");
+      settle?.(created.length > 0);
+      // Photos no task took: not attached, or the first task was refused.
+      if (stageIds.length && (!attach || !created.includes(tids[0]))) photoCall("discard", stageIds).catch(() => {});
+      if (created.length > 0 && hidden) Toast.info("비밀 카테고리 할 일은 잠금을 풀면 보여요.");
     };
     list.forEach(({ task, subtasks }) => {
       IpcSender.req.task.addTask(task.toEntity(), (reply = {}) => {
@@ -414,7 +422,7 @@ const TodoContent = ({ children }) => {
           done();
           return;
         }
-        added++;
+        created.push(task.id);
         // Subtasks in the given order: increasing created_at keeps it.
         const at = Date.now();
         subtasks.forEach((title, i) => {

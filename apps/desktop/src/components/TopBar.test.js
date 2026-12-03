@@ -50,3 +50,19 @@ test("the maximize button shows the window's real state and main toggles it",()=
  expect(screen.getByRole("button",{name:"최대화"})).toBeInTheDocument();
  view.unmount();
 });
+
+// #114.5 review: the AI confirm window keeps Ctrl K (a search would draw the quick add again).
+test("Ctrl K goes to the search, but not while a window that keeps the search out is open",()=>{
+ IpcSender.releaseAlerts.get.mockImplementation(receive=>receive({success:true,data:null}));
+ const view=render(<TopBar/>);
+ const search=screen.getByRole("textbox",{name:"현재 카테고리에서 할 일 검색"});
+ const blocker=document.createElement("div");blocker.setAttribute("data-blocks-search","");
+ const inside=document.createElement("button");blocker.appendChild(inside);document.body.appendChild(blocker);
+ inside.focus();
+ fireEvent.keyDown(window,{key:"k",ctrlKey:true});
+ expect(document.activeElement).toBe(inside);
+ blocker.remove();
+ fireEvent.keyDown(window,{key:"k",ctrlKey:true});
+ expect(document.activeElement).toBe(search);
+ view.unmount();
+});

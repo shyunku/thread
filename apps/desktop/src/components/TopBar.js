@@ -31,6 +31,8 @@ const TopBar = ({ searchQuery = "", setSearchQuery }) => {
     const onKeyDown = (event) => {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
         event.preventDefault();
+        // A window that keeps the search out (the AI confirm window) stays where it is.
+        if (document.querySelector("[data-blocks-search]")) return;
         searchRef.current?.focus();
       }
     };

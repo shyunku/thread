@@ -141,11 +141,21 @@
     background: #161a21;
     font-size: 12px;
     line-height: 1;
-    cursor: zoom-in;
-    outline: none;
     transition: border-color .12s;
     &:hover { border-color: #414a5b; }
-    &:focus-visible { box-shadow: 0 0 0 2px #6294ff80; }
+    &:has(.qpc-open:focus-visible) { box-shadow: 0 0 0 2px #6294ff80; }
+    // The thumbnail, the name and the size are the button that opens the viewer; the × is its
+    // sibling (no button inside a button).
+    .qpc-open {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      min-width: 0;
+      height: 100%;
+      background: transparent;
+      cursor: zoom-in;
+      outline: none;
+    }
     .th {
       width: 20px;
       height: 20px;

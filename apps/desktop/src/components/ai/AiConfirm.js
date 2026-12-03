@@ -1,7 +1,7 @@
 import "./AiConfirm.scss";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CategoryPicker, DatePicker, POPOVER_Z, RepeatPicker, stopEvents, trapTab, usePopupLayer } from "molecules/pickers";
+import { CategoryPicker, DatePicker, POPOVER_Z, RepeatPicker, openPopupCount, stopEvents, trapTab, usePopupLayer } from "molecules/pickers";
 import {
   CalendarIcon, CheckIcon, CloseIcon, MemoIcon, PencilIcon, PlusIcon, RepeatIcon, ShieldIcon, SparkIcon, StarIcon, SubtaskIcon, UpIcon,
 } from "molecules/pickers/icons";
@@ -58,9 +58,12 @@ function MemoBox({ value, onChange, autoFocus }) {
 // only while unlocked as the pickers offer them), 하위 할 일 and 메모 folded with a one-line
 // preview. The photo line says whether the read photos go into the task (설정 > 사진 "AI가 읽은
 // 사진도 붙이기"); with several tasks they go into the first included one.
-// Ctrl Enter (anywhere) and Enter in a title add; Esc, 취소, × and a press on the backdrop cancel.
-// onAdd(drafts, never): the edited drafts and "다시 보지 않기".
-export default function AiConfirm({ drafts, photos = [], attachPhotos = false, source = "", categories = [], onCreateCategory, timeFormat, canStar = true, onAdd, onCancel }) {
+// Ctrl Enter (anywhere) and Enter in a title add; Esc, 취소, × and a press on the backdrop cancel
+// (with a picker open, Esc and that press close only the picker).
+// onAdd(drafts, never): the edited drafts and "다시 보지 않기". onChange(drafts): every edit, so the
+// caller can keep them (a window drawn again starts from `drafts`). onPhotoSettings(): 설정 > 사진
+// (the caller closes the window first; without it the window closes itself and opens the settings).
+export default function AiConfirm({ drafts, photos = [], attachPhotos = false, source = "", categories = [], onCreateCategory, timeFormat, canStar = true, onAdd, onCancel, onChange, onPhotoSettings }) {
   const prefTf = useTimeFormat(), df = useDateFormat();
   const tf = timeFormat === "24" || timeFormat === "12" ? timeFormat : prefTf;
   const [list, setList] = useState(() => drafts.map((d) => ({ ...d, subtasks: [...d.subtasks], categoryIds: [...d.categoryIds] })));
@@ -76,6 +79,16 @@ export default function AiConfirm({ drafts, photos = [], attachPhotos = false, s
   const titleRef = useRef(null);
   const [now] = useState(() => Date.now());
   usePopupLayer(wrapRef, { onEscape: () => onCancel?.(), zBase: POPOVER_Z });
+  const pickRef = useRef(null);
+  pickRef.current = pick;
+  // Every edit goes back to the caller.
+  const changeRef = useRef(onChange);
+  changeRef.current = onChange;
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    changeRef.current?.(list);
+  }, [list]);
   const byId = useMemo(() => Object.fromEntries(categories.map((c) => [c.id, c])), [categories]);
 
   // The open row's title takes focus (the one task at once; a row of several when it opens).
@@ -282,13 +295,17 @@ export default function AiConfirm({ drafts, photos = [], attachPhotos = false, s
       </>
     );
   };
+  // A collapsed row: its checkbox and, beside it, the button that opens its editor (the text and
+  // the pencil). A press anywhere else on the row opens it too.
+  const openRow = (i) => { closePick(); setOpen(i); };
   const collapsed = (d, i) => (
-    <div className={"aic-row" + (d.on ? "" : " off")} key={d.key} role="button" tabIndex={0} aria-label={`고치기: ${d.title}`}
-      onClick={() => { closePick(); setOpen(i); }}
-      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); setOpen(i); } }}>
+    <div className={"aic-row" + (d.on ? "" : " off")} key={d.key}
+      onClick={(e) => { if (!e.target.closest?.(".pk-cbx, .aic-open")) openRow(i); }}>
       {check(d, i)}
-      <div className="aic-tx"><div className="aic-t">{d.title || "할 일 이름"}</div><div className="aic-meta">{meta(d)}</div></div>
-      <span className="aic-pen" aria-hidden="true"><PencilIcon /></span>
+      <button type="button" className="aic-open" aria-label={`고치기: ${d.title}`} onClick={() => openRow(i)}>
+        <span className="aic-tx"><span className="aic-t">{d.title || "할 일 이름"}</span><span className="aic-meta">{meta(d)}</span></span>
+        <span className="aic-pen" aria-hidden="true"><PencilIcon /></span>
+      </button>
     </div>
   );
 
@@ -302,7 +319,13 @@ export default function AiConfirm({ drafts, photos = [], attachPhotos = false, s
     <div
       ref={wrapRef}
       className="main-scope no-auto-hover aic-scrim"
-      {...stopEvents({ onMouseDown: (e) => { if (e.target === e.currentTarget) onCancel?.(); } })}
+      data-blocks-search=""
+      {...stopEvents({ onMouseDown: (e) => {
+        if (e.target !== e.currentTarget) return;
+        // A picker open: this press closes it (the picker sees it as outside), not the window.
+        if (pickRef.current || openPopupCount() > 1) return;
+        onCancel?.();
+      } })}
     >
       <div
         ref={boxRef}
@@ -329,7 +352,10 @@ export default function AiConfirm({ drafts, photos = [], attachPhotos = false, s
           <div className="aic-phl">
             {photos.slice(0, 3).map((id) => <Thumb key={id} id={id} />)}
             <span>{photoText}</span>
-            <button type="button" className="lnk" onClick={() => openSettingsPage("PHOTO")}>설정 &gt; 사진</button>
+            <button type="button" className="lnk" onClick={() => {
+              if (onPhotoSettings) onPhotoSettings();
+              else { onCancel?.(); openSettingsPage("PHOTO"); }
+            }}>설정 &gt; 사진</button>
           </div>
         )}
         <div className="aic-f">

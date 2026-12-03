@@ -31,8 +31,8 @@ export function usageLine(usage) {
 }
 
 // Whether the settings window holding `ref` is open (it stays mounted while closed): the gallery
-// closes with it, and the numbers load again when it opens.
-function useModalOpen(ref) {
+// closes with it, and the numbers load again when it opens (설정 > AI: its view loads again).
+export function useModalOpen(ref) {
   const [open, setOpen] = useState(true);
   useEffect(() => {
     const modal = ref.current?.closest(".modal");
