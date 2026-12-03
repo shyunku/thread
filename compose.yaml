@@ -88,11 +88,19 @@ services:
       DB_PASSWORD: ${MYSQL_PASSWORD:-thread-dev-password}
       DB_PORT: 3306
       APP_SERVER_ENTRY: http://app-server:4033
+      TUF_PUBLISH_DIR: /workspace/service/tuf-publish
+      TUF_UPLOAD_DIR: /workspace/service/tuf-uploads
+      TUF_UPLOAD_MAX_BYTES: ${TUF_UPLOAD_MAX_BYTES:-4294967296}
     ports:
       - "127.0.0.1:${RMS_PORT:-4034}:4034"
     volumes:
       - rms-releases:/workspace/service/releases
+      # /tuf/ serves this read-only mount. Only the verify + publish code (#68, admin upload and
+      # scripts/publishTuf.js) writes, through the writable mount of the same volume below.
       - rms-tuf:/workspace/service/tuf-repository:ro
+      - rms-tuf:/workspace/service/tuf-publish
+      # Unverified admin uploads stay off the published volume.
+      - rms-tuf-uploads:/workspace/service/tuf-uploads
     depends_on:
       mysql:
         condition: service_healthy
@@ -134,3 +142,4 @@ volumes:
   api-blobs:
   rms-releases:
   rms-tuf:
+  rms-tuf-uploads:

@@ -1,12 +1,8 @@
 // Read-only publication preflight. Never uploads artifacts or reads private keys.
-const fs = require('node:fs');
 const path = require('node:path');
-const { createRequire } = require('node:module');
-const { Readable } = require('node:stream');
 const { execFileSync } = require('node:child_process');
-const tufRequire = createRequire(require.resolve('tuf-js'));
-const { TrustedMetadataStore } = tufRequire('./store');
-const { verifyRootBytes } = require('./updateTrustRoot.cjs');
+// The repository rules are shared with RMS, which runs the same check before it publishes.
+const { verifyRepository, directoryView, readRegular } = require('./tufRepositoryRules.cjs');
 
 function check(ok, code) { if (!ok) throw Error(code); }
 
@@ -31,79 +27,20 @@ function verifyAuthenticode(file, thumbprint) {
   check(info.timestamped === true, 'AUTHENTICODE_NOT_TIMESTAMPED');
   return info;
 }
-function readRegular(file, limit) {
-  const stat = fs.lstatSync(file);
-  check(stat.isFile() && stat.size > 0 && stat.size <= limit, 'INVALID_PUBLIC_ARTIFACT');
-  return fs.readFileSync(file);
-}
-function safeTarget(root, name) {
-  check(typeof name === 'string' && !name.includes('\\') && !name.startsWith('/') &&
-    name.split('/').every(part => part && part !== '.' && part !== '..'), 'INVALID_TARGET_PATH');
-  const target = path.resolve(root, 'targets', ...name.split('/'));
-  check(target.startsWith(path.resolve(root, 'targets') + path.sep), 'INVALID_TARGET_PATH');
-  const targetRoot = fs.realpathSync(path.resolve(root, 'targets'));
-  check(fs.realpathSync(target).startsWith(targetRoot + path.sep), 'INVALID_TARGET_PATH');
-  return target;
-}
 
 async function verifyUpdateRepository(repository, appRootFile, { authenticode } = {}) {
-  const rootBytes = readRegular(path.join(repository, 'metadata/root.json'), 1024 * 1024);
-  const root = verifyRootBytes(rootBytes);
-  // Every root version from 1 must chain to the latest, so any installed app root can follow it.
-  const chain = [];
-  for (let version = 1; version <= root.version; version++) {
-    const file = path.join(repository, `metadata/${version}.root.json`);
-    check(fs.existsSync(file), 'ROOT_HISTORY_MISSING');
-    chain.push(readRegular(file, 1024 * 1024));
-    verifyRootBytes(chain.at(-1), { allowExpired: version < root.version });
-  }
-  check(rootBytes.equals(chain.at(-1)), 'VERSIONED_ROOT_MISMATCH');
-  const walker = new TrustedMetadataStore(chain[0]);
-  for (const bytes of chain.slice(1)) walker.updateRoot(bytes);
+  const view = directoryView(repository);
+  const verified = await verifyRepository(view);
   const appRootBytes = readRegular(appRootFile, 1024 * 1024);
-  check(chain.some(bytes => bytes.equals(appRootBytes)), 'APP_ROOT_MISMATCH');
-  const store = new TrustedMetadataStore(rootBytes);
-  const timestamp = readRegular(path.join(repository, 'metadata/timestamp.json'), 1024 * 1024);
-  const snapshot = readRegular(path.join(repository, 'metadata/snapshot.json'), 1024 * 1024);
-  const targets = readRegular(path.join(repository, 'metadata/targets.json'), 1024 * 1024);
-  store.updateTimestamp(timestamp);
-  store.updateSnapshot(snapshot);
-  store.updateDelegatedTargets(targets, 'targets', 'root');
-  const entries = store.targets.signed.targets;
-  check(entries['releases.json'], 'RELEASE_CATALOG_MISSING');
-  const catalogBytes = readRegular(safeTarget(repository, 'releases.json'), 128 * 1024);
-  await entries['releases.json'].verify(Readable.from([catalogBytes]));
-  const catalog = JSON.parse(catalogBytes);
-  check(catalog?.schema === 1 && Array.isArray(catalog.releases) &&
-    catalog.releases.length > 0 && catalog.releases.length <= 512, 'INVALID_RELEASE_CATALOG');
-  const expected = new Set(['releases.json']);
-  for (const row of catalog.releases) {
-    check(row && ['win', 'mac'].includes(row.platform) &&
-      ['ia32', 'x64', 'arm64', 'universal'].includes(row.arch) &&
-      /^[0-9A-Za-z.+-]+$/.test(row.version), 'INVALID_RELEASE_CATALOG');
-    const name = `${row.platform}/${row.arch}/${row.version}/${row.platform === 'win' ? 'installer.exe' : 'installer.dmg'}`;
-    const info = entries[name];
-    check(info?.custom?.thread?.schema === 1 && info.custom.thread.platform === row.platform &&
-      info.custom.thread.arch === row.arch && info.custom.thread.version === row.version &&
-      typeof info.custom.thread.mandatory === 'boolean' && !expected.has(name),
-      'INVALID_RELEASE_TARGET');
-    expected.add(name);
-  }
-  check(Object.keys(entries).length === expected.size &&
-    Object.keys(entries).every(name => expected.has(name)), 'UNLISTED_TARGET');
-  for (const name of expected) {
-    const file = safeTarget(repository, name);
-    const stat = fs.lstatSync(file);
-    check(stat.isFile() && stat.size > 0 && stat.size <= 2 * 1024 ** 3,
-      'INVALID_PUBLIC_ARTIFACT');
-    await entries[name].verify(fs.createReadStream(file));
-    if (authenticode && name.endsWith('/installer.exe')) verifyAuthenticode(file, authenticode);
-  }
+  check(verified.chain.some(bytes => bytes.equals(appRootBytes)), 'APP_ROOT_MISMATCH');
+  if (authenticode)
+    for (const name of verified.releases.keys())
+      if (name.endsWith('/installer.exe')) verifyAuthenticode(view.file(`targets/${name}`), authenticode);
   const ready = JSON.parse(readRegular(path.join(repository, 'READY'), 1024));
-  check(ready.schema === 1 && ready.releases === catalog.releases.length &&
-    ready.version === store.targets.signed.version, 'REPOSITORY_NOT_READY');
-  const windows = catalog.releases.filter(row => row.platform === 'win').length;
-  return { rootSha256: root.sha256, metadataVersion: ready.version, releases: ready.releases,
+  check(ready.schema === 1 && ready.releases === verified.releases.size &&
+    ready.version === verified.versions.targets, 'REPOSITORY_NOT_READY');
+  const windows = [...verified.releases.values()].filter(row => row.platform === 'win').length;
+  return { rootSha256: verified.root.sha256, metadataVersion: ready.version, releases: ready.releases,
     windowsReleases: windows, authenticodeVerified: authenticode ? windows : 0 };
 }
 

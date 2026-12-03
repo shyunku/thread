@@ -9,35 +9,13 @@ const models = tufRequire('@tufjs/models');
 const { TrustedMetadataStore } = tufRequire('./store');
 const { ROLES, RELEASE_ROLES, MIN_PASSPHRASE_BYTES, promptSecret, newPassphrase, loadEncryptedKey,
   generatePassphrase, writeReleasePassphrases, loadReleasePassphrases } = require('./updateSigningSecrets.cjs');
+// Root policy is shared with RMS (verify + publish); see tufRepositoryRules.cjs.
+const { verifyRootBytes } = require('./tufRepositoryRules.cjs');
 
 const PASSPHRASE_FILE = 'release-passphrases.json';
 const keyFile = role => `${role}.pem`;
 
 function check(ok, code) { if (!ok) throw Error(code); }
-
-// Intermediate roots in a published chain may be expired; the latest one must not be.
-function verifyRootBytes(bytes, { allowExpired = false } = {}) {
-  check(bytes.length > 0 && bytes.length <= 1024 * 1024, 'INVALID_ROOT_SIZE');
-  const raw = JSON.parse(bytes.toString('utf8'));
-  check(raw?.signed?._type === 'root' && Number.isSafeInteger(raw.signed.version) &&
-    raw.signed.version > 0, 'INVALID_ROOT_METADATA');
-  check(raw.signed.consistent_snapshot === false &&
-    (allowExpired || Date.parse(raw.signed.expires) > Date.now()), 'INVALID_ROOT_POLICY');
-  const ids = [];
-  for (const role of ROLES) {
-    const assigned = raw.signed.roles?.[role];
-    check(assigned?.threshold === 1 && assigned.keyids?.length === 1, 'INVALID_ROOT_ROLE');
-    const id = assigned.keyids[0], key = raw.signed.keys?.[id];
-    check(key?.keytype === 'ed25519' && key.scheme === 'ed25519' &&
-      /^[0-9a-f]{64}$/.test(key.keyval?.public), 'INVALID_ROOT_KEY');
-    ids.push(id);
-  }
-  check(new Set(ids).size === ROLES.length, 'ROOT_ROLE_KEYS_MUST_DIFFER');
-  const root = models.Metadata.fromJSON('root', raw);
-  root.verifyDelegate('root', root);
-  return { version: raw.signed.version, expires: raw.signed.expires,
-    sha256: crypto.createHash('sha256').update(bytes).digest('hex') };
-}
 
 function checkRootExpiry(expires) {
   check(typeof expires === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(expires) &&

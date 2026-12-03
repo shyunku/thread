@@ -1,8 +1,10 @@
 const resolver = require("../utils/expressResolver");
 
-function createAdminAccess({ axios, apiEntry }) {
+// protectReads: also require the admin session for GET/HEAD (the TUF publish API has no public reads).
+function createAdminAccess({ axios, apiEntry, protectReads = false }) {
   return async (req, res, next) => {
-    if (req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS") return next();
+    if (req.method === "OPTIONS") return next();
+    if (!protectReads && (req.method === "GET" || req.method === "HEAD")) return next();
     try {
       const authorization = req.get("Authorization");
       if (!authorization || !/^Bearer\s+\S+$/i.test(authorization)) return resolver.fail(res, 401);

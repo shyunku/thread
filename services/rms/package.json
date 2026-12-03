@@ -8,12 +8,14 @@
     "start": "node main.js",
     "test:chunk-upload": "node src/modules/chunkUpload.test.js",
     "test:release-alerts": "node src/modules/releaseAlerts.test.js",
-    "test:tuf": "node src/routers/tuf.test.js"
+    "test:tuf": "node src/routers/tuf.test.js",
+    "test:tuf-publish": "node --test src/modules/tufRepositoryRules.test.js src/modules/tufPublish.test.js src/routers/adminTuf.test.js"
   },
   "author": "",
   "license": "MIT",
   "dependencies": {
     "axios": "0.25.0",
+    "compare-versions": "6.0.0-rc.1",
     "connect-busboy": "1.0.0",
     "cors": "2.8.5",
     "dateformat": "4.5.1",
@@ -24,6 +26,7 @@
     "public-ip": "4.0.4",
     "query-string": "7.1.0",
     "sha256": "0.2.0",
+    "tuf-js": "6.0.0",
     "uuid": "8.3.2"
   }
 }

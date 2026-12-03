@@ -8,5 +8,8 @@
 !services/rms/main.js
 !services/rms/src/
 !services/rms/src/**
+!services/rms/scripts/
+!services/rms/scripts/**
+**/node_modules
 **/.env
 **/.env.*

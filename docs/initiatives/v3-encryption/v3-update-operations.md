@@ -70,7 +70,7 @@ Preflight checks that every root version from `1.root.json` chains to the latest
 
 ## 4. Publish and verify only after separate approval
 
-Publish the verified public `metadata/` and `targets/` directories to the HTTPS RMS `/tuf/` repository. Compose mounts the `rms-tuf` volume read-only into RMS, so publication is a separate operator action. Then compare every served file with the preflighted local repository:
+Publish the verified public `metadata/` and `targets/` directories to the HTTPS RMS `/tuf/` repository. Since #68 publication goes through RMS's verify + publish code (admin web upload, or `scripts/tuf-publish.sh` over SSH), which accepts only what a client holding the published metadata would accept; see the [production guide 6.4](../../production.md#64-게시). Then compare every served file with the preflighted local repository:
 
 ```powershell
 node scripts/verifyPublishedRepository.cjs https://rms.threadapp.kr/tuf <absolute-generated-repository>

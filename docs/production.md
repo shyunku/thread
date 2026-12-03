@@ -21,7 +21,7 @@ EC2 호스트 한 대에서 Docker Compose(프로젝트 이름 `thread`)로 서�
 | `mysql` | MySQL 8.0. API와 RMS가 같은 DB를 쓴다 | `127.0.0.1:3309` (SSH 터널 접속용) | `mysql-data` |
 | `redis` | 로그인 세션(refresh token 회전·폐기) | 없음 | `redis-data` |
 | `app-server` | Go API. 인증, v3 암호문 동기화, 암호화 사진 저장 | `4033` (`https://api.threadapp.kr`) | `api-blobs`(암호화 사진 파일, DB 백업에 포함되지 않음) |
-| `rms` | 릴리스 관리 서버. 구 방식 릴리스와 `/tuf/` 서명 저장소 | `4034` (`https://rms.threadapp.kr`) | `rms-releases`, `rms-tuf`(읽기 전용 마운트) |
+| `rms` | 릴리스 관리 서버. 구 방식 릴리스와 `/tuf/` 서명 저장소 | `4034` (`https://rms.threadapp.kr`) | `rms-releases`, `rms-tuf`(`/tuf/`는 읽기 전용 마운트로 제공, 검증 · 게시 코드만 씀), `rms-tuf-uploads`(관리자 웹 업로드 임시 영역) |
 | `site` | 공개 웹사이트 | `3000` (`https://site.threadapp.kr`) | 없음 |
 | `admin-site` | 관리자 웹 | `3001` | 없음 |
 
@@ -159,6 +159,43 @@ node scripts/verifyUpdateRepository.cjs <저장소>\.local\release\repo-N <저�
 ```
 
 ### 6.4 게시
+사용자는 관리자 웹으로, 에이전트는 SSH로 올린다. 두 길 모두 RMS의 같은 검증 · 게시 코드(`services/rms/src/modules/tufPublish.js`)를 거친다(#68). 서명 키, 비밀번호, 계획 파일은 서버로 가지 않는다.
+
+RMS는 **지금 게시된 저장소**를 기준으로 다음을 모두 통과한 것만 게시한다. 저장소 규칙은 6.3의 `verifyUpdateRepository`와 같은 코드(`tufRepositoryRules.cjs`)다.
+- root가 그대로이거나, 다음 버전(N+1)이 게시된 root 키와 자기 키로 모두 서명됐다. 버전을 건너뛰거나 낮출 수 없다
+- targets · snapshot · timestamp가 (새) root 키로 서명됐고, 버전이 모두 게시본보다 크고, 만료되지 않았다
+- `targets/` 아래 파일은 모두 서명된 targets 목록에 있고 길이 · 해시가 맞는다. 목록과 `releases.json`이 일치한다
+- 이미 게시된 릴리스는 빠지거나 바뀌지 않는다(필수 여부 포함). 이미 게시된 파일(설치 파일, `N.root.json`)은 바이트가 같다
+- `metadata/`, `targets/` 밖의 파일, 키 · 비밀번호 · 계획 파일 · `READY`가 없다
+
+게시는 올라온 파일을 게시 볼륨 안의 비공개 폴더(`.staging`, `/tuf/`로 보이지 않음)에 복사하고 **그 사본**을 다시 검증한 뒤 **설치 파일 → `releases.json` → 새 `N.root.json` → `targets.json` → `snapshot.json` → `root.json` → `timestamp.json`** 순서로 옮긴다. 하나라도 실패하면 옮긴 파일을 모두 되돌려 게시본은 그대로 남는다. 게시 중 서버가 죽으면 다음 게시가 먼저 되돌린다. 같은 저장소를 다시 게시하면 아무것도 바꾸지 않는다(`ALREADY_PUBLISHED`). 게시는 한 번에 하나만 한다(`.publish.lock`).
+
+볼륨: `/tuf/`는 `rms-tuf`를 읽기 전용 마운트(`/workspace/service/tuf-repository`)로 제공한다. 같은 볼륨의 쓰기 마운트(`/workspace/service/tuf-publish`)에는 검증 · 게시 코드만 쓴다. 관리자 웹 업로드는 별도 볼륨 `rms-tuf-uploads`에 세션별로 둔다(동시에 4개, 세션당 4GiB, 마지막 사용 24시간 뒤 삭제).
+
+#### 관리자 웹 (사용자)
+화면은 #68.5에서 만든다. 화면은 `/admin/tuf` API를 쓴다(관리자 로그인 필요): 세션 만들기 → `repo-N`의 `metadata/`, `targets/releases.json`, 새 설치 파일을 8MiB 단위로 올리기(이미 게시된 설치 파일은 건너뛴다) → 검증 요약 확인 → 게시. API 형식은 `services/rms/src/routers/adminTuf.js` 머리말에 있다.
+
+#### SSH (에이전트)
+서버 RMS 이미지에 #68이 들어간 뒤에 쓴다([5장](#5-서버-배포)).
+1. 6.3을 통과한 `repo-N`을 로컬 저장소 루트에서 게시한다. 먼저 `--dry-run`으로 요약(게시본 → 새 버전, root 교체, 새 릴리스, 만료, 옮길 파일)을 본다. dry run은 아무것도 게시하지 않는다.
+   ```bash
+   sh scripts/tuf-publish.sh <서버> .local/release/repo-N --dry-run
+   sh scripts/tuf-publish.sh <서버> .local/release/repo-N
+   ```
+   - 스크립트는 `metadata/`와 `targets/releases.json`을 서버 저장소의 `.local/tuf-upload/repo-N/`에 올리고, RMS가 아직 없다고 답한 설치 파일만 올린 뒤, 일회용 RMS 컨테이너(`docker compose run --rm --no-deps rms`, 업로드 폴더는 읽기 전용)에서 `node scripts/publishTuf.js`를 실행한다.
+   - 성공하면 `PUBLISHED: timestamp N`(이미 게시된 저장소면 `ALREADY_PUBLISHED`)을 출력하고 업로드 폴더를 지운다. 실패하면 이유 코드([11장](#11-장애-대응))를 출력하고 업로드 폴더를 남긴다. 게시본은 그대로다.
+   - 서버 저장소가 `~/workspace/thread`가 아니면 `THREAD_SERVER_DIR`로 준다. Git Bash에서는 `E:\...` 대신 상대 경로를 쓴다(scp가 `E:`를 호스트로 읽는다).
+2. 게시된 파일을 대조한다.
+   ```powershell
+   node scripts/verifyPublishedRepository.cjs https://rms.threadapp.kr/tuf <저장소>\.local\release\repo-N
+   ```
+3. 설치된 앱에서 업데이트 알림, 다운로드, 설치 후 재시작을 확인한다.
+4. 로컬 `.local\release\repo-N` 폴더는 보관한다. 다음 릴리스의 `previous`로 쓴다.
+
+서버에서 게시본 전체(모든 설치 파일 해시 포함)를 다시 확인할 때는 서버 저장소 루트에서 `docker compose exec rms node scripts/publishTuf.js --check`를 실행한다.
+
+#### 비상 수동 게시 (RMS 검증을 쓸 수 없을 때만)
+RMS 이미지가 깨져 위 두 길을 모두 쓸 수 없을 때만 쓴다. RMS 검증을 거치지 않고, 중간에 실패해도 되돌리지 않는다. 6.3의 `verifyUpdateRepository`를 반드시 통과시키고, 다른 게시가 진행 중이 아닌지(`.publish.lock` 없음) 확인한다.
 1. `repo-N`의 `metadata/`와 `targets/`만 서버 저장소의 `.local/tuf-upload/repo-N/`으로 옮긴다. `READY`, 계획 파일, 키는 옮기지 않는다. `.local`은 Git과 Docker 빌드에서 제외되어 있다.
    ```powershell
    ssh <서버> "mkdir -p <서버 저장소>/.local/tuf-upload/repo-N"
@@ -172,13 +209,7 @@ node scripts/verifyUpdateRepository.cjs <저장소>\.local\release\repo-N <저�
      for f in /src/metadata/*; do [ "$(basename "$f")" = timestamp.json ] || cp "$f" /dst/metadata/; done &&
      cp /src/metadata/timestamp.json /dst/metadata/timestamp.json'
    ```
-3. 게시된 파일을 대조한다.
-   ```powershell
-   node scripts/verifyPublishedRepository.cjs https://rms.threadapp.kr/tuf <저장소>\.local\release\repo-N
-   ```
-4. 설치된 앱에서 업데이트 알림, 다운로드, 설치 후 재시작을 확인한다.
-5. 서버의 `.local/tuf-upload/repo-N`을 지운다. 원본은 로컬 `.local\release\`에, 게시본은 볼륨에 있다.
-6. 로컬 `.local\release\repo-N` 폴더는 보관한다. 다음 릴리스의 `previous`로 쓴다.
+3. 위 SSH 절차의 2~4를 따르고, 서버의 `.local/tuf-upload/repo-N`을 지운다.
 
 ### 6.5 메타데이터 만료 갱신
 새 릴리스가 없어도 **1년 안에** 다시 서명해 게시해야 한다. 만료되면 앱이 업데이트 확인에 실패한다. 앱 자체는 계속 쓸 수 있다. 방법은 6.3~6.4와 같고, `"releases": []`로 둔다.
@@ -232,7 +263,7 @@ pnpm cert:desktop:renew <현재 trust 폴더> [만료일] [--rotate-release-keys
 | `2.0.0-beta.2` 등 root가 없는 v3 설치본 | 서명 업데이트를 받을 수 없다 | 새 설치 파일을 **한 번 수동으로** 설치한다 |
 | root가 들어간 설치본 | `/tuf/`로 자동 안내 | 없음 |
 
-관리자 웹의 릴리스 업로드는 8MiB 단위로 나눠 보낸다. RMS의 `rms-releases` 볼륨에 저장되고, `/tuf/` 서명 저장소와는 **별개**다. 관리자 웹 업로드로는 서명 저장소를 바꿀 수 없다.
+관리자 웹의 구 방식 릴리스 업로드는 8MiB 단위로 나눠 보낸다. RMS의 `rms-releases` 볼륨에 저장되고, `/tuf/` 서명 저장소와는 **별개**다. 구 방식 업로드로는 서명 저장소를 바꿀 수 없다. 서명 저장소는 [6.4](#64-게시)로만 게시한다.
 
 ## 9. 데이터 보존 정책
 
@@ -260,6 +291,7 @@ pnpm cert:desktop:renew <현재 trust 폴더> [만료일] [--rotate-release-keys
 - [ ] Compose 명령은 운영 `.env`가 있는 저장소 루트에서만 실행한다. 로컬 PC에서 운영 값으로 띄울 때만 `--env-file .env.production`을 붙인다.
 - [ ] 옛 API와 새 API를 동시에 띄우지 않는다.
 - [ ] 게시 전 `verifyUpdateRepository`, 게시 후 `verifyPublishedRepository`를 모두 통과시킨다.
+- [ ] 서명 저장소는 RMS 검증 · 게시(관리자 웹, `scripts/tuf-publish.sh`)로만 게시한다. 볼륨에 직접 복사하는 비상 절차(6.4)는 RMS를 쓸 수 없을 때만 쓴다.
 - [ ] 게시하는 것은 `metadata/`와 `targets/`뿐이다. `READY`, 계획 파일, 키는 올리지 않는다.
 - [ ] root 없는 설치 파일은 배포하지 않는다. 빌드 단계에서 막히지만, 우회하지 않는다.
 - [ ] 모바일 앱과 macOS 앱은 v3 검증이 끝날 때까지 배포하지 않는다.
@@ -282,6 +314,10 @@ pnpm cert:desktop:renew <현재 trust 폴더> [만료일] [--rotate-release-keys
 | 앱에서 업데이트 확인 실패 (`SIGNED_UPDATE_UNAVAILABLE`) | 메타데이터나 root 만료, `/tuf/` 게시 누락, 네트워크 | `verifyPublishedRepository`로 게시 상태를 확인한다. 만료면 6.5나 7.4 |
 | 앱에서 `UPDATE_TRUST_NOT_CONFIGURED` | root 없이 빌드한 설치본 | root가 들어간 새 설치 파일을 수동으로 설치한다 |
 | `verifyUpdateRepository` 실패 | 코드로 원인이 나온다 | `APP_ROOT_MISMATCH`: 앱 root와 저장소 root가 다르다. `AUTHENTICODE_CHOICE_REQUIRED`: `--no-authenticode`를 빠뜨렸다. `AUTHENTICODE_*`: 코드 서명 문제. `ROOT_HISTORY_MISSING`: 과거 root 누락 |
+| RMS 게시 거부(`tuf-publish.sh`, 관리자 웹 검증) | 코드로 원인이 나온다. 게시본은 그대로다 | `VERSION_ROLLBACK`: 게시본보다 버전이 같거나 낮다. 다음 번호로 다시 만든다. `ROOT_UPDATE_REJECTED`, `ROOT_VERSION_GAP`: 새 root가 게시된 root 키로 서명되지 않았거나 버전을 건너뛰었다(7.4). `TARGET_FILE_MISMATCH`, `TARGET_FILE_MISSING`, `TARGETS_REJECTED`, `SNAPSHOT_REJECTED`, `TIMESTAMP_REJECTED`: 파일이나 메타데이터가 서명과 다르거나 빠졌다. 6.3부터 다시 한다. `METADATA_EXPIRED`: 만료일이 지났다. `PUBLISHED_FILE_CHANGED`, `PUBLISHED_RELEASE_CHANGED`, `PUBLISHED_RELEASE_REMOVED`: 게시된 설치 파일, 릴리스, 필수 여부를 바꾸려 했다. `FORBIDDEN_FILE`, `UNEXPECTED_FILE`, `UNLISTED_FILE`: 올리면 안 되는 파일이 섞였다 |
+| RMS 게시 `PUBLISH_IN_PROGRESS` | 다른 게시가 진행 중이거나, 게시 컨테이너가 강제로 끝나 잠금이 남았다 | `docker ps`로 게시 컨테이너가 없는지 확인한 뒤 서버 저장소 루트에서 `docker compose exec rms rm /workspace/service/tuf-publish/.publish.lock`. 6시간이 지난 잠금은 자동으로 풀린다. 다음 게시가 중단된 게시를 먼저 되돌린다 |
+| RMS 게시 `PUBLISH_FAILED` | 파일을 옮기는 중 디스크 오류 등 | 옮긴 파일은 되돌려졌다. 디스크 여유 등 원인을 고치고 다시 게시한다. `PUBLISH_ROLLBACK_FAILED`면 `publishTuf.js --check`로 게시본을 확인한다 |
+| RMS 게시 `SERVED_MISMATCH` | `/tuf/`가 방금 쓴 볼륨을 보지 않는다 | `compose.yaml`의 `rms` 볼륨(`rms-tuf`의 `tuf-repository:ro`, `tuf-publish` 두 마운트)을 확인한다 |
 | `updateRepository` 실패 `ROOT_VERSION_GAP` | root를 두 번 이상 갱신하고 중간 버전을 게시하지 않았다 | 중간 root로 먼저 저장소를 만들어 게시한 뒤 다음 버전으로 진행한다 |
 | 관리자 웹 로그인 불가 | `ADMIN_ID`, `ADMIN_PASSWORD` 누락 | 운영 `.env`를 확인하고 `app-server`를 재기동한다 |
 | 1.x 앱 동기화 실패(404) | v2 동기화 종료 | 정상 동작이다. 새 버전 설치를 안내한다 |

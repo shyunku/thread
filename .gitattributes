@@ -1,0 +1,2 @@
+# Shell scripts run in Git Bash on Windows and on the Linux server: keep LF on checkout.
+*.sh text eol=lf

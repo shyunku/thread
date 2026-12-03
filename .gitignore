@@ -23,6 +23,7 @@ Thumbs.db
 
 # Service runtime data
 /services/rms/releases/
+/services/rms/tuf-uploads/
 /services/api/data/
 
 # User-facing release builds (PC installers, mobile AAB/APK); large binaries, not tracked.
