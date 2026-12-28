@@ -5,6 +5,8 @@ const {prepareSchedule,completeRecurring}=require("./recurrence");
 const {bucketRows}=require("./bucketCache");
 const {missingSecrets}=require("./secretCategories");
 const clean=value=>JSON.parse(JSON.stringify(value));
+// A repeating task without a due date; see queueRows.
+const loose=row=>row.entityType==="task"&&row.operation!=="delete"&&!!row.fields.repeat_period&&!row.fields.due_date;
 // Row types this version knows. A newer app may add others; those are left as they are,
 // unread and never rewritten, instead of stopping every list.
 const KNOWN_TYPES=["task","category","subtask","taskCategory","deviceName"];
@@ -113,8 +115,13 @@ class ApplicationAdapter{
   const changes=[];
   for(const [key,raw] of rows){
    const old=objects.get(key);
-   if(old&&raw===old.row&&!(raw.entityType==="task"&&raw.fields.repeat_period&&!raw.fields.repeat_start_at))continue;
-   const row=clean(raw);prepareSchedule(row);
+   // A repeat without a due, as older versions could leave one after a merge (rebase.js), has no anchor
+   // to fill in: it is left alone, or it would stop the edit of any other row. An edit of the row itself
+   // takes the repeat off, as the merge does now.
+   if(old&&raw===old.row&&!(raw.entityType==="task"&&raw.fields.repeat_period&&!raw.fields.repeat_start_at&&raw.fields.due_date))continue;
+   const row=clean(raw);
+   if(old&&loose(old.row)&&loose(row))Object.assign(row.fields,{repeat_period:"",repeat_start_at:0});
+   prepareSchedule(row);
    if(old&&p.encode(clean(old.row)).equals(p.encode(row)))continue;
    if(old&&!old.object&&row.operation==="delete")continue;
    const mapKey=mapKeyOf(key);

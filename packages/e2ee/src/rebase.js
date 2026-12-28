@@ -20,7 +20,7 @@ function mergeEntries(base,local,current,special){
 // A task's photos (#114) merge by photo id, so two devices adding photos keep both.
 function mergeRow(base,local,current){
  const task=local?.entityType==="task"&&current?.entityType==="task";
- return mergeEntries(base,local,current,(key,b,l,c)=>{
+ const row=mergeEntries(base,local,current,(key,b,l,c)=>{
   if(key==="version")return c;
   if(key!=="fields"||!plain(l)||!plain(c))return undefined;
   // A category put on a task that had no row for it: before that it was not on the task.
@@ -31,6 +31,10 @@ function mergeRow(base,local,current){
    field==="updated_at"&&Number.isFinite(lv)&&Number.isFinite(cv)?Math.max(lv,cv):
    task&&field==="photos"&&(Array.isArray(lv)||Array.isArray(cv))?mergePhotos(bv,lv,cv,same):undefined);
  });
+ // One device cleared the due, the other set a repeat: without a due there is none (model/entities.js
+ // dueChanges). Kept, no edit could save this row again (recurrence.js prepareSchedule).
+ if(task&&plain(row.fields)&&row.fields.repeat_period&&!row.fields.due_date)row.fields={...row.fields,repeat_period:"",repeat_start_at:0};
+ return row;
 }
 function mergeFields(base,local,current){
  const map=list=>new Map((list||[]).map(field=>[field.slot,field.value]));

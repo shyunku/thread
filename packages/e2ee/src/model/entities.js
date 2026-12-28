@@ -244,7 +244,8 @@ function command(topic, args, view) {
       const row = view.rows.find(
         (r) => r.entityType === "task" && r.entityId === a
       );
-      if (b && row?.fields.repeat_period)
+      // Without a due (applicationAdapter.js queueRows) there is no next round to go to.
+      if (b && row?.fields.repeat_period && row.fields.due_date)
         return {
           ...make("task", a, "completeRecurringTask"),
           generation: row.fields.recurrence_generation,
