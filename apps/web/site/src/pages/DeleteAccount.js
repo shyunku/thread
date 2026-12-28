@@ -83,7 +83,7 @@ export default function DeleteAccount() {
           <tr><td>계정 정보(아이디, 사용자 이름, 비밀번호 해시, Google 연결 정보)</td><td className="now">삭제하는 즉시</td></tr>
           <tr><td>암호화된 할 일 데이터, 복구용 정보</td><td className="now">삭제하는 즉시</td></tr>
           <tr><td>연결된 기기, 기기 공개키, 로그인 세션</td><td className="now">삭제하는 즉시</td></tr>
-          <tr><td>장애 복구용 데이터베이스 백업에 남은 사본</td><td>30일 안에 사라져요</td></tr>
+          <tr><td>장애 복구용 백업에 남은 사본(암호화된 사진 포함)</td><td>30일이 지나면 그 뒤 백업을 만들 때 사라져요</td></tr>
         </tbody>
       </table>
       <p>
