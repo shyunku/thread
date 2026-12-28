@@ -115,7 +115,9 @@ test("D4: photos past the backup's limits are left out and counted; the rest res
  const db=new EncryptedStore({filename:destination,key,scope:storeScope});
  try{assert.equal(backup.backupPhotoIds(db).length,3);}finally{db.close();}
  // A size limit: nothing past it, never a failed backup.
+ // Counted from a backup without photos: which blobs went into the one above depends on their random ids.
+ const bare=path.join(f.dir,"bare.threadbackup");await backup.exportBackup({store:f.db,filename:bare,code,scope});
  const small=await backup.exportBackup({store:f.db,filename:path.join(f.dir,"small.threadbackup"),code,scope,photos:backupPhotos(f.lists(),f.store),
-  limits:{maxFile:fs.statSync(filename).size-2000}});
- assert.equal(small.photosLeftOut>=1,true);
+  limits:{maxFile:fs.statSync(bare).size}});
+ assert.equal(small.photosLeftOut,3);
 });
