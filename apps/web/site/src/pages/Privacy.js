@@ -1,6 +1,6 @@
 export const CONTACT = "shyunku.support@gmail.com";
 // Set to the day the policy is published.
-const EFFECTIVE = "2026년 12월 28일";
+const EFFECTIVE = "2026년 12월 29일";
 
 export default function Privacy() {
   return (
@@ -124,7 +124,7 @@ export default function Privacy() {
       <h2>9. 방침 변경</h2>
       <p>이 방침이 바뀌면 시행 전에 이 페이지에 알리며, 바뀐 내용과 시행일을 함께 적습니다.</p>
       <ul>
-        <li>2026년 12월 28일: 사진 저장(1 · 3 · 5항)과 AI 기능 및 앱 연결로 전송되는 내용(4 · 5항)을 추가하고, 스냅샷과 백업을 지우는 때(3항)를 실제 동작에 맞게 고쳤습니다.</li>
+        <li>2026년 12월 29일: 사진 저장(1 · 3 · 5항)과 AI 기능 및 앱 연결로 전송되는 내용(4 · 5항)을 추가하고, 스냅샷과 백업을 지우는 때(3항)를 실제 동작에 맞게 고쳤습니다.</li>
         <li>2026년 10월 28일: 기한 알림 예약에 관한 내용(5항)을 추가했습니다.</li>
         <li>2026년 10월 28일: 앱 안에서 계정을 삭제하는 방법과 계정 삭제 안내 페이지(6항)를 추가했습니다.</li>
       </ul>
