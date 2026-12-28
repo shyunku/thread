@@ -29,15 +29,14 @@ class Login extends Component {
       .post(`${process.env.REACT_APP_APP_SERVER_ENTRY}/v1/auth/admin-login`, data)
       .then((res) => {
         const resp = res.data;
-        console.log(resp);
         const { auth } = resp;
-        const { access_token, refresh_token } = auth;
+        const { access_token } = auth;
 
         localStorage.setItem("auth_token", access_token.token);
         window.location.href = "/home";
       })
       .catch((err) => {
-        console.error(err);
+        console.error(err.message); // the error itself holds the request with the password hash
         alert(err.message ?? "Unknown error");
       });
   };
@@ -63,32 +62,31 @@ class Login extends Component {
     return (
       <div className="page login">
         <TopBanner />
-        <div className="body">
-          <div className="form-wrapper">
+        <div className="login-area">
+          <div className="login-card">
+            <img className="logo" src={process.env.PUBLIC_URL + "/logo192.png"} alt="" />
             <div className="title">Sign In</div>
             <div className="description">Manage everything in Thread.</div>
-            <div className="form">
-              <input
-                className="form-input"
-                placeholder="Your ID..."
-                spellCheck={false}
-                onChange={this.inputChangeHandler}
-                value={this.state.email_input}
-                name="email"
-              ></input>
-              <input
-                className="form-input"
-                placeholder="Your password..."
-                onKeyDown={this.onPasswordEnterDownHandler}
-                onChange={this.inputChangeHandler}
-                value={this.state.pw_input}
-                name="pw"
-                type="password"
-              ></input>
-              <button className="submit" onContextMenu={this.goToSecretPage} onClick={this.authenticate}>
-                Sign in
-              </button>
-            </div>
+            <input
+              className="field"
+              placeholder="Your ID..."
+              spellCheck={false}
+              onChange={this.inputChangeHandler}
+              value={this.state.email_input}
+              name="email"
+            ></input>
+            <input
+              className="field"
+              placeholder="Your password..."
+              onKeyDown={this.onPasswordEnterDownHandler}
+              onChange={this.inputChangeHandler}
+              value={this.state.pw_input}
+              name="pw"
+              type="password"
+            ></input>
+            <button className="sbtn primary full" onContextMenu={this.goToSecretPage} onClick={this.authenticate}>
+              Sign in
+            </button>
           </div>
         </div>
       </div>

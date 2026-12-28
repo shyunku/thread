@@ -1,17 +1,17 @@
 import { Component } from "react";
 import axios from "axios";
 import util from "static/js/util";
+import { formatDate } from "static/js/format";
+import tuf from "static/js/tuf/api";
+import { earliestExpiry, newestVersion } from "static/js/tuf/view";
 
 class Dashboard extends Component {
   constructor(props) {
     super(props);
 
     this.state = {
-      latest_version: {},
-      entered_users: {},
+      published: {},
       user_count: {},
-      workspace_count: {},
-      online_workspaces: {},
     };
   }
 
@@ -21,46 +21,34 @@ class Dashboard extends Component {
     }, 100);
 
     this.fetcher = util.fastInterval(() => {
-      this.fetchLatestVersion();
+      this.fetchPublished();
       this.fetchUserCount();
     }, 10000);
   };
 
   componentWillUnmount = () => {
+    this.unmounted = true;
     clearInterval(this.repeater);
     clearInterval(this.fetcher);
   };
 
-  fetchLatestVersion = () => {
-    axios
-      .get(`${process.env.REACT_APP_RMS_ENTRY}/default/latest-version`)
-      .then((res) => {
-        const resp = res.data;
-        if (resp.code === 200) {
-          this.setState({
-            latest_version: {
-              version: resp.data.version,
-              updated_timestamp: Date.now(),
-            },
-          });
-        } else {
-          switch (resp.code) {
-            case 313:
-              this.setState({
-                latest_version: {
-                  version: "0.0.0",
-                  updated_timestamp: null,
-                },
-              });
-              break;
-            default:
-              console.error(resp.code);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error(err);
-      });
+  // The signed update repository that installed apps read. Without one the card shows "?" and "Unknown". When
+  // the request fails it keeps the last value and its age, like the other card.
+  fetchPublished = async () => {
+    let published = {};
+    try {
+      const { versions, expires, releases } = await tuf.published();
+      published = {
+        version: newestVersion(releases),
+        metadata: versions.timestamp,
+        expires: earliestExpiry(expires),
+        updated_timestamp: Date.now(),
+      };
+    } catch (err) {
+      console.error(err);
+      if (err.code !== "PUBLISHED_REPOSITORY_MISSING") return;
+    }
+    if (!this.unmounted) this.setState({ published });
   };
 
   fetchUserCount = () => {
@@ -68,6 +56,7 @@ class Dashboard extends Component {
       .get(`${process.env.REACT_APP_APP_SERVER_ENTRY}/v1/admin/user-count`)
       .then((res) => {
         const resp = res.data;
+        if (this.unmounted) return;
         this.setState({
           user_count: {
             value: resp,
@@ -76,30 +65,38 @@ class Dashboard extends Component {
         });
       })
       .catch((err) => {
-        console.error(err);
+        console.error(err.message); // the error itself holds the request with the login token
       });
   };
 
   render() {
-    const { latest_version, entered_users, user_count, workspace_count, online_workspaces } = this.state;
+    const { published, user_count } = this.state;
 
     return (
-      <div className="dashboard-cards">
-        <div className="card box" onClick={(e) => this.menuSelectHandler("version")}>
-          <div className="content">
-            <div className="high">{latest_version?.version}</div>
-          </div>
-          <div className="title">Currently Latest Version</div>
-          <div className="last-update-time">{util.toRelativeTime(latest_version?.updated_timestamp)}</div>
+      <>
+        <div className="page-head">
+          <h2>Dashboard</h2>
         </div>
-        <div className="card box" onClick={(e) => this.menuSelectHandler("users")}>
-          <div className="content">
-            <div className="high">{user_count?.value ?? "?"}</div>
+        <div className="dashboard-cards">
+          <button type="button" className="stat" onClick={this.props.onOpenPublish}>
+            <span className="value accent big">
+              {published.version ?? "?"}
+              {published.version && (
+                <span className="sub">
+                  metadata v{published.metadata} · expires {formatDate(published.expires)}
+                </span>
+              )}
+            </span>
+            <span className="label">Currently Published Version</span>
+            <span className="meta ago">{util.toRelativeTime(published.updated_timestamp)}</span>
+          </button>
+          <div className="stat">
+            <span className="value accent big">{user_count?.value ?? "?"}</span>
+            <span className="label">Total Users</span>
+            <span className="meta ago">{util.toRelativeTime(user_count?.updated_timestamp)}</span>
           </div>
-          <div className="title">Total Users</div>
-          <div className="last-update-time">{util.toRelativeTime(user_count?.updated_timestamp)}</div>
         </div>
-      </div>
+      </>
     );
   }
 }

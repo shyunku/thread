@@ -1,56 +1,120 @@
-@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@300;400;600;700&display=swap');
-
-html, body, #root {
-    width: 100%;
-    height: 100%;
-    overflow: hidden;
-
-    margin: 0;
-    padding: 0;
-
-    background-color: white;
-    font-family: 'Open Sans', sans-serif;
+// The desktop app's main-screen tokens (apps/desktop/src/styles/index.scss, .home-layout) and base elements.
+:root {
+  --canvas: #101216;
+  --panel: #14171d;
+  --surface: #1a1e25;
+  --hover: #1d2129;
+  --border: #2b303b;
+  --line: #232831;
+  --text: #edf1f7;
+  --secondary: #a3acbb;
+  --muted: #7f8a9c;
+  --faint: #5f697a;
+  --accent: #6294ff;
+  --accent-soft: #1b2741;
+  --accent-text: #8fb0ff;
+  --selected: #253858;
+  --success: #70d5a0;
+  --warning: #edbc72;
+  --danger: #f0838b;
+  --on-fill: #0b1222; // text on accent, success and danger fills
+  --radius: 10px;
+  --row-h: 40px;
+  --font: "Oxanium", "Noto Sans KR", "Pretendard", sans-serif;
 }
 
-button{
-    border: none;
-    color: white;
-    background-color: gray;
-    font-family: inherit;
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
-button:hover{
-    cursor: pointer;
-    background-color: green;
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  margin: 0;
+  padding: 0;
+  background-color: var(--canvas);
 }
 
-button:focus{
-    outline: none;
+body {
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 14px;
+  line-height: 1.5;
+  word-break: keep-all;
 }
 
+b {
+  font-weight: 700;
+}
+
+svg {
+  display: block;
+  flex: none;
+}
+
+button,
 input {
-    font-family: inherit;
-    font-size: inherit;
+  font: inherit;
+  color: inherit;
 }
 
-input:focus{
-    outline: none;
+button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+
+  &:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+}
+
+button,
+input {
+  outline: none;
+}
+
+button:focus-visible,
+a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 *::-webkit-scrollbar {
-    width: 7px;
+  width: 5px;
+  height: 5px;
 }
 
 *::-webkit-scrollbar-thumb {
-    border-radius: 5px;
-    background-color: rgba(174, 174, 174, 0.289);
-    transition: 0.15s linear;
+  border-radius: 5px;
+  background: transparent;
+}
 
-    &:hover {
-        background-color: rgb(174, 174, 174);
-    }
+*:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(96, 160, 255, 0.197);
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(44, 101, 188);
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+::selection {
+  background-color: rgba(44, 102, 188, 0.413);
 }
 
 iframe {
-    display: none;
+  display: none;
 }

@@ -1,0 +1,40 @@
+@use "fontRanges" as ranges;
+
+// App font (#68, same as apps/desktop/src/styles/fonts.scss): Oxanium for Latin and digits, Noto Sans KR
+// for Korean. The woff2 files are copies of apps/desktop/src/assets/fonts (from @fontsource 5.3.0, OFL;
+// the licence sits next to them), only in the weights this site uses. Pretendard, the last family in the
+// app's list, ships only as large otf files and no text here needs it, so it is not bundled.
+$oxanium-weights: (400, 500, 600, 700);
+$noto-sans-kr-weights: (400, 600, 700);
+
+// Oxanium's own metrics put the baseline too high for Hangul from the fallback font; these overrides
+// keep the line height and centre Korean text.
+@each $subset, $range in ranges.$oxanium-ranges {
+  @each $weight in $oxanium-weights {
+    @font-face {
+      font-family: "Oxanium";
+      font-style: normal;
+      font-display: swap;
+      font-weight: $weight;
+      ascent-override: 95%;
+      descent-override: 5%;
+      line-gap-override: 0%;
+      src: url("../fonts/oxanium/oxanium-#{$subset}-#{$weight}-normal.woff2") format("woff2");
+      unicode-range: $range;
+    }
+  }
+}
+
+// Noto Sans KR keeps the unicode-range slices, so a page only loads the slices it uses.
+@each $subset, $range in ranges.$noto-sans-kr-ranges {
+  @each $weight in $noto-sans-kr-weights {
+    @font-face {
+      font-family: "Noto Sans KR";
+      font-style: normal;
+      font-display: swap;
+      font-weight: $weight;
+      src: url("../fonts/noto-sans-kr/noto-sans-kr-#{$subset}-#{$weight}-normal.woff2") format("woff2");
+      unicode-range: $range;
+    }
+  }
+}

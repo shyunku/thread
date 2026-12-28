@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import reportWebVitals from './reportWebVitals';
 import PageRouter from 'components/routers/MainRouter';
 
+import 'static/scss/fonts.scss';
 import 'static/scss/reset.scss';
 import 'static/scss/default.scss';
 import 'static/scss/index.scss';

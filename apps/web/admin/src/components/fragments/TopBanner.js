@@ -1,22 +1,20 @@
 import { Component } from "react";
+import packageJson from "../../../package.json";
 
 class TopBanner extends Component {
-  constructor(props) {
-    super(props);
-  }
-
   goHome = () => {
     window.location.href = "/";
   };
 
   render() {
     return (
-      <div className="top-banner">
+      <div className="topbar">
         <div className="logo" onClick={this.goHome}>
-          <img src={process.env.PUBLIC_URL + "/logo192.png"} alt="" width="28" height="28" style={{ marginRight: 6 }} />
-          <div className="text hyper">Thread</div>
-          <div className="text admin">Admin</div>
+          <img src={process.env.PUBLIC_URL + "/logo192.png"} alt="" width="26" height="26" />
+          <span className="name">Thread</span>
         </div>
+        <span className="pill">Admin</span>
+        <span className="version">{packageJson.version}</span>
       </div>
     );
   }

@@ -1,6 +1,4 @@
-import moment from 'moment';
-
-export default {
+const util = {
     toRelativeTime: (timestamp, fallback) => {
         if(!timestamp) {
             return fallback || 'Unknown';
@@ -39,20 +37,7 @@ export default {
     fastInterval: (func, period) => {
         func();
         return setInterval(func, period);
-    },
-    formatDate: (timestamp) => {
-        return moment(Number(timestamp)).format('YYYY.MM.DD hh:mm:ss A');
-    },
-    formatFileSize: (rawByte, precision = 0) => {
-        const units = ['B', 'kB', 'MB', 'GB'];
-        let unitIndex = 0;
-
-        while(true) {
-            if(rawByte < 1024 || unitIndex >= units.length - 1) break;
-            rawByte /= 1024;
-            unitIndex++;
-        }
-
-        return `${rawByte.toFixed(precision)}${units[unitIndex]}`;
     }
-}
+};
+
+export default util;
