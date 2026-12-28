@@ -1,7 +1,7 @@
 const path=require("node:path"),{createHash}=require("node:crypto");
 const {LocalVault}=require("./localVault"),{createVaultController}=require("./vaultController");
 class VaultWorkspaceService{
- constructor(dependencies){this.dependencies=dependencies;this.active=null;this.generation=0;this.busy=false;this.verifying=false;this.startOpen=true;}
+ constructor(dependencies){this.dependencies=dependencies;this.active=null;this.generation=0;this.busy=false;this.verifying=false;this.startOpen=true;this.signedOut=new Set();this.leftAccount=null;}
  inject(group){
   this.group=group;
   // Main: power events count from app start (the open at start, #111). Tests call watchStart.
@@ -36,11 +36,12 @@ class VaultWorkspaceService{
    const entry={uid,vault,unlocked:false,abort:new AbortController()};
    entry.controller=createVaultController({vault,osAuth:d.osAuth,getWindow:d.getWindow,powerMonitor:d.powerMonitor,
     clearRenderer:()=>{this.dropStartOpen();entry.unlocked=false;this.group?.remindersService?.lock();this.photos?.locked(entry);entry.verifiedAt=0;entry.abort.abort();entry.sync?.close();entry.sync=null;entry.connected=false;clearInterval(entry.poller);entry.poller=null;entry.events=null;entry.published=null;
-     if(entry.applicationActive&&d.getAccount()===uid){
+     // Signing out goes on to the login screen: no emptied lists or "locked" warning on the way.
+     if(entry.applicationActive&&!entry.leaving&&d.getAccount()===uid){
       this.group?.ipcService.sender("sync-v2/state",null,true,{uid,tasks:[],categories:[],subtasks:[],relations:[]});
       this.group?.ipcService.sender("sync-v2/status",null,true,{uid,ready:false,connected:false,error:"VAULT_LOCKED",pending:null});
      }
-     this.generation++;d.notify?.({uid,phase:"LOCKED",generation:this.generation});}});
+     this.generation++;d.notify?.({uid,phase:"LOCKED",generation:this.generation,...(entry.leaving?{signedOut:true}:{})});}});
    this.active=entry;
    const window=d.getWindow(),contents=window?.webContents,closed=()=>{if(this.active===entry)this.reset();},rendererGone=()=>entry.controller.lock();
    window?.once?.("closed",closed);contents?.on?.("render-process-gone",rendererGone);
@@ -92,20 +93,50 @@ class VaultWorkspaceService{
  }
  // 앱 잠금 / 지금 잠그기, always by hand: no open at start in this run, and this account's next
  // start stays locked too (#111). The mark goes first; with no account yet there is no vault to
- // mark. A mark that cannot be written turns this account's skip off; if that fails too, the
- // lock still happens and the caller hears LOCK_MARK_FAILED.
+ // mark. On the login screen it is the account that just left, whose vault is locked already. A
+ // mark that cannot be written turns this account's skip off; if that fails too, the lock still
+ // happens and the caller hears LOCK_MARK_FAILED.
  lock(){
   this.dropStartOpen();
-  const uid=this.runtime().getAccount();
+  const current=this.runtime().getAccount(),uid=current||this.leftAccount;
   let marked=true;
   if(typeof uid==="string"&&uid){
    const vault=this.active?.uid===uid?this.active.vault:this.vaultFor(uid);
    if(vault.mark("locked-by-user")!==true)try{vault.setMark("locked-by-user",true);}
    catch{try{vault.setMark("skip-lock",false);}catch{marked=false;}}
   }
-  this.context().controller.lock();
+  if(current||!uid)this.context().controller.lock();
   if(!marked)throw Error("LOCK_MARK_FAILED");
  }
+ // The account leaves main (#117.5): signing out, a deleted account, the login screen. Its vault
+ // locks as in any lock and main has no current account. The LOCKED event says signedOut, so the
+ // window goes on to the login screen instead of asking for this account again.
+ leaveAccount(){
+  const entry=this.active;
+  if(entry){entry.leaving=true;this.leftAccount=entry.uid;this.applyWaiting();}
+  try{this.reset();}finally{this.group?.userService?.setCurrent?.(null);}
+ }
+ // Changes that wait for a running sync (applicationRouting's queue) go into the store now: the
+ // window that would hear of their failure is leaving. The sync cannot go on after this, so its
+ // engine never sees them inside a run; on disk it is a change made after a stopped sync.
+ applyWaiting(){
+  for(const item of this.mutationQueue?.splice(0)||[])try{item.resolve(item.run());}catch(error){item.reject(error);}
+ }
+ // Signing out. Until the next sign-in bootstrap refuses this account: a late request of the
+ // window must not make it current again.
+ signOut(uid){
+  this.dropStartOpen();
+  for(const id of [uid,this.runtime().getAccount()])if(typeof id==="string"&&id)this.signedOut.add(id);
+  this.leaveAccount();
+ }
+ // Its tokens could not be removed: the account is still signed in, so the window gets an
+ // ordinary lock and shows the lock screen.
+ signOutFailed(uid){
+  this.signedOut.delete(uid);
+  this.runtime().notify?.({uid,phase:"LOCKED",generation:this.generation});
+ }
+ // A sign-in main has checked: the tokens are kept, or the local password matched.
+ accountSignedIn(uid){this.signedOut.delete(uid);}
  // One chance per run for the open at start (#111): the first bootstrap takes it; a screen lock,
  // suspend, lock by hand, logout or another account before or after drops it, so a lock in this
  // run is never undone here. watchStart() follows the power events from app start (main: inject).
@@ -194,7 +225,10 @@ class VaultWorkspaceService{
   if(ok===true)entry.verifiedAt=Date.now();
   return ok===true?{verified:true,method}:answer(method==="os"?"OS_AUTH_CANCELLED":"PASSWORD_REJECTED");
  }
- bootstrap(uid){return require("./applicationBootstrap").bootstrap(this,uid);}
+ async bootstrap(uid){
+  if(this.signedOut.has(uid))throw Error("AUTH_REQUIRED");
+  return require("./applicationBootstrap").bootstrap(this,uid);
+ }
  rotation(action,input){return require("./rotationWorkspace").execute(this,action,input);}
  lostRecovery(action,input){return require("./lostRecoveryWorkspace").execute(this,action,input);}
  backup(action,input){return require("./backupWorkspace").execute(this,action,input);}
@@ -349,7 +383,9 @@ class VaultWorkspaceService{
  // Each step is best effort: the account is already gone on the server.
  async forgetAccount(uid){
   if(typeof uid!=="string"||!uid)return;
-  if(this.active?.uid===uid)this.reset();
+  this.signedOut.add(uid);
+  if(this.active?.uid===uid)try{this.leaveAccount();}catch{}
+  if(this.leftAccount===uid)this.leftAccount=null;
   try{this.vaultFor(uid).destroy();}catch{}
   const databases=this.group?.databaseService;
   try{const root=await databases.getRootDatabaseContext();await root.run("DELETE FROM users WHERE uid = ?;",[uid]);}catch{}

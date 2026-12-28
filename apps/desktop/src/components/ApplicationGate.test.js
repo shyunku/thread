@@ -1,4 +1,4 @@
-import {act,fireEvent,render,screen} from "@testing-library/react";
+import {act,fireEvent,render,screen,waitFor} from "@testing-library/react";
 import ApplicationGate from "./ApplicationGate";
 import IpcSender from "../utils/IpcSender";
 import Toast from "../molecules/Toast";
@@ -132,4 +132,38 @@ test("an unlock whose 이 PC에서 다시 묻지 않기 could not be kept still 
  expect(await screen.findByText("Private application")).toBeInTheDocument();
  expect(error).toHaveBeenCalledWith("설정을 저장하지 못했어요.");
  error.mockRestore();
+});
+
+test("signing out asks main for nothing and shows no lock screen, loading or error; the login screen comes next (#117.5)",async()=>{
+ IpcSender.vault.windowMode=jest.fn();
+ IpcSender.vault.bootstrap.mockImplementationOnce((uid,cb)=>cb({success:true,data:{mode:"E2EE"}}))
+  .mockImplementation((uid,cb)=>cb({success:false,data:{code:"AUTH_REQUIRED"}}));
+ const view=render(<ApplicationGate uid="u"><p>Private application</p></ApplicationGate>);
+ expect(await screen.findByText("Private application")).toBeInTheDocument();
+ // Told in an effect after the app is drawn.
+ await waitFor(()=>expect(IpcSender.vault.windowMode).toHaveBeenCalled());
+ await act(async()=>notify({data:{uid:"u",phase:"LOCKED",signedOut:true}}));
+ expect(screen.getByText("Private application")).toBeInTheDocument();
+ expect(IpcSender.vault.bootstrap).toHaveBeenCalledTimes(1);
+ // The window keeps its size too: no compact lock window on the way.
+ expect(IpcSender.vault.windowMode.mock.calls.map(([mode])=>mode)).toEqual(["app"]);
+ view.unmount();delete IpcSender.vault.windowMode;
+});
+test("an answer that arrives after signing out is dropped",async()=>{
+ let finish;IpcSender.vault.bootstrap.mockImplementation((uid,cb)=>{finish=cb;});
+ render(<ApplicationGate uid="u"><p>Private application</p></ApplicationGate>);
+ await act(async()=>notify({data:{uid:"u",phase:"LOCKED",signedOut:true}}));
+ await act(async()=>finish({success:false,data:{code:"VAULT_SESSION_CHANGED"}}));
+ expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+ expect(screen.queryByText("Private application")).not.toBeInTheDocument();
+});
+test("a sign-out that could not finish ends on the lock screen",async()=>{
+ IpcSender.vault.bootstrap.mockImplementationOnce((uid,cb)=>cb({success:true,data:{mode:"E2EE"}}))
+  .mockImplementationOnce((uid,cb)=>cb({success:true,data:{mode:"LOCKED"}}));
+ render(<ApplicationGate uid="u"><p>Private application</p></ApplicationGate>);
+ expect(await screen.findByText("Private application")).toBeInTheDocument();
+ // Main could not remove the tokens: a plain lock follows the sign-out's.
+ await act(async()=>{notify({data:{uid:"u",phase:"LOCKED",signedOut:true}});notify({data:{uid:"u",phase:"LOCKED"}});});
+ expect(await screen.findByRole("button",{name:"Windows Hello로 열기"})).toBeInTheDocument();
+ expect(screen.queryByText("Private application")).not.toBeInTheDocument();
 });

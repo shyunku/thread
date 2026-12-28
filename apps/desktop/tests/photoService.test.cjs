@@ -18,6 +18,8 @@ function jpeg(width,height,fill=0){
 const prepared=(n=1,{name="IMG_"+n+".HEIC",width=2560,height=1920,mime="image/png"}={})=>({name,
  full:{bytes:new Uint8Array(mime==="image/png"?png(width,height,n):jpeg(width,height,n)),mime,width,height},
  preview:{bytes:new Uint8Array(jpeg(320,240,n)),mime:"image/jpeg",width:320,height:240}});
+// applicationRouting.mutateInternal without a vault service: the change, then its commit.
+const mutateFor=f=>async(_entry,topic,args,commit)=>{const result=await f.mutate(topic,args);commit?.();return result;};
 function service(t){
  const f=photoFixture(t),events=[],settings={photoCopy:false,photoFolder:"",photoAttachAi:false},saved=[];
  const entry={uid:"fixture",unlocked:true,applicationActive:true,abort:new AbortController(),controller:{use:operation=>operation(f.db)},
@@ -32,7 +34,7 @@ function service(t){
   syncEncrypted:async()=>{}};
  const s=new PhotoService(workspace);
  s.client=()=>f.client;
- s.mutate=(_entry,topic,args)=>f.mutate(topic,args);
+ s.mutate=mutateFor(f);
  s.kick=()=>{};
  s.scheduleCopies=()=>{};
  s.schedulePurge=()=>{};
@@ -410,7 +412,7 @@ test("a lock, a reload or a restart during the undo ends it: the blobs go then (
  // The app quits during the window: the next run frees them.
  await f.ask("remove","a",p2.id);
  const next=new PhotoService(f.workspace);next.kick=()=>{};next.scheduleCopies=()=>{};next.schedulePurge=()=>{};next.client=()=>f.client;
- next.mutate=(_entry,topic,args)=>f.mutate(topic,args);f.entry.photos=null;
+ next.mutate=mutateFor(f);f.entry.photos=null;
  next.observe(f.entry,f.lists());
  await next.runPurges(f.entry);
  assert.equal(f.server.blobs.has(p2.full),false);assert.equal(f.server.blobs.has(p2.preview),false);

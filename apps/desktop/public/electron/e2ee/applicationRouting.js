@@ -41,9 +41,10 @@ function applyOnly(service,entry,topic,args){
 }
 // A change main makes itself (photos, #114: an upload finished, a sweep), on the same path and in
 // the same order as the renderer's: it waits while a vault action holds the vault. Resolves with
-// the change id, rejects with the model's error code.
-function mutateInternal(service,entry,topic,args){
- const run=()=>applyOnly(service,entry,topic,args);
+// the change id, rejects with the model's error code. commit: what main notes about the change, in
+// the same turn as the change, so a lock right after it cannot come in between.
+function mutateInternal(service,entry,topic,args,commit){
+ const run=()=>{const result=applyOnly(service,entry,topic,args);commit?.();return result;};
  if(service.busy||service.mutationQueue?.length)return queueMutation(service,run);
  try{const result=run();void service.syncEncrypted().catch(()=>{});return Promise.resolve(result);}
  catch(error){return Promise.reject(error);}

@@ -57,7 +57,7 @@ class PhotoService{
   for(let i=0;this.workspace.busy&&i<300;i++)await sleep(100);
   this.ready(entry);await this.workspace.syncEncrypted();
  }
- mutate(entry,topic,args){return require("./applicationRouting").mutateInternal(this.workspace,entry,topic,args);}
+ mutate(entry,topic,args,commit){return require("./applicationRouting").mutateInternal(this.workspace,entry,topic,args,commit);}
  settings(){return this.runtime().photoSettings?.()??require("../modules/appSettings").getSettings();}
  defaultFolder(){
   const d=this.runtime(),pictures=d.picturesDirectory||require("electron").app.getPath("pictures");
@@ -369,15 +369,15 @@ class PhotoService{
   const {task,secret}=this.taskInfo(entry,taskId);
   if(secret&&!this.secretUnlocked(entry))throw Error("SECRET_LOCKED");
   const list=model.rowPhotos(task),index=list.findIndex(p=>p.id===id);
-  await this.mutate(entry,"task/removeTaskPhoto",[taskId,id]);
-  if(index>=0){
+  await this.mutate(entry,"task/removeTaskPhoto",[taskId,id],()=>{
+   if(index<0)return;
    const photo=list[index],now=Date.now();
    st.removed.set(taskId+"/"+id,{seq:++st.removedSeq,taskId,photoId:id,photo,index,after:list[index-1]?.id??null,before:list[index+1]?.id??null});
    // Its blobs, to free once the undo is over (only if no task lists them then).
    for(const blobId of [photo.full,photo.preview])
     store.putUnreferenced({blobId,firstSeen:now,purge:true,epoch:st.epoch,purgeAfter:now+UNDO_FALLBACK,taskId,photoId:id});
    st.purgePending=true;this.schedulePurge(entry);
-  }
+  });
   return true;
  }
  schedulePurge(entry){

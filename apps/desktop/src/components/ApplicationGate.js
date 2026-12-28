@@ -27,7 +27,13 @@ export default function ApplicationGate({uid,children}){
  },[uid]);
  useEffect(()=>{
   live.current=true;void refresh();
-  const listener=IpcSender.onAll("vault/status",({data})=>{if(data?.uid===uid&&data.phase==="LOCKED")void refresh();});
+  const listener=IpcSender.onAll("vault/status",({data})=>{
+   if(data?.uid!==uid||data.phase!=="LOCKED")return;
+   // Signed out (or the account was deleted): the login screen replaces this one. Asking main
+   // again would open the old account there and show an error here (#117.5).
+   if(data.signedOut){sequence.current++;return;}
+   void refresh();
+  });
   return()=>{live.current=false;sequence.current++;IpcSender.off("vault/status",listener);};
  },[uid,refresh]);
  // A lock uses the compact lock window; setup flows keep the larger one.

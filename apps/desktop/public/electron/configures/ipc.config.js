@@ -231,6 +231,8 @@ module.exports = function (s) {
   });
 
   s.register("system/setAsLoginWindow", (event, reqId) => {
+    // The login screen has no account. An expired session comes here without signing out: lock then too (#117.5).
+    try { s.vaultWorkspaceService?.leaveAccount(); } catch { console.error("LOGIN_SCREEN_LOCK_FAILED"); }
     try {
       // make login window non-resizable
       // The login screen has its own size; stop remembering the window's place (#106).
@@ -302,6 +304,7 @@ module.exports = function (s) {
           refreshToken,
           userId
         );
+        s.vaultWorkspaceService?.accountSignedIn(userId);
         s.sender("auth/registerAuthInfoSync", reqId, true);
       } catch (err) {
         s.sender("auth/registerAuthInfoSync", reqId, false, err.message);
@@ -311,23 +314,26 @@ module.exports = function (s) {
   );
 
   s.register("auth/deleteAuthInfo", async (event, reqId, userId) => {
-    // Logging out ends this run's open at start (#111).
-    s.vaultWorkspaceService?.dropStartOpen?.();
+    // The vault locks first (#117.5): nothing below, the network or the local database, can delay or
+    // stop it. This also ends this run's open at start (#111).
+    try { s.vaultWorkspaceService?.signOut(userId); } catch { console.error("SIGN_OUT_LOCK_FAILED"); }
     try {
       const rootDB = await s.databaseService.getRootDatabaseContext();
-      // End the server session first (best effort), then forget the tokens locally.
       const [user] = await rootDB.all("SELECT refresh_token FROM users WHERE uid = ?;", [userId]);
+      await rootDB.run(
+        "UPDATE users SET access_token = NULL, refresh_token = NULL WHERE uid = ?;",
+        [userId]
+      );
+      // The window goes on to the login screen now; it would only show a locked app while waiting.
+      s.sender("auth/deleteAuthInfo", reqId, true);
+      // Then end the server session, best effort: logout() answers false instead of throwing.
       let endpoint = null;
       try { endpoint = s.vaultWorkspaceService.registrationEndpoint(); } catch {}
       if (endpoint && user?.refresh_token) {
         await require("../e2ee/accountSessions").logout({ endpoint, refreshToken: user.refresh_token });
       }
-      await rootDB.run(
-        "UPDATE users SET access_token = NULL, refresh_token = NULL WHERE uid = ?;",
-        [userId]
-      );
-      s.sender("auth/deleteAuthInfo", reqId, true);
     } catch (err) {
+      s.vaultWorkspaceService?.signOutFailed(userId);
       s.sender("auth/deleteAuthInfo", reqId, false);
       throw err;
     }
@@ -565,6 +571,8 @@ module.exports = function (s) {
             let userData = localUsers[0];
             let { uid, username, google_email: googleEmail } = userData;
             data.localUser = { uid, username, googleEmail };
+            // The window may go on with this account without the server (로컬 계정 사용).
+            s.vaultWorkspaceService?.accountSignedIn(uid);
           }
         } catch (err) {
           console.error(err);

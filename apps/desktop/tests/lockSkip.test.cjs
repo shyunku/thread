@@ -104,7 +104,7 @@ test("a lock in the same run is never undone: screen lock, suspend, 지금 잠�
 
 test("before the first bootstrap: a screen lock, suspend, 지금 잠그기 or logout with no account yet drops the chance",async t=>{
  const p=pc(t);await accounts(p,{alice:{skip:true}});
- for(const drop of [r=>r.power.emit("lock-screen"),r=>r.power.emit("suspend"),r=>assert.throws(()=>r.service.lock(),/AUTH_REQUIRED/),r=>r.service.dropStartOpen()]){
+ for(const drop of [r=>r.power.emit("lock-screen"),r=>r.power.emit("suspend"),r=>assert.throws(()=>r.service.lock(),/AUTH_REQUIRED/),r=>{r.service.signOut("alice");r.service.accountSignedIn("alice");}]){
   const run=p.start();
   drop(run);
   assert.deepEqual(await run.service.bootstrap("alice"),LOCKED);
@@ -231,6 +231,7 @@ test("IPC: vault/unlock passes the check only as true, vault/skipLock takes an a
  const source=fs.readFileSync(path.join(__dirname,"../public/electron/configures/ipc.config.js"),"utf8");
  assert.match(source,/"vault\/unlock":\(method,password,remember\)=>s\.vaultWorkspaceService\.unlock\(method,password,remember===true\)/);
  assert.match(source,/"vault\/skipLock":\(action,input\)=>s\.vaultWorkspaceService\.skipLock\(action,input\)/);
- assert.match(source,/"auth\/deleteAuthInfo"[\s\S]{0,200}dropStartOpen/);
+ // signOut drops it (above, and signOut.test.cjs); it is the handler's first step.
+ assert.match(source,/"auth\/deleteAuthInfo"[\s\S]{0,300}\.signOut\(userId\)/);
  assert.doesNotMatch(source,/openAtStart|takeStartOpen/);
 });
