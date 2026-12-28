@@ -24,10 +24,22 @@ const unknownType=row=>!!row&&typeof row.entityType==="string"&&!KNOWN_TYPES.inc
 // secret categories go first, then each task together with its relations (enqueueSplit keeps them in
 // one draft), then subtasks and categories that may just have stopped being secret. Then each deleted
 // task, after its subtasks; a deleted category goes last, when no task has it any more.
+// Tasks whose rank changes go before other tasks, so that the list reads right after each part: ranks
+// that come down first, the lowest first, then new tasks and ranks that go up, the highest first.
+// was: the rank the row had; a row that was there and does not say so (groupConflict.js) is not ranked.
+const rankNumber=value=>/^(0|[1-9][0-9]*)$/.test(value??"")?BigInt(value):null;
+function rankOrder(items){
+ const ranked=[];
+ for(const {row,change,was} of items)if(row.entityType==="task"&&!change.deleted){
+  const to=rankNumber(row.fields.sort_rank),from=rankNumber(was);
+  if(to!==null&&to!==from&&(from!==null||change.baseVersion==="0"))ranked.push({id:row.entityId,to,down:from!==null&&to<from});
+ }
+ return ranked.sort((a,b)=>a.down!==b.down?(a.down?-1:1):a.to===b.to?0:(a.to<b.to)===a.down?-1:1).map(item=>item.id);
+}
 const STEP={subtask:0,task:1,taskCategory:2};
 function sendOrder(items){
  const taskOf=row=>row.entityType==="task"?row.entityId:row.parentId;
- const kept=new Map(),gone=new Map();
+ const kept=new Map(rankOrder(items).map((id,i)=>[id,i])),gone=new Map();
  for(const {row,change} of items)if(row.entityType==="task"&&change.deleted)gone.set(row.entityId,gone.size);
   else if(["task","taskCategory"].includes(row.entityType)&&!kept.has(taskOf(row)))kept.set(taskOf(row),kept.size);
  const place=({row,change})=>{
@@ -129,7 +141,7 @@ class ApplicationAdapter{
    if(!old&&mapped)throw Error("ENTITY_RECREATE_REVIEW_REQUIRED");
    const objectId=old?.object?.objectId||randomBytes(16).toString("hex");
    db.put("recovery",mapKey,objectId);
-   changes.push({row,change:{objectId,baseVersion:old?.object?.version||"0",deleted:row.operation==="delete",
+   changes.push({row,was:old?.row.fields.sort_rank,change:{objectId,baseVersion:old?.object?.version||"0",deleted:row.operation==="delete",
     fields:row.operation==="delete"?[]:[{slot:0,value:row}]}});
   }
   if(!changes.length)return null;

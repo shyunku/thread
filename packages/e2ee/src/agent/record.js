@@ -9,23 +9,27 @@
 //            { type: "task" | "category", id, secret: [category ids], quiet?, rows: [entry] }
 //            secret: the secret categories the task had, before or after. Whoever cannot see one of
 //            them never learns of this part. quiet: true when that was the acting connection itself
-//   entry    { type, id, parent?, kind: "created" | "deleted", fields } or
+//   entry    { type, id, parent?, kind: "created" | "deleted", fields, near? } or
 //            { type, id, parent?, kind: "changed", cells: { name: [before, after] } }, null for none
+//            near, of a deleted task: the ids of the nearest tasks before and after it that the change
+//            left there (or null). Later edits can number the whole list again, so its old rank alone
+//            does not say where it was
 //   undone   { at, by, alias: [[old id, new id]], result: [...], open? } once it was taken back. open:
 //            the places in parts of what an AI app left because it could not see it; for the user
 //            these still stand (standing) and can be taken back
 const { fail } = require("./errors");
 const { indexRows, isSecret } = require("./view");
 const { utf8Length } = require("./text");
+const { ordered } = require("../model/optimistic");
 
 const DAY = 86400000, KEEP_DAYS = 14;
 // One stored value may have 1 MiB; the store writes CBOR, which is no longer than this JSON but
 // for a few bytes a value. The records of one connection may have 50 MB: with one limit for all of
-// them it would show when another connection changed something this one cannot see. Nor do a rank
-// and the record's number count: how long they are depends on other rows and other records.
+// them it would show when another connection changed something this one cannot see. Nor do a rank,
+// the neighbours and the record's number count: how long they are depends on other rows and records.
 const PART_BYTES = 960 * 1024, HISTORY_BYTES = 50 * 1024 * 1024;
 const bytesOf = (value) => utf8Length(JSON.stringify(value));
-const countedBytes = (value) => utf8Length(JSON.stringify(value, (key, v) => (key === "sort_rank" || key === "seq" ? undefined : v)));
+const countedBytes = (value) => utf8Length(JSON.stringify(value, (key, v) => (key === "sort_rank" || key === "near" || key === "seq" ? undefined : v)));
 
 // Written by the model for itself; a rank or a generation is never a change of the user's data.
 const SKIP = new Set(["updated_at", "sort_rank", "recurrence_generation", "deleted_at"]);
@@ -50,17 +54,26 @@ function norm(type, fields) {
 }
 
 const copy = (value) => JSON.parse(JSON.stringify(value));
+// Map of the id of each task that is gone after an edit -> [id before it, id after it], of those that stay.
+function neighbours(before, stays) {
+  const list = ordered(before, null, "task"), near = new Map();
+  let prev = null, next = null;
+  for (const { entityId: id } of list) if (stays(id)) prev = id; else near.set(id, [prev, null]);
+  for (const { entityId: id } of list.reverse()) if (stays(id)) next = id; else near.get(id)[1] = next;
+  return near;
+}
 // The difference of two row maps as parts. Rows an edit left alone are the same objects.
 function diff(before, after) {
   const touched = [...new Set([...before.keys(), ...after.keys()])].filter((key) => before.get(key) !== after.get(key));
   if (!touched.length) return [];
   const a = indexRows(before), b = indexRows(after), parts = new Map();
   const secretsOf = (tid) => [...new Set([a, b].flatMap((index) => index.categoriesOf(tid).filter(isSecret).map((c) => c.entityId)))].sort();
+  const near = touched.some((key) => a.at.get(key)?.entityType === "task" && !b.at.get(key)) ? neighbours(before, (id) => b.tasks.has(id)) : null;
   for (const key of touched) {
     const x = a.at.get(key), y = b.at.get(key), row = x || y;
     if (!row) continue;
     const type = row.entityType, entry = { type, id: row.entityId, ...(row.parentId ? { parent: row.parentId } : {}) };
-    if (!y) Object.assign(entry, { kind: "deleted", fields: copy(x.fields) });
+    if (!y) Object.assign(entry, { kind: "deleted", fields: copy(x.fields), ...(type === "task" ? { near: near.get(row.entityId) ?? [null, null] } : {}) });
     else if (!x) Object.assign(entry, { kind: "created", fields: copy(norm(type, y.fields)) });
     else {
       const f = norm(type, x.fields), g = norm(type, y.fields), cells = {}, group = together(type);

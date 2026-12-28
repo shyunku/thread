@@ -46,6 +46,27 @@ for(const [name,count,memo,subtasks] of [["60 tasks",60,"",1],["40 tasks with lo
   assert.deepEqual([seen.at(-1).tasks.map(task=>task.tid),seen.at(-1).categories.map(item=>item.cid),seen.at(-1).subtasks],[["kept"],["other"],[]]);
  });
 
+// Tasks in the order they are listed in when nothing else sorts them.
+const listed=lists=>[...lists.tasks].sort((x,y)=>BigInt(x.sort_rank)<BigInt(y.sort_rank)?-1:1).map(task=>task.tid);
+for(const [name,count,memo,edit] of [
+ ["an add among long memos",75,i=>i%5?"":MEMO,f=>f.a.edit("task/addTask",{tid:"new",title:"new"})],
+ ["a delete taken back in a list of 170",170,()=>"",f=>f.a.edit("task/restoreTask",{tid:"new",title:"new",prevId:"t1",nextId:"t6"})],
+ ["a move to the top among long memos",75,i=>i%5?"":MEMO,f=>f.a.edit("task/updateTaskOrder","t70","t0",false)]])
+ test("tasks numbered again in parts are listed in the right order after each part: "+name,{timeout:120000},async t=>{
+  const f=await twoDevices(t);
+  for(let i=0;i<count;i++){f.a.edit("task/addTask",{tid:"t"+i,title:"T"+i,memo:memo(i)});if(i%20===19)await new Promise(setImmediate);}
+  for(const i of [2,3,4,5])f.a.edit("task/deleteTask","t"+i);
+  await f.settle();
+  const before=listed(f.b.lists());
+  edit(f);const after=listed(f.a.lists()),parts=f.a.replica.pending().length;assert.ok(parts>1,"one part only");
+  const seen=await watched(f);assert.equal(seen.length,parts);
+  seen.forEach((lists,i)=>{
+   const list=listed(lists),moved=name.startsWith("a move")?"t70":"new",rest=ids=>ids.filter(id=>id!==moved);
+   assert.deepEqual(rest(list),rest(before),"part "+(i+1));
+  });
+  assert.deepEqual(listed(f.b.lists()),after);
+ });
+
 test("a category taken off many tasks in parts is deleted last",{timeout:60000},async t=>{
  const f=await twoDevices(t);
  f.a.edit("category/createCategory",{cid:"c",title:"C"});

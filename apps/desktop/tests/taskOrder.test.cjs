@@ -248,6 +248,12 @@ test("ranks that are both too high and too low, or equal, are put back without c
  }
 });
 
+test("an edit that cannot put every rank back leaves them while an older phone can still add a task",()=>{
+ // 88 of 90 off after two deletes at the top: more than one edit may change, few enough for the phone.
+ const m=model(released(90));m.drop(tid(0));m.drop(tid(1));
+ assert.equal(m.run("task/addTask",[{tid:"x",title:"x"}]),1);assert.ok(olderAdd(m)<=LIMIT);
+});
+
 test("putting ranks back never makes an edit too large: a task with many categories",t=>{
  const {app,replica,store}=adapter(t),cats=Array.from({length:40},(_,i)=>"c"+i);
  seed(store,[...released(150).slice(10),...cats.map(cid=>({entityType:"category",entityId:cid,operation:"upsert",version:"1",fields:{title:cid,created_at:1}}))]);

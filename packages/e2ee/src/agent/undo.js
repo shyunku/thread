@@ -124,13 +124,22 @@ function states(history, index, names = new Names(history)) {
 
 const rankOf = (fields) => (/^(0|[1-9]\d*)$/.test(fields.sort_rank ?? "") ? BigInt(fields.sort_rank) : null);
 // Where restored tasks (or categories) go: before the first row that ranked after them, in the
-// order they had. [{ e, before }]; before: a row's id, the entry restored just before, or null (the end).
-function places(rows, entries, type) {
-  const list = [...rows].filter((r) => rankOf(r.fields) !== null).map((r) => [rankOf(r.fields), r.entityId]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+// order they had, but between the tasks that were next to them (e.near) while those are there: the
+// list can have new numbers since. Tasks that were last go before the ones made after `since`, the
+// time of the deletion. [{ e, before }]; before: a row's id, the entry restored just before, or null
+// (the end).
+function places(rows, entries, type, names, since) {
+  const list = [...rows].filter((r) => rankOf(r.fields) !== null).map((r) => [rankOf(r.fields), r.entityId, r.fields.created_at]).sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   const want = entries.filter((e) => e.type === type).map((e) => ({ e, rank: rankOf(e.fields) })).sort((a, b) => (a.rank === b.rank ? 0 : a.rank === null ? -1 : b.rank === null || a.rank > b.rank ? -1 : 1));
+  const at = (id) => (id ? list.findIndex((row) => row[1] === names.now(id)) : -1);
+  const placeOf = (e, rank) => {
+    const above = at(e.near?.[0]) + 1, below = at(e.near?.[1]), to = below < 0 ? list.length : below;
+    const last = e.near && !e.near[1];
+    return (list.slice(Math.min(above, to), to).find((row) => row[0] > rank || (last && row[2] > since)) ?? list[to])?.[1] ?? null;
+  };
   let last = null, lastBefore;
   return want.map(({ e, rank }) => {
-    const before = rank === null ? null : list.find((row) => row[0] > rank)?.[1] ?? null;
+    const before = rank === null ? null : placeOf(e, rank);
     const place = { e, before: last && before === lastBefore ? last : before };
     if (rank !== null) { last = e; lastBefore = before; }
     return place;
@@ -138,7 +147,7 @@ function places(rows, entries, type) {
 }
 
 // Does what decide() said on a new row map; returns { rows, alias, names }, names with the new ids.
-function perform(rows, acts, names, { now, newId }) {
+function perform(rows, acts, names, { now, newId, since }) {
   const next = new Map(rows), index = indexRows(rows), alias = [], today = names.copy();
   const act = (m) => optimistic(next, { localTime: now, ...m }), at = (e) => ({ entityType: e.type, entityId: today.now(e.id), parentId: e.parent && today.now(e.parent) });
   // The model stamps its own time on what is done; the recorded one goes back as it was.
@@ -166,8 +175,8 @@ function perform(rows, acts, names, { now, newId }) {
     if (e.type !== "category") doneAt(identity(at(e)), fields.done ? fields.done_at ?? 0 : 0);
   };
   const restores = acts.filter((a) => a.act === "restore").map((a) => a.e);
-  for (const { e, before } of places(index.categories.values(), restores, "category")) restore(e, before);
-  for (const { e, before } of places(index.tasks.values(), restores, "task")) restore(e, before);
+  for (const { e, before } of places(index.categories.values(), restores, "category", today, since)) restore(e, before);
+  for (const { e, before } of places(index.tasks.values(), restores, "task", today, since)) restore(e, before);
   for (const e of restores) if (e.type === "subtask") restore(e); else if (e.type === "taskCategory") act({ ...at(e), operation: "add" });
   for (const { e, act: kind, cells } of acts) if (kind === "put") {
     const old = Object.fromEntries(cells.map((n) => [n, e.cells[n][0] ?? EMPTY[n] ?? null]));

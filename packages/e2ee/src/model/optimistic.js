@@ -101,15 +101,19 @@ function rankFor(list, index, setRank, limit) {
 // would drift away from those numbers and the phone could no longer add a task. An edit that leaves
 // UNEVEN or more tasks off their number therefore puts them back, at most `limit` of them; the next
 // edits do the rest. With more than LOST off, every edit would rewrite 80 rows and the phone still
-// could not follow, so those lists are left alone. Not needed once those versions are out of use.
+// could not follow, so those lists are left alone. Up to FITS the phone still manages itself, and an
+// edit that cannot put all of them back leaves them: half of a list in new numbers can end up mixed
+// with the other half when another device numbered it differently meanwhile (rebase.js keeps the
+// first number of each row). Not needed once those versions are out of use.
 const UNEVEN = 40,
+  FITS = 95,
   LOST = 400;
 // ranks: those of the whole list, ascending, the new row's (`own`) included. Never changes the order:
 // ranks that are too high come down from the first on, those too low go up from the last on.
 function evenOut(ranks, own, setRank, limit) {
   const even = (i) => GAP * BigInt(i + 1);
   const off = ranks.filter((rank, i) => rank !== even(i)).length;
-  if (off < UNEVEN || off > LOST) return;
+  if (off < UNEVEN || off > LOST || (off > limit + 1 && off <= FITS)) return;
   let left = limit;
   const put = (i) => {
     if (i !== own && --left < 0) return;

@@ -313,6 +313,26 @@ test("two deletions taken back one after the other leave the order as it was",()
  v.user(["task/addTask",[{tid:"z",title:"z"}]]);v.undo(gone);assert.equal(new Set([...v.rows.values()].map(r=>r.fields.sort_rank)).size,3);
 });
 
+test("deleted tasks come back to their place after a later edit has numbered the whole list again",()=>{
+ const list=w=>[...w.rows.values()].filter(r=>r.entityType==="task").sort((a,b)=>BigInt(a.fields.sort_rank)<BigInt(b.fields.sort_rank)?-1:1),titles=w=>list(w).map(r=>r.fields.title).join(" ");
+ for(const by of ["user","app","older app"])for(const [count,from,gone] of [[120,10,12],[120,10,1],[60,3,5],[120,0,4],[120,100,20]]){
+  const all=Array.from({length:count},(_,i)=>"T"+i),w=new World();for(const t of all)w.user(["task/addTask",[{tid:t,title:t}]]);
+  const id=w.ok("delete_tasks",{task_ids:all.slice(from,from+gone)}).change_id;
+  if(by==="user")w.user(["task/addTask",[{tid:"new",title:"new"}]]);else if(by==="app")w.ok("create_tasks",{tasks:[{title:"new"}]});
+  // Phone 2.2.0 and PC 2.7.0 number every task again when they add one.
+  else{w.user(["task/addTask",[{tid:"new",title:"new"}]]);const now=list(w);w.rows=new Map([...w.rows].map(([key,r])=>{const at=now.findIndex(x=>x.entityId===r.entityId);return [key,r.entityType==="task"?{...r,fields:{...r.fields,sort_rank:String(4294967296n*BigInt(at+1))}}:r];}));}
+  assert.ok(w.undo(id).every(r=>r.result==="back"));assert.equal(titles(w),[...all,"new"].join(" "),`${by}: ${gone} of ${count} from ${from}`);
+ }
+ // The last ones: what was made since goes after them, and one taken from between them goes back there.
+ const v=new World();for(const t of ["W","X","Z","Y"])v.user(["task/addTask",[{tid:t,title:t}]]);
+ const [z,xy]=[["Z"],["X","Y"]].map(task_ids=>v.ok("delete_tasks",{task_ids}).change_id);v.user(["task/addTask",[{tid:"n",title:"n"}]]);
+ v.undo(xy);assert.equal(titles(v),"W X Y n");v.undo(z);assert.equal(titles(v),"W X Z Y n");
+ // A neighbour has gone too: next to the other one, or a place further by its old rank.
+ const w=new World();for(let i=0;i<100;i++)w.user(["task/addTask",[{tid:"T"+i,title:"T"+i}]]);
+ const id=w.ok("delete_tasks",{task_ids:["T20"]}).change_id;w.user(["task/deleteTask",["T21"]],["task/addTask",[{tid:"n1",title:"n1"}]]);w.undo(id);
+ assert.match(titles(w),/T19 (T22 )?T20 /);
+});
+
 test("a deletion that was never sent is not taken back a second time",()=>{
  // The user chose the other device's version in the conflict review: the rows are there again.
  const w=new World().user(["task/addTask",[{tid:"t",title:"t"}]],["task/createSubtask",[{sid:"s",title:"s"},"t"]]),rows=w.rows,id=w.ok("delete_tasks",{task_ids:["t"]}).change_id;

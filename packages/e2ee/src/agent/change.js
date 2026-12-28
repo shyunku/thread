@@ -210,7 +210,7 @@ function resultOf(change, { acts, left }, idOf) {
     return [{ type: part.type, id: idOf(part), result: !reason ? "back" : back ? "part" : "kept", ...(reason ? { why: reason } : {}) }];
   });
 }
-const doUndo = (plan, ctx, names) => perform(ctx.rows, plan.acts, names, { now: ctx.now, newId: ctx.newId ?? v4 });
+const doUndo = (acts, change, ctx, names) => perform(ctx.rows, acts, names, { now: ctx.now, newId: ctx.newId ?? v4, since: change.at });
 
 // Tasks an undo would bring out of secrecy: secret before (or when they were deleted), not after.
 function revealed(change, before, after, names) {
@@ -233,7 +233,7 @@ function undo(changeId, ctx) {
   const change = standing(whole), names = new Names(history), index = indexRows(ctx.rows), { state, first } = states(history.map(standing), index, names).get(changeId);
   if (state === "locked") throw Object.assign(Error("CHANGE_LOCKED"), { first: first.map((c) => c.id) });
   if (state !== "open") throw Error(state === "undone" ? "CHANGE_UNDONE" : "CHANGE_FINISHED");
-  const plan = decide(index, change, names), done = doUndo(plan, ctx, names), result = resultOf(change, plan, (part) => done.names.now(part.id));
+  const plan = decide(index, change, names), done = doUndo(plan.acts, change, ctx, names), result = resultOf(change, plan, (part) => done.names.now(part.id));
   const bare = ctx.reveal === true ? [] : revealed(change, index, indexRows(done.rows), done.names);
   if (bare.length) throw Object.assign(Error("CHANGE_REVEALS"), { count: bare.length });
   // Its AI app may have taken back the rest already.
@@ -277,7 +277,7 @@ function undoForAgent(changeId, ctx) {
   const off = plan.acts.filter(({ e, act }) => act === "remove" && e.type === "category").flatMap(({ e }) => all.uses.get(names.now(e.id)) ?? [])
     .filter((r) => unseen(r.parentId)).map((r) => ({ type: "taskCategory", id: r.entityId, parent: r.parentId }));
   const acts = [...plan.acts, ...[...quiet].map((e) => ({ e, act: "restore" })), ...off.map((e) => ({ e, act: "remove" }))];
-  const done = doUndo({ acts }, ctx, names), idNow = (part) => done.names.now(part.id), after = indexRows(done.rows), view = visible(after, connection.grants);
+  const done = doUndo(acts, change, ctx, names), idNow = (part) => done.names.now(part.id), after = indexRows(done.rows), view = visible(after, connection.grants);
   // The rest of the record, for the user: what this connection could not see still stands, as far as
   // it can be taken back, and is no part of the result.
   const did = new Set(acts.map(({ e }) => e)), map = (index, type) => (type === "task" ? index.tasks : index.categories);
