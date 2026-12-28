@@ -116,7 +116,7 @@ const SettingAgent = ({ modalRef }) => {
         {on && <p className="settings-note">연결한 AI 앱이 읽은 할 일은 그 앱을 만든 회사로 전송돼요.</p>}
         {on && problem && <Notice tone="danger" action={<SettingsButton className="ag-sm" disabled={busy} onClick={turnOn}>다시 시도</SettingsButton>}>{agentError(problem)}</Notice>}
         {limited.map(({ id, name, read, limited: until }) => (
-          <Notice key={id} tone="warn">{name}{subjectParticle(name)} 10분 동안 할 일을 너무 많이 바꿔서, 바꾸는 것만 잠시 막았어요. {formatClock(new Date(until), timeFormat)}부터 다시 바꿀 수 있어요.{read && " 읽기는 계속돼요."}</Notice>
+          <Notice key={id} tone="warn">{name}{subjectParticle(name)} 10분 동안 할 일을 너무 많이 바꾸거나 지워서, 한도를 넘는 요청은 잠시 막았어요. {formatClock(new Date(until), timeFormat)}부터 다시 할 수 있어요. {read ? "읽기와 한도 안의 변경은" : "한도 안의 변경은"} 계속돼요.</Notice>
         ))}
         {full.length > 0 && (
           <Notice tone="danger" action={<SettingsButton className="ag-sm" onClick={() => setDialog({ type: "clear" })}>기록 지우기</SettingsButton>}>

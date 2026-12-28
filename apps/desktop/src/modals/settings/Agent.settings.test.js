@@ -192,11 +192,11 @@ test("20 connections: no more can be made", async () => {
 /* ------------------------------ What blocks ------------------------------ */
 test("too many changes: until when, gone when the time is over", async () => {
   await page({ connections: [connection(CLAUDE, "Claude Code", "claude", { limited: NOW + 8 * 60000 })] });
-  expect(screen.getByRole("status")).toHaveTextContent("Claude Code가 10분 동안 할 일을 너무 많이 바꿔서, 바꾸는 것만 잠시 막았어요. 오후 2:38부터 다시 바꿀 수 있어요. 읽기는 계속돼요.");
-  expect(screen.getByText("바꾸기 잠시 막음")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Claude Code가 10분 동안 할 일을 너무 많이 바꾸거나 지워서, 한도를 넘는 요청은 잠시 막았어요. 오후 2:38부터 다시 할 수 있어요. 읽기와 한도 안의 변경은 계속돼요.");
+  expect(screen.getByText("한도 넘음")).toBeInTheDocument();
   act(() => { jest.advanceTimersByTime(8 * 60000 + 11000); });
   await settle();
-  expect(screen.queryByText("바꾸기 잠시 막음")).toBeNull();
+  expect(screen.queryByText("한도 넘음")).toBeNull();
   expect(screen.queryByRole("status")).toBeNull();
 });
 test("the records are full, and what kept it from opening", async () => {

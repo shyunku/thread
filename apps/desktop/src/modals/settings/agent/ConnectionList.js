@@ -69,7 +69,7 @@ export default function ConnectionList({ connections, on, now, onAdd, onOpen }) 
           return (
             <SettingsRow key={id} icon={<AppIcon app={app} size={16} />} label={<b data-tip={name}>{name}</b>}
               description={rightsText(connection) + (lastUsedAt ? ` · 마지막 사용 ${agoText(lastUsedAt, now)}` : "")}>
-              {limited > now && <Badge tone="warning">바꾸기 잠시 막음</Badge>}
+              {limited > now && <Badge tone="warning">한도 넘음</Badge>}
               {grants.length > 0 && (
                 <button type="button" className="ag-sec" data-tip="이 AI 앱이 볼 수 있는 비밀 카테고리예요" onClick={() => onOpen("secret", id)}>
                   <EyeIcon size={14} /><span>비밀 <span className="wide">카테고리 </span>{grants.length}개 허용 중</span>
