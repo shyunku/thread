@@ -146,9 +146,13 @@
   .wf-ic { flex: none; height: var(--lh); display: grid; place-items: center; color: var(--muted); }
   .wf-day { flex: none; height: 18px; padding: 0 4px; border-radius: 4px; background: #ffffff12; color: var(--secondary); font-size: 11px; font-weight: 500; line-height: 18px; }
   .wf-bar:hover { filter: brightness(1.2); }
-  .wf .dim { opacity: .38; }
+  .wf .dim { opacity: .2; }
   .wf-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
   .wf .sel.wf-bar { outline: 2px solid #6fa0ff; outline-offset: 1px; }
+  .wf .dim.wf-bar { outline: none; }
+  .wf-ring { display: none; position: absolute; top: var(--bt); height: var(--bh); border-radius: 4px; outline: 2px solid var(--accent); outline-offset: 1px; pointer-events: none; z-index: 1; }
+  .wf-ring.on, .wf-bar:focus-visible + .wf-ring { display: block; }
+  .wf-ring.on { outline-color: #6fa0ff; }
   .wf .sel.wf-lbl .wf-t { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #6fa0ff; }
   .wf-fade {
     position: absolute;

@@ -167,14 +167,10 @@ describe("a bar in a frame", () => {
     expect(itemFrame(due(-80, -1), x, 800)).toBeNull();
   });
 
-  test("paint: soft fill, a 1px line at each real end only (a due's bar too); a date-only due softer", () => {
+  test("#118 paint: soft fill and a 1px line in one colour on all four sides; a date-only due softer", () => {
     const c = "#4fc3d9";
-    expect(barPaint(c, false, 200)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}, inset -1px 0 0 ${c}` });
-    expect(barPaint(c, false, 200).background).toMatch(new RegExp(`left top/100% 1px no-repeat, .* left bottom/100% 1px no-repeat, ${c}38$`));
-    expect(barPaint(c, false, 200, false, true).boxShadow).toBe(`inset -1px 0 0 ${c}`);
-    expect(barPaint(c, false, 200, false, false).boxShadow).toBe("none");
-    expect(barPaint(c, true, 120)).toMatchObject({ boxShadow: `inset 1px 0 0 ${c}b3, inset -1px 0 0 ${c}b3` });
-    expect(barPaint(c, true, 120).background).toMatch(new RegExp(`${c}14$`));
+    expect(barPaint(c, false)).toEqual({ background: `${c}38`, boxShadow: `inset 0 0 0 1px ${c}99` });
+    expect(barPaint(c, true)).toEqual({ background: `${c}14`, boxShadow: `inset 0 0 0 1px ${c}66` });
   });
 });
 
@@ -309,11 +305,11 @@ describe("the view", () => {
     expect(bar("p").style.left).toBe("165px");
     expect(bar("p").style.width).toBe("165px");
     expect(bar("p")).toHaveTextContent("학회");
-    expect(bar("p").style.boxShadow).toBe("inset 1px 0 0 #4fc3d9, inset -1px 0 0 #4fc3d9");
-    // A due: a period's bar (both end lines, 4px corners) 20px back from it, its name after it.
+    expect(bar("p").style.boxShadow).toBe("inset 0 0 0 1px #4fc3d999");
+    // A due: a period's bar (the same line, 4px corners) 20px back from it, its name after it.
     expect(bar("d")).toHaveClass("wf-bar", "due", "bare");
     expect([bar("d").style.left, bar("d").style.width]).toEqual(["180px", "20px"]);
-    expect(bar("d").style.boxShadow).toBe("inset 1px 0 0 #7f8a9c, inset -1px 0 0 #7f8a9c");
+    expect(bar("d").style.boxShadow).toBe("inset 0 0 0 1px #7f8a9c99");
     expect(label("d").style.left).toBe("209px");
     expect(label("d").querySelector(".wf-t")).toHaveClass("imp");
     // An overdue one's name stays red.
@@ -375,6 +371,20 @@ describe("the view", () => {
     // Focus goes back to the bar after the menu.
     fireEvent.contextMenu(label("d"), { clientX: 10, clientY: 20 });
     expect(onTaskContextMenu).toHaveBeenCalledWith(expect.anything(), "d", bar("d"));
+  });
+
+  test("#118 a done task fades without its selection ring: the ring is an element of its own", () => {
+    const { unmount } = setup({ filteredTaskMap: tasks(), categories, selectedTaskId: "done" });
+    const ring = bar("done").nextElementSibling;
+    expect(bar("done")).toHaveClass("dim", "sel");
+    expect(ring).toHaveClass("wf-ring", "on");
+    expect([ring.style.left, ring.style.width]).toEqual([bar("done").style.left, bar("done").style.width]);
+    // Only done bars have one.
+    expect(document.querySelectorAll(".wf-ring")).toHaveLength(1);
+    unmount();
+    setup({ filteredTaskMap: tasks(), categories, selectedTaskId: "d" });
+    expect(bar("done").nextElementSibling).toHaveClass("wf-ring");
+    expect(bar("done").nextElementSibling).not.toHaveClass("on");
   });
 
   test("keys on a bar: Enter opens, Space completes (it stays), the arrows go to the next task", () => {

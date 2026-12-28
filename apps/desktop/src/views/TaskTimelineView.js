@@ -193,19 +193,11 @@ export function itemFrame(item, x, width, next = Infinity) {
   return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label: out };
 }
 
-// A bar's look (mock paint): a soft fill in the category colour, 1px lines along the top and the
-// bottom (a little stronger near a real end) and a 1px line at each real end (not where the plot
-// cuts it); a due's bar the same. A date-only due is softer.
-function edgeLine(c, w, l, r, strong = "b3", mid = "59") {
-  const k = Math.min(36, w * 0.3), S = c + strong, M = c + mid;
-  return `linear-gradient(90deg, ${l ? S : M} 0px, ${M} ${k.toFixed(1)}px, ${M} ${(w - k).toFixed(1)}px, ${r ? S : M} ${w.toFixed(1)}px)`;
-}
-const lined = (g, fill) => `${g} left top/100% 1px no-repeat, ${g} left bottom/100% 1px no-repeat, ${fill}`;
-const ends = (c, l, r) => [l && `inset 1px 0 0 ${c}`, r && `inset -1px 0 0 ${c}`].filter(Boolean).join(", ") || "none";
-export function barPaint(color, dateOnly, width, left = true, right = true) {
-  const c = color;
-  if (dateOnly) return { background: lined(edgeLine(c, width, left, right, "99", "40"), `${c}14`), boxShadow: ends(`${c}b3`, left, right) };
-  return { background: lined(edgeLine(c, width, left, right), `${c}38`), boxShadow: ends(c, left, right) };
+// A bar's look (#118, mock paint): a soft fill in the category colour and a 1px line in one colour
+// on all four sides; a date-only due is softer. A side the plot cuts lies 1px outside the plot
+// (itemFrame), so its line does not show.
+export function barPaint(color, dateOnly) {
+  return { background: color + (dateOnly ? "14" : "38"), boxShadow: `inset 0 0 0 1px ${color}${dateOnly ? "66" : "99"}` };
 }
 
 // Hour ticks at least 54px apart.
@@ -748,14 +740,14 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
 
   const drawItem = (item, f) => {
     const { task, g } = item, tip = tips.get(item.id);
-    const tone = (task.done ? " dim wf-done" : "") + (item.id === selectedId ? " sel" : "");
+    const selected = item.id === selectedId, tone = (task.done ? " dim wf-done" : "") + (selected ? " sel" : "");
     // An overdue due's name is red, inside its bar or out.
     const over = g.due && isOverdue(task, now) ? " over" : "";
     return (
       <Fragment key={item.id}>
         <div
           className={"wf-bar" + (f.inner ? "" : " bare") + (g.dateOnly ? " donly" : "") + (g.due ? " due" : "") + over + (f.clipL ? " cl" : "") + (f.clipR ? " cr" : "") + " wf-item" + tone}
-          style={{ left: round1(f.left), width: round1(f.width), ...barPaint(item.color, g.dateOnly, f.width, !f.clipL, !f.clipR) }}
+          style={{ left: round1(f.left), width: round1(f.width), ...barPaint(item.color, g.dateOnly) }}
           data-task-id={item.id}
           data-tip={dragging ? undefined : tip}
           role="button"
@@ -765,6 +757,8 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
           {f.glyph && <span className="gl">◂</span>}
           {f.inner && nameLine(item)}
         </div>
+        {/* A done bar's own outline would fade with it (#118): its selection and focus ring. */}
+        {task.done && <i className={"wf-ring" + (selected ? " on" : "")} style={{ left: round1(f.left), width: round1(f.width) }} />}
         {f.label && (
           <div
             className={"wf-lbl" + (f.label.before ? " end" : "") + tone + over}
