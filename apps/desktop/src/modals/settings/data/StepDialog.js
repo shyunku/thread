@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { VscCheck, VscCopy } from "react-icons/vsc";
 import { IoClose } from "react-icons/io5";
+import { openPopupCount } from "../../../molecules/pickers/popupStack";
 import { SettingsButton } from "../SettingsUI";
 import { osAuthLabel } from "./format";
 import "./StepDialog.scss";
 
 // Child dialog for multi-step data tasks, shown over the settings window.
-export default function StepDialog({ title, step = 1, total = 1, stepLabel, children, footer, onClose, closable = true, className = "" }) {
+export default function StepDialog({ title, step = 1, total = 1, stepLabel, children, footer, onClose, closable = true, closeLabel = "닫기", className = "" }) {
   const ref = useRef(null);
   useEffect(() => {
     const previous = document.activeElement;
@@ -15,7 +16,8 @@ export default function StepDialog({ title, step = 1, total = 1, stepLabel, chil
   }, []);
   useEffect(() => {
     const onKey = (event) => {
-      if (event.key !== "Escape") return;
+      // A question over this dialog (an identity check, #117) takes the key first.
+      if (event.key !== "Escape" || openPopupCount() > 0) return;
       event.stopPropagation();
       if (closable) onClose?.();
     };
@@ -28,7 +30,7 @@ export default function StepDialog({ title, step = 1, total = 1, stepLabel, chil
         <header className="step-dialog__head">
           <h3>{title}</h3>
           {onClose && closable && (
-            <button type="button" className="step-dialog__close" aria-label="닫기" title="닫기" onClick={onClose}>
+            <button type="button" className="step-dialog__close" aria-label={closeLabel} title={closeLabel} onClick={onClose}>
               <IoClose aria-hidden="true" />
             </button>
           )}

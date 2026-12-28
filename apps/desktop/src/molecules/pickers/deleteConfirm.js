@@ -11,6 +11,20 @@ export function objectParticle(name) {
   return (code - 0xac00) % 28 ? "을" : "를";
 }
 
+// Whether a name ends in a consonant when it is read aloud in Korean: Hangul by its last syllable,
+// digits as they are said (3 = 삼), Latin letters by how such words are usually written in Hangul
+// (Desktop 데스크톱, Copilot 코파일럿; Codex 코덱스, Cursor 커서). Marks at the end are not read.
+function endsClosed(name) {
+  const tail = String(name ?? "").replace(/[^가-힣A-Za-z0-9]+$/, ""), last = tail.slice(-1), code = last.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 > 0;
+  if (/[0-9]/.test(last)) return "013678".includes(last);
+  if (/(^|[^A-Za-z]|[A-Z])[A-Z]$/.test(tail)) return /[LMNR]/.test(last);
+  return /([lmn]|ng|(^|[^aeiou])([aeiou]|oo)(pp|ck|tt|[pkt]))$/i.test(tail);
+}
+// 이/가 and 은/는 after a name (#117).
+export const subjectParticle = (name) => (endsClosed(name) ? "이" : "가");
+export const topicParticle = (name) => (endsClosed(name) ? "은" : "는");
+
 // A category, with the number of its tasks the user can see (utils/menuFilters
 // categoryTaskCount). A secret one with tasks offers to keep or delete them:
 // onChoose gets "category" (take it off the tasks) or "tasks" (delete them too); a plain one

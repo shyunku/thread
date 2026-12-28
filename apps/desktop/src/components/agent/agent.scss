@@ -1,0 +1,252 @@
+@import "styles/constants.scss";
+// AI apps connected from outside (#117.3, docs/designs/pc-2.8.0-agent-mock.html): what the main
+// screen and the settings both have. The page itself is in modals/settings/Agent.settings.scss.
+
+@mixin bare-button {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ag-one { display: flex; min-width: 0; white-space: pre; }
+.ag-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ag-link {
+  @include bare-button;
+  flex: none;
+  padding: 2px 4px;
+  border-radius: 5px;
+  color: #a9c3ff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  &:hover { background: #6294ff24; }
+}
+.settings-button.ag-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+
+// Pieces of the step dialogs. Sizes count the padding and the border, as in the mock.
+.ag-dlg {
+  &, * { box-sizing: border-box; }
+  line-height: 1.5;
+  p { text-wrap: pretty; }
+  p b, .step-dialog__callout b { font-weight: 700; }
+  .step-dialog__body > :first-child { margin-top: 0; }
+  .step-dialog__body > :last-child { margin-bottom: 0; }
+}
+.ag-lb {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 28px;
+  margin: 14px 0 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  &:first-child { margin-top: 0; }
+  small { color: var(--muted); font-size: 12px; font-weight: 400; }
+}
+.step-dialog .ag-hint {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-wrap: pretty;
+  &.first { margin-top: 0; }
+  &.need { color: var(--warning); }
+  &.row { display: flex; align-items: flex-start; gap: 6px; }
+  &.row + .ag-hint.row { margin-top: 5px; }
+  &.row svg { flex: none; margin-top: 3px; color: #8fa3c4; }
+  &.sec svg { color: #c9b0f7; }
+}
+.step-dialog__foot .r { display: flex; flex: none; gap: 8px; }
+
+// A step dialog of the main screen.
+.ag-host {
+  position: fixed;
+  inset: $top-bar-height 0 0 0;
+}
+
+// The result of an undo.
+.res-h {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 14px 0 6px;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 600;
+  &:first-child { margin-top: 0; }
+  &.ok { color: var(--success); }
+}
+.res-l {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  list-style: none;
+  li { display: block; padding: 8px 13px; font-size: 13px; overflow-wrap: anywhere; }
+  li + li { border-top: 1px solid var(--border); }
+  .hid { color: var(--muted); }
+  small { display: block; color: var(--muted); font-size: 12px; }
+}
+
+// A request for secret categories: the dialog.
+.req-who {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-bottom: 12px;
+  .settings-row__icon { width: 36px; height: 36px; flex-basis: 36px; }
+  > span:last-child { min-width: 0; }
+  b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
+  small { display: block; color: var(--secondary); font-size: 12.5px; }
+}
+.req-why {
+  margin: 0 0 14px;
+  padding: 10px 13px 11px;
+  border-left: 3px solid #4a5468;
+  border-radius: 0 9px 9px 0;
+  background: #11151b;
+  small { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
+  span { display: block; color: var(--text); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+  .none { color: var(--muted); }
+}
+.req-list {
+  display: grid;
+  gap: 7px;
+  .settings-check { align-items: center; margin: 0; padding: 9px 12px; }
+  .settings-check--disabled { opacity: .55; cursor: default; }
+  .settings-check__box { margin-top: 0; }
+  .settings-check__text { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+  .sh { display: grid; flex: none; }
+  .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .c { flex: none; color: var(--muted); font-size: 12px; }
+}
+
+// The card in the corner, and the small button it folds to. Over the settings while they are open,
+// out of the way of a dialog there.
+.req-card, .req-mini {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 90;
+  body:has(.modal.active) > & { z-index: 950; }
+  body:has(.modal.active .step-dialog__scrim) > & { display: none; }
+}
+.req-card {
+  box-sizing: border-box;
+  max-width: calc(100vw - 40px);
+  padding: 14px;
+  border: 1px solid #3c3656;
+  border-radius: 12px;
+  background: #1e2130;
+  box-shadow: 0 14px 36px #000a;
+  color: var(--text);
+  .h { display: flex; gap: 11px; > div { min-width: 0; } }
+  .req-i { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: #2d2744; color: #c9b0f7; }
+  b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+  p { margin: 3px 0 0; color: var(--secondary); font-size: 12.5px; line-height: 1.5; }
+  .f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; > span { flex: 1; } }
+  .f > .settings-button--ghost:first-child { margin-left: -8px; }
+}
+.req-mini {
+  @include bare-button;
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #4a4268;
+  border-radius: 12px;
+  background: #2a2540;
+  box-shadow: 0 8px 22px #0009;
+  color: #c9b0f7;
+  &:hover { background: #342d4e; }
+  &::after {
+    content: "";
+    position: absolute;
+    top: -4px;
+    right: -4px;
+    width: 14px;
+    height: 14px;
+    box-sizing: border-box;
+    border: 2px solid var(--canvas);
+    border-radius: 50%;
+    background: var(--danger);
+  }
+}
+
+// AI apps changed something. The user's own undo notice keeps its place at the top.
+.ag-note {
+  position: fixed;
+  z-index: 90;
+  top: $top-bar-height + 4px;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: calc(100vw - 32px);
+  height: 34px;
+  box-sizing: border-box;
+  padding: 0 6px 0 13px;
+  border-radius: 10px;
+  background: #1e2430;
+  box-shadow: 0 10px 28px #000a, inset 0 0 0 1px #2f3644;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+  overflow: hidden;
+  transition: top .16s ease;
+  &.in { animation: undoNoticeIn .2s cubic-bezier(.2, .8, .2, 1) both; }
+  &.out { animation: undoNoticeOut .16s ease-in both; pointer-events: none; }
+  > svg { flex: none; margin-right: 6px; color: #8fb0f0; }
+  .tx { display: flex; min-width: 0; margin-right: 8px; }
+  .tx b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .tx .ac { display: flex; flex: none; }
+  .ag-nm { max-width: 220px; }
+  > button {
+    @include bare-button;
+    display: flex;
+    align-items: center;
+    flex: none;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 7px;
+    color: var(--secondary);
+    &:hover { background: var(--raise); color: var(--text); }
+    &:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+    &:disabled { cursor: default; opacity: .45; }
+    &.u { color: #a9c3ff; font-weight: 600; }
+    &.x { justify-content: center; width: 26px; padding: 0; color: var(--muted); }
+  }
+  > i {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    height: 2px;
+    background: #6294ffb0;
+    transform-origin: left;
+    animation: undoNoticeDrain 10s linear both;
+    &.paused { animation-play-state: paused; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+    &.in { animation-name: undoNoticeFadeIn; }
+    &.out { animation-name: undoNoticeFadeOut; }
+  }
+}
+// The app's own short line after an answer looks like the undo notice without a button.
+.undo-notice.plain {
+  padding: 0 14px 0 12px;
+  .un-i.no { color: var(--success); }
+}
+// One under the other.
+body:has(> .undo-notice) > .ag-note,
+body:has(> .undo-notice:not(.plain)) > .undo-notice.plain { top: $top-bar-height + 44px; }
+body:has(> .undo-notice:not(.plain)):has(> .undo-notice.plain) > .ag-note { top: $top-bar-height + 84px; }

@@ -192,6 +192,49 @@ const IpcSender = {
     // "create" -> {qr, expiresAt, provider, model}; "open" {qr} -> the view with imported {provider, model}.
     transfer: (action, input, callback) => sender("ai/transfer", callback, action, input || {}),
   },
+  // AI apps outside Thread (#117.3, main public/electron/agent/agentService.js). Every callback gets
+  // {success, data}; a refusal's data is {code} (AGENT_*, VAULT_*). Most requests answer the whole
+  // view: {on, problem, locked, visible, server, helper, home, connections, requests, undoable}.
+  agent: {
+    state: (callback) => sender("agent/state", callback),
+    // The user check for {purpose, connection?}: input as vault.verifyUser with the purpose. The
+    // reply data is {verified: true, ticket, newId?} or verifyUser's refusal.
+    verify: (input, callback) => sender("agent/verify", callback, input || {}),
+    // The dialog the ticket was for closed.
+    release: (ticket, callback) => sender("agent/release", callback, ticket),
+    // {on, ticket?}: turning on needs the ticket.
+    toggle: (input, callback) => sender("agent/switch", callback, input),
+    // {ticket, app, read, write, delete}: makes the connection of the ticket's newId, or changes it
+    // while no AI app has connected with it.
+    connect: (input, callback) => sender("agent/connect", callback, input),
+    // {id, patch: {name} | {read, write, delete} | {grants} | {ask}, ticket?}
+    update: (input, callback) => sender("agent/update", callback, input),
+    cut: (id, callback) => sender("agent/cut", callback, id),
+    // {ids?, limit?} -> {items, more}, newest first. Main leaves out the names of secret tasks while
+    // the secret categories are locked.
+    activity: (input, callback) => sender("agent/activity", callback, input || {}),
+    // {ids, reveal?} -> {changes, skipped}; the code CHANGE_REVEALS comes with {count}.
+    undo: (input, callback) => sender("agent/undo", callback, input),
+    clear: (callback) => sender("agent/clear", callback),
+    // {id, answer: "allow" | "deny" | "never" | "done", categories?, ticket?}
+    answer: (input, callback) => sender("agent/answer", callback, input),
+    // Events; each returns a function that stops listening. onState also hears the answers of
+    // state(), a refusal among them, so only a view gets through.
+    onState: (callback) => {
+      const listener = IpcSender.onAll("agent/state", ({ success, data } = {}) => success && data && callback(data));
+      return () => IpcSender.off("agent/state", listener);
+    },
+    // {added: [change id], updated: [change id]}
+    onChanges: (callback) => {
+      const listener = IpcSender.onAll("agent/changes", ({ success, data } = {}) => success && data && callback(data));
+      return () => IpcSender.off("agent/changes", listener);
+    },
+    // {id}: the Windows notification of a request was pressed.
+    onOpen: (callback) => {
+      const listener = IpcSender.onAll("agent/open", ({ success, data } = {}) => success && data && callback(data));
+      return () => IpcSender.off("agent/open", listener);
+    },
+  },
   // Due reminders (#91): main writes the notification text in the user's clock format.
   reminders: {
     setTimeFormat: (value) => sender("reminder/time-format", () => {}, value),

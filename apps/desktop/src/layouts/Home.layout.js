@@ -7,6 +7,7 @@ import "./Home.layout.scss";
 import Category from "../objects/Category";
 import { SecretSessionProvider } from "../hooks/useSecretSession";
 import SecretLock from "../components/SecretLock";
+import AgentLayer from "../components/agent/AgentLayer";
 import { trapTab } from "../molecules/pickers/Popover";
 import { accountInfoSlice } from "../store/accountSlice";
 import { prefsSelector, setPrefs } from "../store/prefsSlice";
@@ -106,6 +107,7 @@ const HomeLayout = () => {
     <HomeLayoutContext.Provider value={layout}>
       <SecretSessionProvider uid={uid}>
         <SecretLock hasSecret={hasSecret} onSecretScreen={!!selectedCategory?.secret} onHide={showAll} />
+        <AgentLayer categories={categories} taskMap={states.taskMap} />
         <div className={`home-layout ${facts.mode}`}>
           {!facts.hideSide && <LeftSidebar {...sidebarProps} mode={facts.rail ? "rail" : "full"} />}
           <div className="home-layout__main">

@@ -1,0 +1,367 @@
+// 설정 > 앱 연결 (#117.3, docs/designs/pc-2.8.0-agent-mock.html). What the main screen has as well is
+// in components/agent/agent.scss; the ⋯ button and the copy button are those of 데이터 및 보안.
+@mixin bare-button {
+  appearance: none;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+@mixin focus-ring { &:focus-visible { outline: 2px solid #83aaff; outline-offset: 1px; } }
+$code: Consolas, "Cascadia Mono", monospace;
+$code-bg: #10141a;
+$code-text: #dce5f3;
+
+// As in 데이터 및 보안: the row heights count their padding.
+.agent-settings, .ag-plist { &, * { box-sizing: border-box; } }
+// The mock's own line height: the settings around the page have none.
+.agent-settings {
+  line-height: 1.5;
+  .settings-row__label > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  .settings-row__control .settings-badge { cursor: inherit; }
+  // 보기 scrolls to the activity; the close button stays clear of its head.
+  .settings-section { scroll-margin-top: 18px; }
+}
+.ag-lead {
+  margin: 10px 2px 0;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  text-wrap: pretty;
+}
+.ag-callout {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  > svg { flex: none; }
+  > span { flex: 1; min-width: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+  &.warn { border: 1px solid #4a3c22; background: #2a2418; color: #f2d7a6; }
+  &.danger { border: 1px solid #5a3238; background: #2a1c20; color: #f3afb5; }
+}
+.ag-empty {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px 16px 16px 18px;
+  border: 1px dashed #3b4557;
+  border-radius: var(--radius);
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.55;
+  > span { flex: 1; min-width: 0; }
+  b { display: block; color: var(--text); font-size: 14px; font-weight: 600; }
+}
+.ag-sec {
+  @include bare-button;
+  @include focus-ring;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border-radius: 7px;
+  background: #2a2438;
+  color: #d9c4ff;
+  font-size: 12px;
+  white-space: nowrap;
+  &:hover { background: #352d48; }
+  // A narrow window has the names of the AI apps to show first.
+  @media (max-width: 1279px) { .wide { display: none; } }
+}
+
+// The ⋯ menu, drawn as that of a connected device (.device-menu__list).
+.tp-pop.ag-menu {
+  min-width: 168px;
+  padding: 5px;
+  border: 1px solid #323a48;
+  border-radius: 10px;
+  background: #1b2029;
+  box-shadow: 0 12px 32px #0009;
+  button {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 7px;
+    color: var(--text);
+    white-space: nowrap;
+    svg { width: 15px; height: 15px; flex: 0 0 15px; color: var(--secondary); }
+    &:hover, &:focus-visible { background: #252b36; outline: none; }
+    &.danger, &.danger svg { color: var(--danger); }
+  }
+}
+
+// 최근 활동.
+.ag-acts { overflow: hidden; }
+.ag-day {
+  padding: 11px 14px 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  .ag-act + & { border-top: 1px solid var(--border); }
+}
+.ag-act {
+  position: relative;
+  & + & { border-top: 1px solid #232933; }
+  &.fresh { background: #1b2740; }
+}
+.ag-act__h {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 4px 10px 4px 14px;
+  .ag-act > & { cursor: pointer; &:hover { background: var(--hover); } }
+}
+.ag-act__i {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  flex: none;
+  color: var(--muted);
+  &.add { color: #8fb0f0; }
+  &.del { color: #e0949a; }
+  &.done { color: var(--success); }
+  &.sec { color: #c9b0f7; }
+}
+.ag-act__t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+// The name of the AI app gives way first, down to 40px.
+.ag-act__w { flex: 1 1000 auto; width: 0; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+.ag-act__c { flex: none; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ag-act__r { display: flex; align-items: center; justify-content: flex-end; width: 128px; flex: none; }
+.ag-act__s { padding-right: 10px; color: var(--muted); font-size: 12.5px; white-space: nowrap; &.part { padding-right: 0; } }
+.ag-undo {
+  @include bare-button;
+  @include focus-ring;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: #a9c3ff;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  &:hover { background: #6294ff24; }
+  &:disabled { opacity: .45; cursor: default; }
+  &.part { margin-left: -4px; padding: 0 10px 0 8px; }
+  &.held { color: var(--muted); font-weight: 500; opacity: .55; cursor: default; &:hover { background: none; } }
+}
+.ag-act__x {
+  @include bare-button;
+  @include focus-ring;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  .ag-act.open & svg { rotate: 180deg; }
+}
+.ag-act__b {
+  padding: 0 14px 12px 42px;
+  .why { margin: 0 0 6px; color: var(--secondary); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; &:last-child { margin-bottom: 0; } }
+  ul { margin: 0; padding: 0; list-style: none; }
+  ul.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+  ul.cols .wide { grid-column: 1 / -1; }
+  li { display: flex; align-items: center; gap: 8px; min-height: 26px; color: var(--secondary); font-size: 13px; }
+  .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .hid { color: var(--muted); }
+  .sh { display: grid; flex: none; color: #c9b0f7; }
+  .m { flex: none; padding: 1px 7px; border-radius: 5px; background: #262d3a; color: #a9b4c6; font-size: 11.5px; line-height: 17px; }
+  .k { flex: none; width: 44px; color: var(--muted); font-size: 12px; }
+  small { flex: 0 1 auto; min-width: 72px; margin-left: auto; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; text-align: right; }
+  .wide > .ag-link:first-child { margin-left: -4px; }
+}
+.ag-more {
+  @include bare-button;
+  display: block;
+  width: 100%;
+  height: 38px;
+  border-top: 1px solid var(--border);
+  color: var(--secondary);
+  font-size: 12.5px;
+  text-align: center;
+  &:hover { background: var(--hover); color: var(--text); }
+  &:focus-visible { outline: 2px solid #83aaff; outline-offset: -2px; }
+  &--end { line-height: 38px; cursor: default; color: var(--muted); &:hover { background: none; color: var(--muted); } }
+}
+
+// Locked.
+.ag-cover {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 26px;
+  text-align: center;
+  .i { display: grid; place-items: center; width: 44px; height: 44px; margin-bottom: 8px; border-radius: 12px; background: #1c2028; color: #a0aaba; }
+  b { font-size: 14px; font-weight: 700; }
+  p { margin: 0 0 12px; color: var(--secondary); font-size: 12.5px; line-height: 1.55; text-wrap: balance; }
+  .settings-button { font-weight: 600; }
+}
+
+// The dialogs. A tall one keeps its foot in view and scrolls its body.
+.step-dialog__scrim:has(.add-dlg), .step-dialog__scrim:has(.ag-fold) { grid-template-rows: minmax(0, 1fr); }
+.step-dialog__foot {
+  .l { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--secondary); font-size: 13px; line-height: 1.4; }
+  .l.ok { color: var(--success); font-weight: 600; > svg { flex: none; } }
+}
+.step-dialog__copy.done { color: var(--success); }
+.step-dialog__body p.near { margin-bottom: 8px; }
+.ag-apps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.ag-app {
+  @include bare-button;
+  @include focus-ring;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 68px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 13px;
+  text-align: center;
+  &:hover { border-color: #3a4456; color: var(--text); }
+  &.on { border-color: var(--accent); background: #1b2740; color: var(--text); font-weight: 600; }
+}
+.ag-perms {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  .settings-check { height: 100%; box-sizing: border-box; margin: 0; padding: 9px 10px 9px 11px; gap: 9px; }
+  small { display: block; color: var(--secondary); font-size: 12px; line-height: 1.45; }
+}
+.ag-cmd {
+  padding: 11px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: $code-bg;
+  color: $code-text;
+  font: 12.5px/1.65 $code;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: all;
+  &.done { border-color: #2f6b4d; }
+}
+.ag-kv {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr) 32px;
+  align-items: center;
+  gap: 4px 10px;
+  margin-top: 8px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: $code-bg;
+  & + & { margin-top: 6px; }
+  .k { color: var(--muted); font-size: 12px; }
+  .v { color: $code-text; font: 12.5px/1.5 $code; overflow-wrap: anywhere; user-select: all; }
+}
+.ag-cmdrow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: $code-bg;
+  > span { flex: 1; min-width: 0; color: $code-text; font: 12.5px/1.6 $code; overflow-wrap: anywhere; user-select: all; }
+}
+.ag-files {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 5px 14px;
+  margin-top: 8px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: $code-bg;
+  > span { color: var(--muted); font-size: 12px; line-height: 19px; }
+  code { color: $code-text; font: 12.5px/19px $code; overflow-wrap: anywhere; user-select: all; }
+}
+.ag-ba {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  > div { display: flex; flex-direction: column; }
+  small { display: block; margin: 0 2px 4px; color: var(--muted); font-size: 12px; }
+  pre { flex: 1; margin: 0; padding: 9px 12px; overflow-x: auto; border: 1px solid var(--border); border-radius: 9px; background: $code-bg; color: #aab5c6; font: 12px/1.6 $code; }
+  pre b { display: inline-block; width: 100%; margin: 0 -4px; padding: 0 4px; border-radius: 4px; background: #1f3a2d; color: #bfe9d2; font-weight: 400; }
+}
+.ag-done {
+  display: flex;
+  gap: 12px;
+  padding: 14px 16px 15px;
+  border: 1px solid #2c5a43;
+  border-radius: 10px;
+  background: #16251e;
+  > svg { flex: none; margin-top: 1px; color: var(--success); }
+  b { display: block; margin-bottom: 5px; font-size: 13.5px; font-weight: 600; }
+  span { display: block; color: #c9d6e2; font-size: 13.5px; line-height: 1.75; }
+}
+.add-dlg .step-dialog__callout--info { margin: 12px 0 0; }
+.ag-steps {
+  margin: 0 0 10px;
+  padding-left: 20px;
+  list-style: decimal;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.7;
+  b { color: var(--text); font-weight: 600; }
+}
+.ag-fold {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  > button {
+    @include bare-button;
+    @include focus-ring;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 38px;
+    padding: 6px 12px;
+    border-radius: 9px;
+    color: var(--secondary);
+    font-size: 13px;
+    svg { flex: none; color: var(--muted); }
+    &:hover { background: var(--hover); color: var(--text); }
+  }
+  &.open > button svg { rotate: 180deg; }
+}
+.step-dialog .ag-fold__b {
+  padding: 2px 12px 12px;
+  h4 { margin: 8px 0 4px; color: var(--text); font-size: 13px; font-weight: 600; }
+  h4 + p, .only { margin: 0 0 8px; font-size: 12.5px; }
+  .only { margin-top: 6px; }
+  * + h4 { margin-top: 14px; }
+}
+.ag-plist {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  .settings-row { min-height: 50px; }
+  .settings-row__control > span { display: flex; }
+  .settings-row__label { font-size: 13.5px; }
+  .settings-row__label > b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+  &.apart { margin-top: 10px; }
+}
+.ag-dlg .add-dlg__body {
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+}

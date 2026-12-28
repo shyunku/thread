@@ -14,6 +14,8 @@ import { openSettingsPage } from "../components/photo/photoStore";
 import ModalRouter from "../routers/ModalRouter";
 import { installPhotoPreviewIpc, photoPreviewView } from "./photoPreview";
 import { installAiPreviewIpc } from "./aiPreview";
+import { agentPreviewView, agentSceneSettings, installAgentPreviewIpc, playAgentScene } from "./agentPreview";
+import ApplicationGate from "../components/ApplicationGate";
 
 const DAY = 86400000;
 
@@ -42,7 +44,8 @@ function fillerTasks(count) {
 // its tasks stay out of the counts and lists until it is unlocked.
 // empty=1 keeps only the done tasks (the list's empty state).
 // notime=1 adds a task due today without a chosen time (23:59, "하루 끝").
-function previewView(long = false, count = 0, empty = false, noTime = false, period = false, dates = false, timeline = false, photos = false) {
+function previewView(long = false, count = 0, empty = false, noTime = false, period = false, dates = false, timeline = false, photos = false, agent = null) {
+  if (agent) return previewRows(agentPreviewView(agent));
   if (photos) return previewRows(photoPreviewView());
   if (timeline) return previewRows(timelinePreviewView());
   if (dates) return previewRows(datesPreviewView());
@@ -278,13 +281,12 @@ function timelinePreviewView() {
 // update=<status> (available, downloading, installing, failed, ready) shows a synthetic
 // pending update in the title bar and the update dialog (#100 screenshots). Photos (#114) always
 // have the synthetic photo requests from photoPreview.js; photos=1 adds the mock's tasks with photos.
-// The AI mode (#114.5) always has synthetic answers from aiPreview.js (no network).
+// The AI mode (#114.5) always has synthetic answers from aiPreview.js (no network). agent=<scene>
+// (#117.3) shows a scene of the connected AI apps (agentPreview.js).
 export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) {
   const ok = (data) => (...args) => args.find((arg) => typeof arg === "function")?.({ success: true, data });
   IpcSender.req = new Proxy({}, { get: () => new Proxy({}, { get: () => ok([]) }) });
-  IpcSender.onAll = (_topic, listener) => listener;
   IpcSender.offAll = () => {};
-  IpcSender.off = () => {};
   IpcSender.system = new Proxy({}, { get: (_, name) => (name === "isMaximized" ? ok(true) : () => {}) });
   const status = params.get("update");
   const update = status ? { version: "2.0.10", mandatory: params.get("mandatory") === "1", status, autoInstall: ["downloading", "installing"].includes(status) } : null;
@@ -296,12 +298,22 @@ export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) 
   IpcSender.appSettings = { get: ok({ reminders: { enabled: true, before: true, minutes: 10, due: true, startBefore: true, startMinutes: 10, startAt: false } }), set: ok(null) };
   // Secret categories (#102): vault=password previews a password-only vault, otherwise OS auth.
   const passwordVault = params.get("vault") === "password";
+  const lockListeners = new Set(), gateListeners = new Set();
+  // window.__previewLock() plays a vault lock (the secret categories lock again).
+  window.__previewLock = () => {
+    lockListeners.forEach((callback) => callback());
+    gateListeners.forEach((callback) => callback({ success: true, data: { uid: "preview", phase: "LOCKED" } }));
+  };
+  IpcSender.onAll = (topic, listener) => {
+    if (topic === "vault/status") gateListeners.add(listener);
+    return listener;
+  };
+  IpcSender.off = (_topic, listener) => { gateListeners.delete(listener); };
   IpcSender.vault = {
     ...IpcSender.vault,
-    // window.__previewLock() plays a vault lock (the secret categories lock again).
     onLocked: (_uid, callback) => {
-      window.__previewLock = callback;
-      return () => {};
+      lockListeners.add(callback);
+      return () => lockListeners.delete(callback);
     },
     verifyUser: (input = {}, callback) => {
       const method = input.method ?? (passwordVault ? "password" : "os");
@@ -309,6 +321,7 @@ export function installAppPreviewIpc(IpcSender, params = new URLSearchParams()) 
       callback?.({ success: true, data: verified ? { verified, method } : { verified: false, method, code: method === "os" ? "OS_AUTH_UNAVAILABLE" : "PASSWORD_REJECTED", osAvailable: !passwordVault, passwordAvailable: true } });
     },
   };
+  installAgentPreviewIpc(IpcSender, params);
 }
 
 // sync=<state> (synced, syncing, offline, error) sets the synthetic sync status the
@@ -325,34 +338,46 @@ export function previewSyncStatus(state) {
 // change made in the preview shows its own). q=<text> starts with that search. settings=<page>
 // (e.g. photo) opens the settings on that page (the gear opens them too).
 function PreviewRoot() {
-  const [states, syncStatus, undoKind, initialQuery, settingsPage] = useMemo(() => {
-    const params = new URLSearchParams(window.location.hash.split("?")[1] || "");
+  const [states, syncStatus, undoKind, initialQuery, settingsPage, agentScene] = useMemo(() => {
+    const params = new URLSearchParams(window.location.hash.split("?")[1] || ""), agent = params.get("agent");
     return [
-      fromSyncV2View(previewView(params.get("long") === "1", Number(params.get("count")) || 0, params.get("empty") === "1", params.get("notime") === "1", params.get("period") === "1", params.get("dates") === "1", params.get("timeline") === "1", params.get("photos") === "1")),
+      fromSyncV2View(previewView(params.get("long") === "1", Number(params.get("count")) || 0, params.get("empty") === "1", params.get("notime") === "1", params.get("period") === "1", params.get("dates") === "1", params.get("timeline") === "1", params.get("photos") === "1", agent)),
       previewSyncStatus(params.get("sync")),
-      ["done", "del"].includes(params.get("undo")) ? params.get("undo") : null,
+      agent === "both" ? "done" : ["done", "del"].includes(params.get("undo")) ? params.get("undo") : null,
       params.get("q") || "",
-      params.get("settings"),
+      params.get("settings") ?? (agentSceneSettings(agent) ? "agent" : null),
+      agent,
     ];
   }, []);
+  useEffect(() => {
+    if (!agentScene) return undefined;
+    const timer = setTimeout(() => void playAgentScene(agentScene, new URLSearchParams(window.location.hash.split("?")[1] || "")), 600);
+    return () => clearTimeout(timer);
+  }, [agentScene]);
   useEffect(() => {
     if (!settingsPage) return undefined;
     const timer = setTimeout(() => openSettingsPage(settingsPage.toUpperCase()), 300);
     return () => clearTimeout(timer);
   }, [settingsPage]);
   const [searchQuery, setSearchQuery] = useState(initialQuery);
-  const [notice, setNotice] = useState(() => (undoKind ? { seq: 0, kind: undoKind, name: "분기 회고 자료 정리", canUndo: true, leaving: false } : null));
-  return (
-    <div className="root-layout">
-      <ModalRouter />
+  const [notice, setNotice] = useState(() => (undoKind ? { seq: 0, kind: undoKind, name: agentScene === "both" ? "세탁소에서 코트 찾기" : "분기 회고 자료 정리", canUndo: true, leaving: false } : null));
+  const main = (
+    <>
       <TopBar searchQuery={searchQuery} setSearchQuery={setSearchQuery} />
-      <TooltipLayer />
-      <Prompt.Prompt />
-      <Toast.Toaster />
       <div className="root-layout__content">
         <Outlet context={{ addPromise: () => {}, states, searchQuery, syncStatus }} />
       </div>
       <UndoNotice notice={notice} onUndo={() => setNotice(null)} />
+    </>
+  );
+  return (
+    <div className="root-layout">
+      <ModalRouter />
+      <TooltipLayer />
+      <Prompt.Prompt />
+      <Toast.Toaster />
+      {/* The scenes with AI apps have the lock screen as well. */}
+      {agentScene ? <ApplicationGate uid="preview">{main}</ApplicationGate> : main}
     </div>
   );
 }

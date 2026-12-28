@@ -83,7 +83,7 @@ export const ListViewIcon = (p) => (
 export const CalendarViewIcon = (p) => <Svg {...p}><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></Svg>;
 // The waterfall: bars stepping down to the right (#113 mock vFall).
 export const TimelineViewIcon = (p) => <Svg strokeWidth={2.6} {...p}><path d="M3.5 6h7M8 12h8.5M13.5 18h7" /></Svg>;
-export const EyeIcon = (p) => <Svg {...p}><path d="M2.1 12a10 10 0 0 1 19.8 0 10 10 0 0 1-19.8 0z" /><circle cx="12" cy="12" r="3" /></Svg>;
+export const EyeIcon = (p) => <Svg {...p}><path d="M2 12s3.6-6.8 10-6.8S22 12 22 12s-3.6 6.8-10 6.8S2 12 2 12z" /><circle cx="12" cy="12" r="2.9" /></Svg>;
 export const EyeOffIcon = (p) => (
   <Svg {...p}>
     <path d="M3 3l18 18" />
@@ -112,4 +112,7 @@ export const LockIcon = (p) => <Svg size={14} {...p}><rect x="5" y="11" width="1
 export const QrIcon = (p) => (
   <Svg {...p}><rect x="4" y="4" width="6" height="6" rx="1" /><rect x="14" y="4" width="6" height="6" rx="1" /><rect x="4" y="14" width="6" height="6" rx="1" /><path d="M14 14h2v2h-2zM18 18h2v2h-2zM14 18v2M18 14h2" /></Svg>
 );
+// Apps connected from outside (#117 mock I.plug, I.undo, I.unlock).
+export const PlugIcon = (p) => <Svg {...p}><path d="M9 2.5v5M15 2.5v5M6 7.5h12V11a6 6 0 0 1-12 0zM12 17v4.5" /></Svg>;
+export const UndoIcon = (p) => <Svg size={14} strokeWidth={2} {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></Svg>;
 export const UpIcon = (p) => <Svg size={14} {...p}><path d="M6 15l6-6 6 6" /></Svg>;

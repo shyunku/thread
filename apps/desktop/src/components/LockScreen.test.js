@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import LockScreen from "./LockScreen";
+import { closeAllModals } from "../molecules/Modal";
+import LockScreen, { requestUnlock } from "./LockScreen";
+
+jest.mock("../molecules/Modal", () => ({ ...jest.requireActual("../molecules/Modal"), closeAllModals: jest.fn() }));
 
 test("OS authentication is the primary action and password opens on request", async () => {
   const onOS = jest.fn(async () => true), onPassword = jest.fn(async () => true);
@@ -62,4 +65,27 @@ test("이 PC에서 다시 묻지 않기: a small check under the button, passed 
 test("no check when nothing can open the vault", () => {
   render(<LockScreen osAvailable={false} passwordAvailable={false} />);
   expect(screen.queryByRole("checkbox")).toBeNull();
+});
+
+test("잠금 풀기 of the settings over this screen: the system asks, else the settings give way (#117)", async () => {
+  expect(requestUnlock()).toBe(false); // no lock screen
+  const onOS = jest.fn(async () => true);
+  const { unmount } = render(<LockScreen osAvailable passwordAvailable onOSUnlock={onOS} onPasswordUnlock={jest.fn()} />);
+  let heard;
+  await act(async () => { heard = requestUnlock(); });
+  expect(heard).toBe(true);
+  expect(onOS).toHaveBeenCalledWith(false);
+  expect(closeAllModals).not.toHaveBeenCalled();
+  // Refused: what went wrong is said on this screen.
+  onOS.mockRejectedValueOnce(Error("AUTH_CANCELLED"));
+  await act(async () => { requestUnlock(); });
+  expect(closeAllModals).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole("alert")).toHaveTextContent("본인 확인이 취소됐어요.");
+  unmount();
+  expect(requestUnlock()).toBe(false);
+  // Only a password: it has to be typed here.
+  render(<LockScreen osAvailable={false} passwordAvailable onPasswordUnlock={jest.fn()} />);
+  await act(async () => { requestUnlock(); });
+  expect(closeAllModals).toHaveBeenCalledTimes(2);
+  expect(screen.getByPlaceholderText("비밀번호")).toHaveFocus();
 });

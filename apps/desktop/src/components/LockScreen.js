@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { IoLockClosedOutline } from "react-icons/io5";
 import PasswordField from "./PasswordField";
 import { osAuthLabel } from "../modals/settings/data/format";
+import { closeAllModals } from "../molecules/Modal";
 import "./LockScreen.scss";
 
 // The tick inside "이 PC에서 다시 묻지 않기" (#111 mock tick9).
@@ -10,6 +11,11 @@ const Tick = () => (
     <path d="M20 6 9 17l-5-5" />
   </svg>
 );
+
+// 잠금 풀기 of the settings window, which can stay open over this screen (설정 > 앱 연결, #117). False
+// when no lock screen is there to do it.
+const UNLOCK_EVENT = "thread:unlock";
+export const requestUnlock = () => !window.dispatchEvent(new CustomEvent(UNLOCK_EVENT, { cancelable: true }));
 
 // Compact unlock screen (#74): OS authentication first, password on request. Under the unlock
 // button a small "이 PC에서 다시 묻지 않기" (#111): an unlock with it checked also turns on 설정 >
@@ -37,15 +43,31 @@ export default function LockScreen({ osAvailable = false, passwordAvailable = tr
     try {
       const action = method === "os" ? onOSUnlock : onPasswordUnlock;
       if (typeof action !== "function" || (await (method === "os" ? action(remember) : action(value, remember))) !== true) throw Error("UNVERIFIED_UNLOCK");
+      return true;
     } catch {
       if (mounted.current) setError(method === "os"
         ? `본인 확인이 취소됐어요.${passwordAvailable ? " 비밀번호로도 열 수 있어요." : ""}`
         : "비밀번호가 맞지 않아요.");
+      return false;
     } finally {
       pending.current = false;
       if (mounted.current) setBusy(false);
     }
   };
+
+  // The system's own window needs nothing of this screen, so the settings stay. What has to be typed
+  // or read here needs them out of the way.
+  const asked = useRef(null);
+  asked.current = async () => {
+    if (osAvailable && (await run("os")) !== false) return;
+    closeAllModals();
+    if (!osAvailable && passwordAvailable) password.current?.focus?.();
+  };
+  useEffect(() => {
+    const onAsked = (event) => { event.preventDefault(); void asked.current(); };
+    window.addEventListener(UNLOCK_EVENT, onAsked);
+    return () => window.removeEventListener(UNLOCK_EVENT, onAsked);
+  }, []);
 
   return (
     <section className="lock-screen" aria-labelledby="lock-screen-title">
