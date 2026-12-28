@@ -41,6 +41,16 @@ test("a repeat keeps its time of day over daylight saving, and after a day witho
  // 02:30 does not exist on 8 March 2026: 03:30 on that day, 02:30 again from the next.
  assert.deepEqual(dates("2026-03-07T02:30:00-05:00","day",2),["2026-03-08T07:30","2026-03-09T06:30"]);
 }));
+test("a due that an older version or another time zone left an hour off its step is not given again",()=>{
+ // Weekly since summer, without a time. 2.7.0 stepped in UTC: 22:59:59 in winter, an hour before this version's step.
+ inZone("America/New_York",()=>{
+  const start=time("2026-10-05T23:59:59-04:00"),left=time("2026-12-28T22:59:59-05:00");
+  assert.equal(nextDue(start,left,"week",time("2026-12-28T20:00:00-05:00")),time("2027-01-04T23:59:59-05:00"));
+  assert.equal(nextDue(time("2026-07-15T09:00:00-04:00"),time("2026-12-15T08:00:00-05:00"),"month",time("2026-12-15T07:00:00-05:00")),time("2027-01-15T09:00:00-05:00"));
+ });
+ // Made in Seoul in summer, finished in London in winter.
+ inZone("Europe/London",()=>assert.equal(nextDue(time("2026-10-05T14:59:59Z"),time("2026-12-28T14:59:59Z"),"week",time("2026-12-28T12:00:00Z")),time("2027-01-04T15:59:59Z")));
+});
 test("occurrence identifiers match the Go golden value and separate accounts/generations",()=>{
  assert.equal(occurrenceID("fixture","task","0","task"),"772a1eb2-b5b4-5cc3-99c8-fe97b9447e29");
  assert.notEqual(occurrenceID("fixture","task","1","task"),occurrenceID("fixture","task","0","task"));

@@ -96,6 +96,29 @@ function rankFor(list, index, setRank, limit) {
     for (const i of [index - n, index + n])
       if (i >= 0 && i <= size && room(i) >= 2n) return between(i);
 }
+// PC 2.7.0 and the phone app 2.2.0 number every task (i + 1) * GAP again when they add or move one,
+// and refuse the edit when that changes more than 100 rows. An edit here changes one row, so ranks
+// would drift away from those numbers and the phone could no longer add a task. An edit that leaves
+// UNEVEN or more tasks off their number therefore puts them back, at most `limit` of them; the next
+// edits do the rest. With more than LOST off, every edit would rewrite 80 rows and the phone still
+// could not follow, so those lists are left alone. Not needed once those versions are out of use.
+const UNEVEN = 40,
+  LOST = 400;
+// ranks: those of the whole list, ascending, the new row's (`own`) included. Never changes the order:
+// ranks that are too high come down from the first on, those too low go up from the last on.
+function evenOut(ranks, own, setRank, limit) {
+  const even = (i) => GAP * BigInt(i + 1);
+  const off = ranks.filter((rank, i) => rank !== even(i)).length;
+  if (off < UNEVEN || off > LOST) return;
+  let left = limit;
+  const put = (i) => {
+    if (i !== own && --left < 0) return;
+    ranks[i] = even(i);
+    setRank(i, ranks[i]);
+  };
+  for (let i = 0; i < ranks.length && left > 0; i++) if (ranks[i] > even(i)) put(i);
+  for (let i = ranks.length - 1; i >= 0 && left > 0; i--) if (ranks[i] < even(i)) put(i);
+}
 function optimistic(rows, m) {
   const key = identity(m),
     prior = rows.get(key),
@@ -211,10 +234,12 @@ function optimistic(rows, m) {
     if (m.anchorId && m.after) index++;
     // Ranks are encrypted objects that sync, so an edit changes only the ones it needs. Rows it
     // leaves alone stay the same object, so callers can tell which rows it really changed.
+    let ranked = 0;
     const setRank = (i, value) => {
       const c = list[i],
         rank = String(value);
       if (c.fields.sort_rank === rank) return;
+      ranked++;
       const updated = { ...c, fields: { ...c.fields, sort_rank: rank } };
       rows.set(identity(c), updated);
       list[i] = updated;
@@ -224,7 +249,20 @@ function optimistic(rows, m) {
       if (rankOf(c) === null)
         setRank(i, (i ? BigInt(list[i - 1].fields.sort_rank) : 0n) + GAP);
     });
-    fields.sort_rank = String(rankFor(list, index, setRank, m.maxRanked ?? MAX_RANKED));
+    const limit = m.maxRanked ?? Math.min(MAX_RANKED, Math.max(0, 99 - (m.categoryIds || []).length));
+    let rank = rankFor(list, index, setRank, limit);
+    if (m.entityType === "task") {
+      const ranks = list.map((c) => BigInt(c.fields.sort_rank)),
+        above = ranks.findIndex((other) => other > rank),
+        own = above < 0 ? ranks.length : above;
+      ranks.splice(own, 0, rank);
+      // One less: a completed repeat writes the task itself too, whether or not its rank changes.
+      evenOut(ranks, own, (i, value) => {
+        if (i === own) rank = value;
+        else setRank(i < own ? i : i - 1, value);
+      }, limit - ranked - 1);
+    }
+    fields.sort_rank = String(rank);
   }
   rows.set(key, {
     entityType: m.entityType,

@@ -69,11 +69,11 @@ const strict=ranks=>ranks.every((rank,i)=>rank>(i?ranks[i-1]:0n));
 
 test("adding a task changes one row after an insert in the middle or a delete",t=>{
  const {app,replica,store}=adapter(t,()=>due);
- seed(store,released(150,[10]));
- app.mutate("task/deleteTask",[tid(5)]);
+ seed(store,released(150,[130]));
+ app.mutate("task/deleteTask",[tid(125)]);
  app.mutate("task/addTask",[{tid:"new1",title:"after a delete"}]);
  assert.equal(changedRows(replica),1);
- app.mutate("task/updateTaskDone",[tid(10),true]);
+ app.mutate("task/updateTaskDone",[tid(130),true]);
  // The done copy and the task itself.
  assert.equal(changedRows(replica),2);
  app.mutate("task/addTask",[{tid:"new2",title:"after a completion"}]);
@@ -97,7 +97,7 @@ for(const [count,rounds] of [[150,6],[500,3],[2000,1]])test(`${count} tasks: add
   const copy=order(app)[order(app).indexOf(id)-1];
   assert.equal(task(app,copy).done,true);expected.splice(expected.indexOf(id),0,copy);same("complete");
   if((round+i)%3===1){app.mutate("task/undoRecurringCompletion",[id,{due_date:before.due_date}]);expected.splice(expected.indexOf(copy),1);same("undo");assert.equal(task(app,id).due_date,before.due_date);}
-  const added="n"+round+id;step("add","task/addTask",[{tid:added,title:added}],1);expected.push(added);same("add");
+  const added="n"+round+id;step("add","task/addTask",[{tid:added,title:added}],LIMIT);expected.push(added);same("add");
   step("move","task/updateTaskOrder",[added,tid(1),false],LIMIT);expected.pop();expected.splice(expected.indexOf(tid(1)),0,added);same("move");
  }
  // Delete one and take it back with the undo notice: a new id in the old place.
@@ -107,7 +107,8 @@ for(const [count,rounds] of [[150,6],[500,3],[2000,1]])test(`${count} tasks: add
 });
 
 test("completing one repeating task for years stays within the limit and keeps every copy just before it",()=>{
- const m=model(released(150,[20]));
+ // Long enough that the ranks are not put back (LOST), so only making room changes other rows.
+ const m=model(released(500,[20]));
  let most=0,extra=0;const copies=[];
  for(let i=0;i<800;i++){
   const changed=m.complete(tid(20)),list=m.order(),at=list.indexOf(tid(20));
@@ -117,7 +118,7 @@ test("completing one repeating task for years stays within the limit and keeps e
  // Two rows are the completion itself; making room is rare and local.
  assert.ok(extra<80,"extra rows "+extra);
  const list=m.order();
- sameOrder(list,[...released(20).map(row=>row.entityId),...copies,...released(150).slice(20).map(row=>row.entityId)]);
+ sameOrder(list,[...released(20).map(row=>row.entityId),...copies,...released(500).slice(20).map(row=>row.entityId)]);
  assert.ok(strict(m.ranks()));
 });
 
@@ -146,17 +147,16 @@ test("with no row left to change and no room around it, a done copy goes to the 
  sameOrder(list.slice(1),before);
 });
 
-test("dragging in a list of 500 changes one row at the top, in the middle and at the end",t=>{
- const {app,replica,store}=adapter(t);
- seed(store,released(500));
- const expected=released(500).map(row=>row.entityId);
- const move=(id,anchor,after)=>{
+test("dragging in a long list changes one row at the top, in the middle and at the end",t=>{
+ // Each in a list of its own: together they would bring most ranks back and the rest be put back (LOST).
+ for(const [id,anchor,after] of [[tid(800),tid(0),false],[tid(900),tid(250),true],[tid(400),tid(999),true],[tid(500),tid(999),false],[tid(999),tid(0),false]]){
+  const {app,replica,store}=adapter(t);
+  seed(store,released(1000));
+  const expected=released(1000).map(row=>row.entityId);
   app.mutate("task/updateTaskOrder",[id,anchor,after]);
   expected.splice(expected.indexOf(id),1);expected.splice(expected.indexOf(anchor)+(after?1:0),0,id);
   sameOrder(order(app),expected);assert.equal(changedRows(replica),1);
- };
- move(tid(300),tid(0),false);move(tid(10),tid(250),true);move(tid(400),tid(499),true);
- move(tid(300),tid(499),false);move(tid(499),tid(0),false);move(tid(250),tid(10),true);
+ }
 });
 
 for(const count of [150,500,2000])test(`${count} tasks: a thousand moves to the same places keep the order, a bounded number of rows each`,()=>{
@@ -171,8 +171,8 @@ for(const count of [150,500,2000])test(`${count} tasks: a thousand moves to the 
    if(changed>1||i%100===0)sameOrder(m.order(),expected,"move "+i);
   }
   sameOrder(m.order(),expected);assert.ok(strict(m.ranks()));
-  // Most of them still touch only the moved row.
-  assert.ok(single>moves*0.7,"one-row moves "+single+" of "+moves);
+  // Most of them still touch only the moved row, unless they also put ranks back.
+  if(count===2000)assert.ok(single>moves*0.7,"one-row moves "+single+" of "+moves);
  }
 });
 
@@ -185,7 +185,7 @@ test("a mixed sequence of adds, completions, undos, moves and deletes matches a 
    const id=tid(repeat[random(repeat.length)]),before=m.map.get(identity({entityType:"task",entityId:id})).fields.due_date;
    changed=m.complete(id);const list=m.order(),copy=list[list.indexOf(id)-1];
    if(random(3))expected.splice(expected.indexOf(id),0,copy);else m.undo(id,before);
-  }else if(kind<5){const id="a"+made++;changed=m.run("task/addTask",[{tid:id,title:id}]);expected.push(id);assert.equal(changed,1);}
+  }else if(kind<5){const id="a"+made++;changed=m.run("task/addTask",[{tid:id,title:id}]);expected.push(id);}
   else if(kind<8){
    const id=expected[random(expected.length)],rest=expected.filter(other=>other!==id),anchor=rest[random(3)?random(4):random(rest.length)],after=!random(2);
    changed=m.run("task/updateTaskOrder",[id,anchor,after]);
@@ -212,6 +212,48 @@ test("ranks written by the released versions, equal ones and crowded ones keep t
   assert.ok(changed<=LIMIT);sameOrder(m.order(),expected);
  }
  sameOrder(m.order().filter(id=>id!=="x"),before);
+});
+
+// PC 2.7.0 and phone 2.2.0 put every rank back to (i+1)*GAP when they add a task: the rows that takes,
+// the new one included. They refuse the edit above 100.
+const olderAdd=m=>1+m.ranks().filter((rank,i)=>rank!==BigInt(i+1)*GAP).length;
+test("the ranks stay close enough to the released numbering that an older phone can still add a task",()=>{
+ const m=model(released(150)),expected=m.order();
+ const add=id=>{const changed=m.run("task/addTask",[{tid:id,title:id}]);expected.push(id);sameOrder(m.order(),expected);assert.ok(changed<=81,"changed "+changed);return changed;};
+ // After a delete near the top the older app has to change every row below it.
+ m.drop(tid(5));expected.splice(5,1);assert.equal(olderAdd(m),145);
+ add("a1");assert.ok(olderAdd(m)<=LIMIT);add("a2");assert.equal(olderAdd(m),1);
+ // An even list, or nearly, is left alone.
+ assert.equal(add("a3"),1);m.drop(tid(140));expected.splice(expected.indexOf(tid(140)),1);assert.equal(add("a4"),1);
+ // A move to the top pushes all of them down; the same edit begins to put them back.
+ m.run("task/updateTaskOrder",["a4",tid(0),false]);expected.pop();expected.unshift("a4");sameOrder(m.order(),expected);
+ assert.ok(olderAdd(m)<=LIMIT);add("a5");assert.ok(olderAdd(m)<=40);assert.ok(strict(m.ranks()));
+});
+
+test("ranks that are both too high and too low, or equal, are put back without changing the order",()=>{
+ let seedValue=11;const random=n=>{seedValue=(seedValue*1103515245+12345)%2147483648;return Math.floor(seedValue/2147483648*n);};
+ for(let round=0;round<300;round++){
+  const size=41+random(220);let rank=0n;
+  // Runs of steps below, at and above GAP; now and then two equal ranks, as two devices adding at once leave.
+  const step=[1000n,GAP/2n,GAP,2n*GAP,5n*GAP],rows=[];let kind=0;
+  for(let i=0;i<size;i++){if(!random(12))kind=random(step.length);if(!i||random(25))rank+=step[kind];rows.push(taskRow(tid(i),rank));}
+  const m=model(rows),expected=m.order();
+  for(let i=0;i<6;i++){
+   const id="x"+i,place=random(3)?expected.length:random(expected.length),anchor=expected[place];
+   if(anchor){const moved=expected[(place+1+random(expected.length-1))%expected.length];if(moved===anchor)continue;
+    assert.ok(m.run("task/updateTaskOrder",[moved,anchor,false])<=LIMIT);expected.splice(expected.indexOf(moved),1);expected.splice(expected.indexOf(anchor),0,moved);}
+   else{assert.ok(m.run("task/addTask",[{tid:id,title:id}])<=LIMIT);expected.push(id);}
+   sameOrder(m.order(),expected,`round ${round} edit ${i}`);
+  }
+ }
+});
+
+test("putting ranks back never makes an edit too large: a task with many categories",t=>{
+ const {app,replica,store}=adapter(t),cats=Array.from({length:40},(_,i)=>"c"+i);
+ seed(store,[...released(150).slice(10),...cats.map(cid=>({entityType:"category",entityId:cid,operation:"upsert",version:"1",fields:{title:cid,created_at:1}}))]);
+ app.mutate("task/addTask",[{tid:"new",title:"new",categories:cats}]);
+ assert.equal(changedRows(replica),99);assert.equal(order(app).at(-1),"new");
+ assert.equal(app.lists().relations.filter(row=>row.tid==="new").length,40);
 });
 
 test("two devices adding and moving at once show the same order after both edits land",()=>{

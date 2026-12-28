@@ -95,6 +95,11 @@ test("next dates match recurrence.js nextDue", () => {
     for (const period of ["day", "week", "month", "year"]) {
       for (const now of [NOW, start + 3 * 864e5, start + 400 * 864e5]) {
         expect(nextRepeatDue(start, start, period, now)).toBe(nextDue(start, start, period, now));
+        // A due an hour or two off its step (an older version, another time zone) is still that step.
+        for (const off of [-2, -1, 1, 5]) {
+          const due = start + 7 * 864e5 + off * 36e5;
+          expect(nextRepeatDue(start, due, period, now)).toBe(nextDue(start, due, period, now));
+        }
       }
     }
   }

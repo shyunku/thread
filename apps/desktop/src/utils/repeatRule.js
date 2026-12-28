@@ -36,6 +36,7 @@ export function repeatName(period, base) {
 // packages/e2ee/src/recurrence.js (local calendar steps from the anchor, so 31 Oct + 1 month is
 // 1 Dec): copied because that module pulls Node-only code into the renderer. The test checks
 // both give the same dates.
+const SAME_ROUND = 3 * 3600000;
 export function nextRepeatDue(start, due, period, now) {
   const p = normalRepeat(period);
   const from = dueMs(start), current = dueMs(due);
@@ -44,7 +45,7 @@ export function nextRepeatDue(start, due, period, now) {
   const date = new Date(from), clock = [date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()];
   for (let i = 0; i < 100000; i++) {
     const value = date.getTime();
-    if (value >= until && value > current) return value;
+    if (value >= until && value - current > SAME_ROUND) return value;
     if (p === "day" || p === "week") date.setDate(date.getDate() + (p === "day" ? 1 : 7));
     else if (p === "month") date.setMonth(date.getMonth() + 1);
     else date.setFullYear(date.getFullYear() + 1);

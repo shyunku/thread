@@ -73,7 +73,7 @@ test("through the tools: lists use local days, and a repeat goes on as it does i
  const w=new World({now:local(2027,2,13,20)}),[t]=w.ok("create_tasks",{tasks:[{title:"T",due_date:"2027-03-13",due_time:"21:00",repeat:"day"}]}).tasks;
  const app=new World({now:w.now});app.rows=w.rows;app.user(["task/updateTaskDone",[t.task_id,true]]);
  const reply=w.ok("complete_tasks",{tasks:[{task_id:t.task_id,expected_due_date:"2027-03-13"}]}).tasks[0];
- // recurrence.js counts in UTC, so over this change of the clocks the app's own time moves by an hour.
+ // The time of day stays the same over this change of the clocks.
  assert.equal(reply.due_date,"2027-03-14");assert.equal(w.row("task",t.task_id).due_date,app.row("task",t.task_id).due_date);
  assert.equal(w.ok("list_tasks",{view:"today"}).total,0);assert.equal(w.ok("list_tasks",{due_from:"2027-03-14",due_to:"2027-03-14"}).total,1);
  w.now=local(2027,2,14,0,5);assert.equal(w.ok("list_tasks",{view:"today"}).total,1);assert.equal(w.ok("list_tasks").today,"2027-03-14");
