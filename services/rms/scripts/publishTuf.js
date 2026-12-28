@@ -7,10 +7,13 @@
 //   node scripts/publishTuf.js --check                      verify the published repository on its own
 // The staged directory holds metadata/ and targets/ only. Installers already published may be left out.
 // TUF_PUBLISH_DIR: writable repository directory (default ./tuf-repository, the served path).
+// TUF_UPLOAD_DIR: holds the publish history shown on the admin web (default ./tuf-uploads). Only the
+// publish itself, done or refused, is recorded there; the other modes record nothing.
 // stdout: JSON (or one path per line for --list-missing). stderr: a readable summary and the outcome.
 const fs = require("fs");
 const path = require("path");
 const tufPublish = require("../src/modules/tufPublish");
+const { createTufHistory, describeAttempt } = require("../src/modules/tufHistory");
 
 const USAGE = "Usage: node scripts/publishTuf.js [--dry-run | --list-missing] <staged repository> | --check";
 
@@ -72,7 +75,16 @@ async function main(argv) {
     console.error(summary.alreadyPublished ? "ALREADY_PUBLISHED" : "VERIFIED: dry run, nothing was published");
     return 0;
   }
-  const result = await tufPublish.publishStaged({ repositoryDir, sourceDir: stagedDir });
+  const history = createTufHistory({ uploadDir: path.resolve(process.env.TUF_UPLOAD_DIR || "tuf-uploads") });
+  const attempt = describeAttempt({ repositoryDir, stagedDir });
+  let result;
+  try {
+    result = await tufPublish.publishStaged({ repositoryDir, sourceDir: stagedDir });
+  } catch (error) {
+    await history.notPublished("ssh", error, attempt);
+    throw error;
+  }
+  await history.published("ssh", result);
   console.log(JSON.stringify(result, null, 2));
   if (!result.alreadyPublished) printSummary(result);
   if (!servedMatches(repositoryDir)) {

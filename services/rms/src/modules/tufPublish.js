@@ -60,6 +60,11 @@ function classifyPath(relative) {
   throw fail("UNEXPECTED_FILE", relative);
 }
 
+function checkSize(relative, { limit }, size) {
+  check(size > 0, `EMPTY_FILE: ${relative}`);
+  check(size <= limit, `FILE_TOO_LARGE: ${relative}`);
+}
+
 // Lists a staged repository. Rejects symbolic links, unknown or secret-looking files and oversized
 // files before any of them is read.
 async function inventory(dir) {
@@ -79,8 +84,7 @@ async function inventory(dir) {
         const kind = classifyPath(rel);
         const file = path.join(dir, ...rel.split("/"));
         const { size } = await fs.promises.lstat(file);
-        check(size > 0, `EMPTY_FILE: ${rel}`);
-        check(size <= kind.limit, `FILE_TOO_LARGE: ${rel}`);
+        checkSize(rel, kind, size);
         files.set(rel, { ...kind, path: file, size });
         check(files.size <= MAX_FILES, "TOO_MANY_FILES");
       } else {
@@ -250,8 +254,27 @@ async function verifyStaged({ repositoryDir, stagedDir, now = Date.now() }) {
 
 // Release files the staged metadata lists but neither the upload nor the published repository has.
 // The SSH script uploads metadata first, asks for this list, then uploads only those installers.
-async function listMissing({ repositoryDir, stagedDir, now = Date.now() }) {
+// unsent: files of the picked folder the admin web has not uploaded, as { path, size }. They are refused
+// like uploaded ones, so a file that can never be published does not have to leave the PC for that.
+async function listMissing({ repositoryDir, stagedDir, unsent = [], now = Date.now() }) {
+  check(Array.isArray(unsent), "INVALID_PATH");
+  const named = unsent.map((file) => {
+    const rel = file?.path;
+    let kind = null;
+    try {
+      kind = classifyPath(rel);
+    } catch (error) {
+      if (toFailure(error).code !== "UNEXPECTED_FILE") throw error;
+    }
+    if (kind) checkSize(rel, kind, file.size);
+    return { rel, kind };
+  });
   const prepared = await prepare({ repositoryDir, stagedDir, now });
+  const listed = (prepared.verified ?? prepared.published).entries;
+  for (const { rel, kind } of named) {
+    check(kind, `UNEXPECTED_FILE: ${rel}`);
+    if (kind.kind === "installer") check(listed[kind.name], `UNLISTED_FILE: ${rel}`);
+  }
   if (prepared.alreadyPublished) return [];
   return [...prepared.verified.releases.keys()].map((name) => `targets/${name}`)
     .filter((rel) => !prepared.view.file(rel));
@@ -423,5 +446,5 @@ async function publishStaged({ repositoryDir, sourceDir, now = Date.now(), hooks
   }
 }
 
-module.exports = { classifyPath, inventory, verifyStaged, listMissing, publishStaged, checkPublished,
+module.exports = { classifyPath, checkSize, inventory, verifyStaged, listMissing, publishStaged, checkPublished,
   describePublished, toFailure, MAX_FILES, STAGING, LOCK };

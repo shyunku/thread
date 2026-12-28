@@ -8,8 +8,10 @@ const { once } = require("events");
 const { pipeline } = require("stream/promises");
 const { PassThrough, Transform } = require("stream");
 const tufPublish = require("./tufPublish");
+const { createTufHistory, describeAttempt } = require("./tufHistory");
 
 const CHUNK_SIZE = 8 * 1024 * 1024;
+const UNUSED_TTL_MS = 10 * 60 * 1000;
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail = (code, detail) => Error(detail === undefined ? code : `${code}: ${detail}`);
 const check = (ok, code) => { if (!ok) throw Error(code); };
@@ -23,6 +25,7 @@ function createTufUploads({
   ttlMs = 24 * 60 * 60 * 1000,
   now = () => Date.now(),
   publish = tufPublish.publishStaged,
+  history = createTufHistory({ uploadDir, now }),
 }) {
   const locks = new Map();
   const publishing = new Set();
@@ -99,13 +102,24 @@ function createTufUploads({
     return manifests;
   }
 
+  const sessionIds = async () => (await fs.promises.readdir(uploadDir).catch(() => [])).filter((entry) => SESSION_ID.test(entry));
+
+  // A session nothing was sent to: when the answer to POST /sessions is lost, the browser asks again and only
+  // the second session is used. The first must not take one of the few places for a day.
+  const isUnused = async (session) => session.state === "open" &&
+    !(await listFiles(session.id)).length && !(await declared(session.id)).length;
+
   async function cleanup() {
     const removed = [];
-    for (const entry of await fs.promises.readdir(uploadDir).catch(() => [])) {
-      if (!SESSION_ID.test(entry) || publishing.has(entry)) continue;
-      let updatedAt = 0;
-      try { updatedAt = Date.parse((await load(entry)).updatedAt); } catch {}
-      if (!(now() - updatedAt < ttlMs)) {
+    for (const entry of await sessionIds()) {
+      if (publishing.has(entry)) continue;
+      let updatedAt = 0, lifetime = ttlMs;
+      try {
+        const session = await load(entry);
+        updatedAt = Date.parse(session.updatedAt);
+        if (await isUnused(session)) lifetime = Math.min(ttlMs, UNUSED_TTL_MS);
+      } catch {}
+      if (!(now() - updatedAt < lifetime)) {
         await fs.promises.rm(path.join(uploadDir, entry), { recursive: true, force: true });
         removed.push(entry);
       }
@@ -116,8 +130,11 @@ function createTufUploads({
   async function create() {
     await fs.promises.mkdir(uploadDir, { recursive: true, mode: 0o700 });
     await cleanup();
-    const active = (await fs.promises.readdir(uploadDir)).filter((entry) => SESSION_ID.test(entry));
-    check(active.length < maxSessions, "TOO_MANY_SESSIONS");
+    // A published session holds no files any more, only its result for a repeated request.
+    let active = 0;
+    for (const entry of await sessionIds())
+      if ((await load(entry).catch(() => null))?.state !== "published") active++;
+    check(active < maxSessions, "TOO_MANY_SESSIONS");
     const id = crypto.randomUUID();
     await fs.promises.mkdir(path.join(sessionDir(id), "files"), { recursive: true, mode: 0o700 });
     await fs.promises.mkdir(path.join(sessionDir(id), "parts"), { mode: 0o700 });
@@ -156,8 +173,8 @@ function createTufUploads({
     const rel = query.path;
     const kind = tufPublish.classifyPath(rel);
     const chunkIndex = Number(query.chunk_index), totalChunks = Number(query.total_chunks), fileSize = Number(query.file_size);
-    check(Number.isSafeInteger(fileSize) && fileSize > 0, "INVALID_FILE_SIZE");
-    check(fileSize <= kind.limit, `FILE_TOO_LARGE: ${rel}`);
+    check(Number.isSafeInteger(fileSize) && fileSize >= 0, "INVALID_FILE_SIZE");
+    tufPublish.checkSize(rel, kind, fileSize);
     check(Number.isSafeInteger(totalChunks) && totalChunks === Math.ceil(fileSize / chunkSize), "INVALID_TOTAL_CHUNKS");
     check(Number.isSafeInteger(chunkIndex) && chunkIndex >= 0 && chunkIndex < totalChunks, "INVALID_CHUNK_INDEX");
     return { path: rel, chunkIndex, totalChunks, fileSize,
@@ -190,8 +207,9 @@ function createTufUploads({
     });
   }
 
-  // Stores one chunk. The stream is cut off as soon as it exceeds the expected chunk length.
-  async function storeChunk(id, chunk, stream) {
+  // Stores one chunk. The stream is cut off as soon as it exceeds the expected chunk length. signal: the
+  // request broke off; the stream never ends then, and its file would stay open.
+  async function storeChunk(id, chunk, stream, { signal } = {}) {
     let dir;
     try {
       dir = await beginChunk(id, chunk);
@@ -212,7 +230,8 @@ function createTufUploads({
     const input = new PassThrough();
     stream.pipe(input);
     try {
-      await pipeline(input, limit, fs.createWriteStream(temporary, { mode: 0o600 }));
+      signal?.throwIfAborted();
+      await pipeline(input, limit, fs.createWriteStream(temporary, { mode: 0o600 }), { signal });
       check(received === chunk.expected, "CHUNK_SIZE_MISMATCH");
       await fs.promises.rename(temporary, part);
       return { path: chunk.path, chunkIndex: chunk.chunkIndex, size: received };
@@ -220,7 +239,7 @@ function createTufUploads({
       stream.unpipe(input);
       stream.resume();
       await fs.promises.rm(temporary, { force: true });
-      throw error;
+      throw signal?.aborted ? signal.reason : error;
     }
   }
 
@@ -266,6 +285,37 @@ function createTufUploads({
     });
   }
 
+  // One attempt is one history entry. When an answer is lost the same request comes again, and the same
+  // files (their fingerprint) are refused for the same reason. The caller saves the session.
+  function isRepeatedRefusal(session, error, files) {
+    const refusal = crypto.createHash("sha256").update(`${files} ${error?.message}`).digest("hex");
+    const repeated = session.refusal === refusal;
+    session.refusal = refusal;
+    return repeated;
+  }
+
+  // The checks that need no installer bytes. The admin web uploads metadata/ and releases.json first and
+  // sends the installers in `missing` only after this passed. unsent: the names and sizes of the rest of its
+  // folder, see listMissing(). A refusal is recorded like one from verify().
+  // A pass is not remembered: publishing still needs verify().
+  async function checkMetadata(id, unsent) {
+    await assertOpen(id);
+    const stagedDir = filesDir(id);
+    try {
+      return { ok: true, missing: await tufPublish.listMissing({ repositoryDir, stagedDir, unsent, now: now() }) };
+    } catch (error) {
+      const attempt = describeAttempt({ repositoryDir, stagedDir });
+      await withLock(id, async () => {
+        const session = await load(id); // gone when the upload was cancelled meanwhile: that is no refusal
+        requireOpen(session);
+        if (isRepeatedRefusal(session, error, fingerprint(await listFiles(id)))) return;
+        await save(session);
+        await history.notPublished("admin", error, attempt);
+      });
+      return { ok: false, failure: tufPublish.toFailure(error) };
+    }
+  }
+
   // Runs the publish verification on the uploaded files and remembers what it looked at.
   async function verify(id) {
     const before = await withLock(id, async () => {
@@ -273,11 +323,12 @@ function createTufUploads({
       requireOpen(session);
       return fingerprint(await listFiles(id));
     });
-    let result;
+    let result, rejected;
     try {
       const { summary } = await tufPublish.verifyStaged({ repositoryDir, stagedDir: filesDir(id), now: now() });
       result = { ok: true, ...summary };
     } catch (error) {
+      rejected = { error, attempt: describeAttempt({ repositoryDir, stagedDir: filesDir(id) }) };
       result = { ok: false, failure: tufPublish.toFailure(error) };
     }
     return withLock(id, async () => {
@@ -286,7 +337,9 @@ function createTufUploads({
       check(fingerprint(await listFiles(id)) === before, "SESSION_CHANGED");
       session.verification = { id: crypto.randomUUID(), at: new Date(now()).toISOString(), fingerprint: before,
         ok: result.ok, result };
+      const isEntry = rejected && !isRepeatedRefusal(session, rejected.error, before);
       await save(session);
+      if (isEntry) await history.notPublished("admin", rejected.error, rejected.attempt);
       return { verificationId: session.verification.id, ...result };
     });
   }
@@ -307,12 +360,15 @@ function createTufUploads({
       return { repeated: false };
     });
     if (ready.repeated) return { ...ready.result, repeated: true };
+    const attempt = describeAttempt({ repositoryDir, stagedDir: filesDir(id) });
     let result, error;
     try {
       result = await publish({ repositoryDir, sourceDir: filesDir(id), now: now() });
     } catch (caught) {
       error = caught;
     }
+    if (error) await history.notPublished("admin", error, attempt);
+    else await history.published("admin", result);
     return withLock(id, async () => {
       publishing.delete(id);
       const session = await load(id);
@@ -342,8 +398,8 @@ function createTufUploads({
     });
   }
 
-  return { create, get, assertOpen, parseChunk, storeChunk, completeFile, verify, publish: publishSession,
-    remove, cleanup };
+  return { create, get, assertOpen, parseChunk, storeChunk, completeFile, checkMetadata, verify, publish: publishSession,
+    remove, cleanup, history: history.list };
 }
 
 module.exports = { createTufUploads, CHUNK_SIZE };

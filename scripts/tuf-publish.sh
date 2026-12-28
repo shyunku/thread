@@ -9,7 +9,9 @@
 #
 # 1. Upload metadata/ and targets/releases.json to <server repo>/.local/tuf-upload/repo-N.
 # 2. Ask RMS which release files it does not have yet (publishTuf.js --list-missing); this already
-#    checks signatures, versions and the root chain against the published repository.
+#    checks signatures, versions and the root chain against the published repository. If it refuses,
+#    step 4 runs right away: it refuses for the same reason and records the attempt in the publish
+#    history of the admin web (--list-missing and --dry-run record nothing).
 # 3. Upload only those installers.
 # 4. Run publishTuf.js in a one-off RMS container (docker compose run) that sees the upload read-only.
 #    It copies the files next to the published repository, verifies that copy, and moves the files
@@ -47,7 +49,12 @@ ssh "$HOST" "rm -rf ~/$SERVER_DIR/$UPLOAD && mkdir -p ~/$SERVER_DIR/$UPLOAD/targ
 scp -q -r "$REPO/metadata" "$HOST:$SERVER_DIR/$UPLOAD/"
 scp -q "$REPO/targets/releases.json" "$HOST:$SERVER_DIR/$UPLOAD/targets/"
 
-MISSING=$(ssh "$HOST" "$CLI --list-missing /input")
+MISSING=$(ssh "$HOST" "$CLI --list-missing /input") || {
+  STATUS=$?
+  # 1 is a refusal by publishTuf.js; ssh itself fails with 255.
+  { [ "$STATUS" -eq 1 ] && [ -z "$MODE" ]; } || exit "$STATUS"
+  MISSING=
+}
 for TARGET in $MISSING; do
   case "$TARGET" in
     targets/*) ;;

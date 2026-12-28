@@ -1,10 +1,14 @@
 // Admin API for publishing an offline-signed TUF repository (#68). Admin session required for every
 // method. Uploads land in a per-session area; only tufPublish moves verified bytes into /tuf/.
 //   GET    /admin/tuf/published                  current published versions, expiries, releases
+//   GET    /admin/tuf/history                    { entries }: publishes and failed attempts, newest first
 //   POST   /admin/tuf/sessions                   new upload session (limits included)
 //   GET    /admin/tuf/sessions/:id               uploaded files, last verification, publish result
 //   PUT    /admin/tuf/sessions/:id/chunk         ?path=&chunk_index=&total_chunks=&file_size=, multipart "file"
 //   POST   /admin/tuf/sessions/:id/file          ?path=   join the chunks of one file
+//   POST   /admin/tuf/sessions/:id/check         metadata only, before the installers: { ok: true, missing }
+//                                                or { ok: false, failure }. { files: [{ path, size }] }: what is
+//                                                in the folder but was not uploaded; refused by name and size
 //   POST   /admin/tuf/sessions/:id/verify        verification summary, or { ok: false, failure }
 //   POST   /admin/tuf/sessions/:id/publish       { verification_id }  re-verifies, then publishes once
 //   DELETE /admin/tuf/sessions/:id               discard the session
@@ -55,6 +59,7 @@ function createTufAdminRouter({ axios, apiEntry, uploads, repositoryDir, servedD
   };
 
   router.get("/published", handle("published", () => tufPublish.describePublished({ repositoryDir: servedDir })));
+  router.get("/history", handle("history", () => uploads.history()));
   router.post("/sessions", handle("create session", () => uploads.create()));
   router.get("/sessions/:id", handle("session", (req) => uploads.get(req.params.id)));
 
@@ -75,7 +80,12 @@ function createTufAdminRouter({ axios, apiEntry, uploads, repositoryDir, servedD
     req.busboy.on("file", (field, file) => {
       if (received || field !== "file") return file.resume();
       received = true;
-      uploads.storeChunk(id, chunk, file)
+      // The body ended too early: the connection broke, or the multipart form has no end.
+      const broken = new AbortController();
+      const cut = () => broken.abort(Error("CHUNK_SIZE_MISMATCH"));
+      file.on("error", cut);
+      req.on("close", () => { if (!req.complete) cut(); });
+      uploads.storeChunk(id, chunk, file, { signal: broken.signal })
         .then((result) => { if (!res.headersSent) resolver.ok(res, result); })
         .catch((error) => failWith(res, error, "chunk"));
     });
@@ -87,6 +97,12 @@ function createTufAdminRouter({ axios, apiEntry, uploads, repositoryDir, servedD
   });
 
   router.post("/sessions/:id/file", handle("complete file", (req) => uploads.completeFile(req.params.id, req.query.path)));
+
+  router.post("/sessions/:id/check", handle("check", async (req) => {
+    const result = await uploads.checkMetadata(req.params.id, req.body?.files);
+    log.info(`[tuf] session ${req.params.id} metadata checked: ${result.ok ? "ok" : result.failure.code}`);
+    return result;
+  }));
 
   router.post("/sessions/:id/verify", handle("verify", async (req) => {
     const result = await uploads.verify(req.params.id);

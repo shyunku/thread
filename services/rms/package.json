@@ -9,7 +9,7 @@
     "test:chunk-upload": "node src/modules/chunkUpload.test.js",
     "test:release-alerts": "node src/modules/releaseAlerts.test.js",
     "test:tuf": "node src/routers/tuf.test.js",
-    "test:tuf-publish": "node --test src/modules/tufRepositoryRules.test.js src/modules/tufPublish.test.js src/routers/adminTuf.test.js"
+    "test:tuf-publish": "node --test src/modules/tufRepositoryRules.test.js src/modules/tufPublish.test.js src/modules/tufHistory.test.js src/routers/adminTuf.test.js"
   },
   "author": "",
   "license": "MIT",
