@@ -110,7 +110,7 @@ E2EE v3 서버 API는 별도 배포 플래그 없이 기본 등록한다. 이 �
 
 운영 환경에서는 EC2 호스트에서 실행하는 Cloudflare Tunnel이 `127.0.0.1`에만 게시된 site, admin-site, API 및 RMS 포트로 연결한다. 외부 TLS는 Cloudflare가 종료하고 private origin은 HTTP를 사용하므로 `USE_HTTPS=false`를 사용한다. `USE_HTTPS=true`는 Go API가 인증서 파일을 직접 읽고 TLS를 종료하는 배포에서만 사용한다. 실제 `.env`와 `.env.production`은 저장소에 커밋하지 않는다.
 
-관리자 사이트의 릴리스 업로드는 Cloudflare의 단일 요청 크기 제한을 넘지 않도록 파일을 8MiB 청크로 순차 전송한다. RMS는 업로드별 메타데이터와 청크를 임시 저장하고 전체 청크의 존재 및 결합 파일 크기를 검증한 뒤 최종 릴리스 경로로 원자적으로 이동한다. 실패한 업로드의 임시 청크는 관리자 사이트의 정리 요청으로 삭제하며, 최종 릴리스는 Compose의 `rms-releases` 볼륨에 영속화한다.
+관리자 사이트는 로컬에서 서명한 TUF 저장소(`repo-N`)를 게시한다. Cloudflare의 단일 요청 크기 제한을 넘지 않도록 파일을 8MiB 청크로 순차 전송한다. RMS는 업로드 세션별로 `rms-tuf-uploads` 볼륨에 임시 저장하고, 현재 게시본을 기준으로 서명 · 버전 · 만료 · 파일 해시를 검증한 뒤에만 `rms-tuf` 볼륨으로 옮긴다. 취소하거나 실패한 업로드는 관리자 사이트의 요청으로 삭제한다. 절차는 [운영 가이드 6.4](production.md#64-게시)에 있다.
 
 ## Desktop recovery implementation — 2026-09-22 15:00 KST
 
