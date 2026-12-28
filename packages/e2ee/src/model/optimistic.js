@@ -199,7 +199,9 @@ function optimistic(rows, m) {
           ordered(rows, m.entityId, "subtask", m.parentId).some((c) => rankOf(c) !== null))
       : (m.entityType === "task" || m.entityType === "category") &&
         (m.operation === "create" || m.operation === "move");
-  if (ranks) {
+  // The caller knows a free place: a restored row gets its old one (agent/undo.js).
+  if (m.rank) fields.sort_rank = m.rank;
+  else if (ranks) {
     if (m.operation === "move" && m.anchorId === m.entityId) return;
     let list = ordered(rows, m.entityId, m.entityType, m.parentId),
       index = m.anchorId

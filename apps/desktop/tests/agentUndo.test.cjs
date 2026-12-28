@@ -1,0 +1,309 @@
+const {test}=require("node:test"),assert=require("node:assert/strict");
+const {agent,World,connection,edit,rng,DAY}=require("./agentWorld.cjs");
+const {record,norm,nextSeq,entriesOf}=require("@thread/e2ee/src/agent/record"),{indexRows}=require("@thread/e2ee/src/agent/view"),{Names,states}=require("@thread/e2ee/src/agent/undo");
+const p=require("../public/electron/e2ee/protocol");
+
+// Taking back what an AI app changed (#117, design 7). Synthetic data in memory.
+const open=w=>w.activity().filter(c=>c.state==="open").map(c=>w.history.findIndex(h=>h.id===c.id)+1).sort();
+
+test("the user's example: only the newest of the changes that overlap can be undone",()=>{
+ const w=new World();
+ const a=w.ok("create_tasks",{tasks:[{title:"A"}]}).tasks[0].task_id,b=w.ok("create_tasks",{tasks:[{title:"B",due_date:"2026-12-30"}]}).tasks[0].task_id;
+ w.ok("update_tasks",{tasks:[{task_id:a,title:"A2"}]});w.ok("delete_tasks",{task_ids:[a]});w.ok("update_tasks",{tasks:[{task_id:b,repeat:"week"}]});
+ const ids=w.history.map(c=>c.id);
+ assert.deepEqual(open(w),[4,5]);
+ assert.deepEqual(w.activity().find(c=>c.id===ids[0]).first,[ids[3]]);
+ assert.throws(()=>w.undo(ids[2]),error=>error.message==="CHANGE_LOCKED"&&error.first[0]===ids[3]);
+ w.undo(ids[3]);assert.deepEqual(open(w),[3,5]);
+ const back=w.ok("list_tasks").tasks.find(t=>t.title==="A2");
+ assert.notEqual(back.task_id,a);
+ w.undo(ids[2]);assert.deepEqual(open(w),[1,5]);
+ assert.equal(w.row("task",back.task_id).title,"A");
+ w.undo(ids[4]);assert.deepEqual(open(w),[1,2]);
+ w.undo(ids[1]);w.undo(ids[0]);assert.deepEqual(open(w),[]);
+ assert.equal(w.ok("list_tasks",{status:"any"}).total,0);
+});
+
+test("different fields of a task are undone apart; two tasks made together do not lock each other's edits",()=>{
+ const w=new World(),[a,b]=w.ok("create_tasks",{tasks:[{title:"A"},{title:"B"}]}).tasks.map(t=>t.task_id);
+ const one=w.ok("update_tasks",{tasks:[{task_id:a,title:"A2"}]}).change_id,memo=w.ok("update_tasks",{tasks:[{task_id:a,memo:"m"}]}).change_id,two=w.ok("update_tasks",{tasks:[{task_id:b,title:"B2"}]}).change_id;
+ assert.deepEqual(open(w),[2,3,4]);
+ w.undo(one);assert.equal(w.row("task",a).title,"A");assert.equal(w.row("task",a).memo,"m");
+ w.undo(two);w.undo(memo);assert.equal(w.row("task",a).memo,"");assert.deepEqual(open(w),[1]);
+});
+
+test("what the user edited stays, the rest goes back, and the same value counts as untouched",()=>{
+ const w=new World(),[a,b,c]=w.ok("create_tasks",{tasks:["A","B","C"].map(title=>({title,due_date:"2026-12-30"}))}).tasks.map(t=>t.task_id);
+ const move=w.ok("update_tasks",{tasks:[a,b,c].map(task_id=>({task_id,due_date:"2027-01-05"}))}).change_id,due=w.row("task",a).due_date;
+ w.user(["task/updateTaskDueDate",[a,due+DAY]],["task/deleteTask",[b]]).user(["task/updateTaskDueDate",[c,due+DAY]]).user(["task/updateTaskDueDate",[c,due]]);
+ const result=w.undo(move);
+ assert.deepEqual(result.map(r=>[r.id,r.result,r.why]),[[a,"kept","changed"],[b,"kept","gone"],[c,"back",undefined]]);
+ assert.equal(w.row("task",a).due_date,due+DAY);
+ assert.equal(w.ok("get_task",{task_id:c}).due_date,"2026-12-30");
+ // Everything overwritten: nothing to undo, and it does not lock the one before.
+ const first=w.ok("update_tasks",{tasks:[{task_id:a,memo:"x"}]}).change_id,t1=w.ok("update_tasks",{tasks:[{task_id:a,title:"T1",memo:"y"}]}).change_id;
+ w.user(["task/updateTaskTitle",[a,"mine"]],["task/updateTaskMemo",[a,"mine"]]);
+ assert.equal(w.states()[t1],"finished");assert.equal(w.states()[first],"finished");
+ assert.throws(()=>w.undo(t1),/CHANGE_FINISHED/);
+});
+
+test("date, start, repeat and done go back as one: a repeat never comes back to a due the user chose",()=>{
+ const due=new Date(2026,11,30,23,59,59).getTime(),w=new World().user(...["a","b"].map(tid=>["task/addTask",[{tid,title:tid,due_date:due,repeat_period:"week",start_offset:DAY}]]),["task/addTask",[{tid:"d",title:"d",done:true}]]);
+ const before=JSON.stringify(w.ok("get_task",{task_id:"b"})),clear=w.ok("update_tasks",{tasks:["a","b"].map(task_id=>({task_id,due_date:null}))}).change_id;
+ w.user(["task/updateTaskDueDate",["a",due+3*DAY]]);
+ assert.deepEqual(w.undo(clear).map(r=>[r.id,r.result]),[["a","kept"],["b","back"]]);
+ assert.deepEqual([w.row("task","a").due_date,w.row("task","a").repeat_period,w.row("task","a").start_offset||0],[due+3*DAY,"",0]);assert.equal(JSON.stringify(w.ok("get_task",{task_id:"b"})),before);
+ // So a later change of the repeat locks one of the date.
+ const move=w.ok("update_tasks",{tasks:[{task_id:"b",due_date:"2027-02-01"}]}).change_id;w.ok("update_tasks",{tasks:[{task_id:"b",repeat:"day"}]});assert.equal(w.states()[move],"locked");
+ // A done task without a time of it (older versions) goes back without one.
+ const [key,row]=[...w.rows].find(([,r])=>r.entityId==="d");w.rows=new Map(w.rows).set(key,{...row,fields:{...row.fields,done_at:0}});
+ w.undo(w.ok("complete_tasks",{tasks:[{task_id:"d"}],done:false}).change_id);assert.deepEqual([w.row("task","d").done,w.row("task","d").done_at],[true,0]);
+});
+
+test("a task the AI app made is kept whole once the user touched anything in it",()=>{
+ const touches={
+  title:(w,t)=>w.user(["task/updateTaskTitle",[t.id,"mine"]]),
+  subtask:(w,t)=>w.user(["task/updateSubtaskDone",[t.id,t.sub,true,1]]),
+  "a new subtask":(w,t)=>w.user(["task/createSubtask",[{sid:"own",title:"own"},t.id]]),
+  "a deleted subtask":(w,t)=>w.user(["task/deleteSubtask",[t.id,t.sub]]),
+  category:(w,t)=>w.user(["task/deleteTaskCategory",[t.id,"k"]]),
+ };
+ for(const [name,touch] of Object.entries(touches)){
+  const w=new World().user(["category/createCategory",[{cid:"k",title:"K"}]]);
+  const {change_id,tasks:[{task_id:id},{task_id:other}]}=w.ok("create_tasks",{tasks:[{title:"T",subtasks:["s"],category_ids:["k"]},{title:"U"}]});
+  touch(w,{id,sub:w.ok("get_task",{task_id:id}).subtasks[0].subtask_id});
+  const before=JSON.stringify(w.call("get_task",{task_id:id}));
+  assert.deepEqual(w.undo(change_id).map(r=>[r.id,r.result]),[[id,"kept"],[other,"back"]],name);
+  assert.equal(JSON.stringify(w.call("get_task",{task_id:id})),before,name);assert.equal(w.row("task",other),undefined);
+ }
+ // The same for a category the user has put on a task.
+ const w=new World().user(["task/addTask",[{tid:"t",title:"T"}]]),made=w.ok("create_category",{name:"N"});
+ w.user(["task/addTaskCategory",["t",made.category.category_id]]);
+ assert.equal(w.states()[made.change_id],"finished");
+});
+
+test("a deleted task comes back as it was, in its place, with its own order and links",()=>{
+ const w=new World(),at=new Date(2026,10,3,9).getTime();
+ w.user(["category/createCategory",[{cid:"k",title:"K"}]],...["a","b","c","d","e"].map(tid=>["task/addTask",[{tid,title:tid,created_at:at}]]));
+ w.user(["task/updateTaskPeriod",["b",{due:at+5*DAY,start:at+DAY}]],["task/updateTaskRepeatPeriod",["b","month"]],["task/updateTaskAlert",["b","end","off"]],["task/updateTaskImportant",["b",true]],
+  ["task/addTaskCategory",["b","k"]],...["x","y","z"].map((sid,i)=>["task/createSubtask",[{sid,title:sid,created_at:at+i,done:sid==="y",done_at:sid==="y"?at:0},"b"]]),["task/updateSubtaskOrder",["b","z","x",false]],["task/updateTaskDone",["c",true,at]]);
+ const strip=reply=>JSON.stringify(reply).replace(/"(subtask|task)_id":"[^"]*"/g,'""'),order=()=>[...indexRows(w.rows).tasks.values()].sort((x,y)=>Number(BigInt(x.fields.sort_rank)-BigInt(y.fields.sort_rank))).map(r=>r.fields.title).join("");
+ const was=["b","c","d"].map(task_id=>strip(w.ok("get_task",{task_id})));assert.equal(order(),"abcde");
+ const gone=w.ok("delete_tasks",{task_ids:["d","b","c"]}).change_id;assert.equal(order(),"ae");
+ const reply=w.ok("undo_change",{change_id:gone});
+ assert.deepEqual(reply.items.map(i=>i.old_task_id).sort(),["b","c","d"]);
+ const now=Object.fromEntries(reply.items.map(i=>[i.old_task_id,i.task_id]));
+ assert.deepEqual(["b","c","d"].map(id=>strip(w.ok("get_task",{task_id:now[id]}))),was);
+ assert.equal(order(),"abcde");
+ assert.equal(w.row("task",now.b).created_at,at);assert.equal(w.row("task",now.c).done_at,at);
+});
+
+test("a deleted category comes back under a new id on the tasks that had it",()=>{
+ const w=new World().user(["category/createCategory",[{cid:"k",title:"K",color:"#112233"}]]).user(["category/createCategory",[{cid:"m",title:"M"}]],...["a","b","c"].map(tid=>["task/addTask",[{tid,title:tid,categories:tid==="c"?["m"]:["k","m"]}]]));
+ const gone=w.ok("delete_category",{category_id:"k"});assert.equal(gone.tasks_that_had_it,2);
+ w.user(["task/deleteTask",["b"]]);
+ const reply=w.ok("undo_change",{change_id:gone.change_id}),id=reply.items.find(i=>i.old_category_id==="k").category_id;
+ assert.deepEqual(w.ok("list_categories").categories.map(c=>[c.category_id,c.name,c.color]),[[id,"K","#112233"],["m","M",undefined]]);
+ assert.deepEqual([w.has("a",id),w.has("c",id)],[true,false]);
+ // In the side bar too, which goes by rank.
+ assert.ok(BigInt(w.row("category",id).sort_rank)<BigInt(w.row("category","m").sort_rank));
+ assert.deepEqual(reply.items.filter(i=>i.task_id).map(i=>[i.task_id,i.result,i.why]),[["b","kept","gone"],["a","back",undefined]]);
+});
+
+test("a repeating task finished three times goes back round by round, and its generation only grows",()=>{
+ const w=new World().user(["task/addTask",[{tid:"r",title:"R",due_date:new Date(2026,11,20,23,59,59).getTime(),repeat_period:"day"}]],["task/createSubtask",[{sid:"s",title:"s",done:true,done_at:5},"r"]]);
+ const due=()=>w.ok("get_task",{task_id:"r"}).due_date,dues=[due()],ids=[],generation=()=>BigInt(w.row("task","r").recurrence_generation);
+ for(let i=0;i<3;i++){ids.push(w.ok("complete_tasks",{tasks:[{task_id:"r",expected_due_date:due()}]}).change_id);dues.push(due());}
+ assert.equal(w.ok("list_tasks",{status:"done"}).total,3);
+ for(const id of [...ids].reverse()){const g=generation();dues.pop();assert.equal(w.ok("undo_change",{change_id:id}).items.length,1);assert.equal(due(),dues.at(-1));assert.ok(generation()>g);}
+ assert.equal(w.ok("list_tasks",{status:"done"}).total,0);assert.equal(w.row("subtask","s","r").done_at,5);
+ // Finishing the round again makes a new copy instead of meeting the deleted one.
+ w.ok("complete_tasks",{tasks:[{task_id:"r",expected_due_date:due()}]});
+ // A copy the user wrote in is kept, the task itself goes back.
+ const copy=w.ok("list_tasks",{status:"done"}).tasks[0].task_id;w.user(["task/updateTaskMemo",[copy,"mine"]]);
+ assert.deepEqual(w.undo(w.history.at(-1).id).map(r=>[r.id,r.result]),[["r","back"],[copy,"kept"]]);
+});
+
+test("an AI app undoes only its own changes and hears of others' only that something changed",()=>{
+ const w=new World(),other=connection({id:"c2",name:"Codex"}),t=w.ok("create_tasks",{tasks:[{title:"T"}]});
+ const mine=w.ok("update_tasks",{tasks:[{task_id:t.tasks[0].task_id,title:"T1"}]}).change_id;
+ assert.match(w.no("locked","undo_change",{change_id:t.change_id}),new RegExp(mine));
+ const theirs=w.ok("update_tasks",{tasks:[{task_id:t.tasks[0].task_id,title:"T2"}]},other).change_id;
+ assert.equal(w.no("not_found","undo_change",{change_id:theirs}),w.no("not_found","undo_change",{change_id:"nothing"}));
+ for(const change_id of [t.change_id,mine]){const reply=w.call("undo_change",{change_id});assert.equal(reply.error,"locked");assert.equal(reply.undo_first,undefined);assert.ok(!JSON.stringify(reply).includes(theirs));}
+ w.ok("undo_change",{change_id:theirs},other);w.no("nothing_left","undo_change",{change_id:theirs},other);w.ok("undo_change",{change_id:mine});
+ // A cut connection's records stay for the user.
+ assert.deepEqual(w.activity().map(c=>c.by.name),["Codex","Claude Code","Claude Code"]);
+});
+
+test("records go after 14 days, oldest first even when the clock was wrong",()=>{
+ const w=new World(),a=w.ok("create_tasks",{tasks:[{title:"A"}]}),start=w.now;
+ w.now=start+400*DAY;w.ok("create_tasks",{tasks:[{title:"future"}]});w.now=start+DAY;const b=w.ok("create_tasks",{tasks:[{title:"B"}]});
+ const seq=now=>agent.expired(w.history,now).map(c=>c.seq);
+ assert.deepEqual(seq(start+14*DAY-1),[]);assert.deepEqual(seq(start+14*DAY),[1]);assert.deepEqual(seq(start+15*DAY+1000),[1,2,3]);
+ w.now=start+14*DAY;w.no("not_found","undo_change",{change_id:a.change_id});assert.throws(()=>w.undo(a.change_id),/CHANGE_NOT_FOUND/);
+ w.ok("undo_change",{change_id:b.change_id});
+});
+
+test("a record is stored in rows under 1 MiB and read back the same; a full history refuses changes",()=>{
+ const w=new World();
+ w.user(["task/addTask",[{tid:"big",title:"big",memo:"가".repeat(60000)}]],...Array.from({length:40},(_,i)=>["task/createSubtask",[{sid:"s"+i,title:"나".repeat(20000)},"big"]]));
+ w.ok("delete_tasks",{task_ids:["big"]});w.ok("create_tasks",{tasks:Array.from({length:20},(_,i)=>({title:"t"+i,subtasks:["x"]}))});
+ const stored=w.history.flatMap(agent.toRows);
+ for(const row of stored){assert.ok(p.encode(row.value).length<1024*1024);assert.ok(row.id.length<256);}
+ assert.equal(stored.filter(row=>row.id.startsWith(agent.keyOf(w.history[1]))).length,21);
+ const back=agent.fromRows([...stored].sort((a,b)=>a.id<b.id?-1:1).map(row=>({id:row.id,value:p.decode(p.encode(row.value))})));
+ assert.deepEqual(back,w.history);
+ // Undone from the stored form.
+ w.history=back;assert.deepEqual(w.undo(back[0].id).map(r=>r.result),["back"]);
+ assert.equal(agent.toRows(w.history[0])[0].value.undone.alias.length,41);
+ w.history=[{...w.history[1],bytes:agent.HISTORY_BYTES}];
+ w.no("history_full","create_tasks",{tasks:[{title:"one more"}]});w.ok("list_tasks");
+});
+
+/* ------------------------------ Random histories ------------------------------ */
+// The simulator the rule was proved with (#117.2), on the real module: AGENT_HISTORIES and
+// AGENT_SEED run more of them, up to about 1000 at once: the CBOR codec lets go of its memory only
+// when a test is over.
+const HISTORIES=+process.env.AGENT_HISTORIES||120,SEED=+process.env.AGENT_SEED||7,T0=Date.UTC(2026,11,1);
+const ORDER=["title","memo","due","period","nodue","repeat","norepeat","important","addcat","delcat","alert"];
+function world(rnd){
+ const w=new World({now:T0}),pick=list=>list[rnd(list.length)],id=prefix=>prefix+w.newId();
+ const live=()=>[...indexRows(w.rows).at.values()];
+ // Steps like the tools make them, and some a tool never would.
+ w.random=(prefix="")=>{
+  const rows=live(),of=type=>rows.filter(r=>r.entityType===type),tasks=of("task"),cats=of("category"),subs=of("subtask"),steps=[],some=(list,n)=>[...list].sort(()=>rnd(3)-1).slice(0,1+rnd(n));
+  const kind=pick(["create","create","update","update","update","update","complete","complete","subs","subs","cat","catedit","delete","delsub","delcat"]);
+  if(kind==="create")for(let i=0;i<=rnd(3);i++){const tid=id("t"),due=rnd(3)?T0+DAY*(1+rnd(9)):0;steps.push(["task/addTask",[{tid,title:prefix+tid,memo:rnd(2)?"m":"",due_date:due,repeat_period:due&&!rnd(2)?pick(["day","week"]):"",important:!rnd(3),categories:cats.filter(()=>!rnd(3)).map(c=>c.entityId)}]]);for(let k=rnd(3);k--;)steps.push(["task/createSubtask",[{sid:id("s"),title:"s"+k},tid]]);}
+  if(kind==="update")for(const t of some(tasks,4)){const f=t.fields,a=t.entityId;for(const what of new Set([pick(ORDER),pick(["title","due","addcat","delcat"])])){
+   if(what==="title")steps.push(["task/updateTaskTitle",[a,prefix+id("n")]]);if(what==="memo")steps.push(["task/updateTaskMemo",[a,prefix+id("m")]]);
+   if(what==="due")steps.push(["task/updateTaskDueDate",[a,T0+DAY*(1+rnd(9))]]);if(what==="period"){const due=T0+DAY*(3+rnd(9));steps.push(["task/updateTaskPeriod",[a,{due,start:due-DAY}]]);}
+   if(what==="nodue")steps.push(["task/updateTaskDueDate",[a,0]]);if(what==="repeat"&&f.due_date&&!steps.some(s=>s[1][0]===a))steps.push(["task/updateTaskRepeatPeriod",[a,pick(["day","week","month"])]]);if(what==="norepeat")steps.push(["task/updateTaskRepeatPeriod",[a,""]]);
+   if(what==="important")steps.push(["task/updateTaskImportant",[a,!f.important]]);if(what==="alert")steps.push(["task/updateTaskAlert",[a,"end",pick(["on","off"])]]);
+   if(what==="addcat"&&cats.length)steps.push(["task/addTaskCategory",[a,pick(cats).entityId]]);
+   if(what==="delcat"){const r=rows.find(x=>x.entityType==="taskCategory"&&x.parentId===a);if(r)steps.push(["task/deleteTaskCategory",[a,r.entityId]]);}}}
+  if(kind==="complete")for(const t of some(tasks,3))steps.push(["task/updateTaskDone",[t.entityId,t.fields.repeat_period?true:!t.fields.done]]);
+  if(kind==="subs"&&tasks.length){const a=pick(tasks).entityId;steps.push(["task/createSubtask",[{sid:id("s"),title:"s"},a]]);for(const s of subs.filter(x=>x.parentId===a))if(rnd(2))steps.push(rnd(2)?["task/updateSubtaskDone",[a,s.entityId,!s.fields.done]]:["task/updateSubtaskTitle",[a,s.entityId,prefix+id("n")]]);}
+  if(kind==="cat")steps.push(["category/createCategory",[{cid:id("c"),title:"c"}]]);
+  if(kind==="catedit"&&cats.length)steps.push(rnd(2)?["category/updateCategoryTitle",[pick(cats).entityId,prefix+id("n")]]:["category/updateCategoryColor",[pick(cats).entityId,prefix+id("#")]]);
+  if(kind==="delete")for(const t of some(tasks,2))steps.push(["task/deleteTask",[t.entityId]]);
+  if(kind==="delsub"&&subs.length){const s=pick(subs);steps.push(["task/deleteSubtask",[s.parentId,s.entityId]]);}
+  if(kind==="delcat"&&cats.length)steps.push(["category/deleteCategoryInUse",[pick(cats).entityId]]);
+  return steps;
+ };
+ // An AI app's change of these steps, recorded; now and then through the stored form.
+ w.change=steps=>{
+  if(!steps.length)return null;
+  const next=edit(w.rows,steps,w.tick()),change=record(w.rows,next,{id:w.newId(),seq:nextSeq(w.history),at:w.now,by:{id:"c1",name:"x"},tool:"any"});
+  w.rows=next;if(change)w.history=[...w.history,change];
+  if(!rnd(10)){w.history=agent.fromRows(w.history.flatMap(agent.toRows).map(row=>({id:row.id,value:p.decode(p.encode(row.value))})));w.rows=new Map([...w.rows].map(([key,row])=>[key,p.decode(p.encode(JSON.parse(JSON.stringify(row))))]));}
+  return change;
+ };
+ w.standing=()=>states(w.history,indexRows(w.rows));
+ return w;
+}
+// The list with every restored row under its first id.
+function canon(w){const names=new Names(w.history);return live(w).map(r=>JSON.stringify([r.entityType,r.parentId?names.first(r.parentId):"",names.first(r.entityId),norm(r.entityType,r.fields)])).sort();}
+const live=w=>[...indexRows(w.rows).at.values()];
+// What the list should be with only the changes that still stand: every cell from its last writer.
+function expected(start,w){
+ const names=new Names(w.history),rows=new Map(start.map(text=>{const [type,parent,id,f]=JSON.parse(text);return [`${type}|${parent}|${id}`,f];}));
+ for(const c of w.history)if(!c.undone)for(const e of entriesOf(c)){
+  const key=`${e.type}|${e.parent?names.first(e.parent):""}|${names.first(e.id)}`;
+  if(e.kind==="deleted")rows.delete(key);else if(e.kind==="created")rows.set(key,norm(e.type,e.fields));
+  else{const f={...rows.get(key)};for(const [name,[,after]] of Object.entries(e.cells))if(after===null)delete f[name];else f[name]=after;rows.set(key,norm(e.type,f));}
+ }
+ return [...rows].map(([key,f])=>{const [type,parent,id]=key.split("|");return JSON.stringify([type,parent,id,f]);}).sort();
+}
+
+test("random histories: any allowed order of undos leaves exactly the changes that stand, down to the start",()=>{
+ const rnd=rng(SEED),count={undos:0,locked:0};
+ for(let h=0;h<HISTORIES;h++){
+  const w=world(rnd);for(let i=0;i<4;i++)w.change(w.random());
+  w.history=[];const start=canon(w);
+  for(let i=0,n=3+rnd(12);i<n;i++)w.change(w.random());
+  assert.deepEqual(canon(w),expected(start,w),"replay");
+  for(let more=3;w.history.some(c=>!c.undone);){
+   if(more&&!rnd(6)){more--;w.change(w.random());assert.deepEqual(canon(w),expected(start,w),"a new change after an undo");}
+   const at=w.standing(),can=w.history.filter(c=>at.get(c.id).state==="open");
+   count.locked+=[...at.values()].filter(s=>s.state==="locked").length;
+   assert.ok([...at.values()].every(s=>s.state!=="finished"),"nobody else edited");
+   assert.ok(can.length,"never stuck");
+   const c=can[rnd(can.length)],result=w.undo(c.id);count.undos++;
+   assert.ok(result.every(r=>r.result==="back"),"nothing is left behind");
+   assert.deepEqual(canon(w),expected(start,w),`history ${h}, undo ${c.seq}`);
+  }
+  assert.deepEqual(canon(w),start,"all undone is the start");
+ }
+ assert.ok(count.undos>HISTORIES*3&&count.locked>HISTORIES,JSON.stringify(count));
+});
+
+test("random histories with the user's edits in between: their values are never overwritten",()=>{
+ const rnd=rng(SEED+1),count={own:0,undos:0,partial:0,finished:0};
+ for(let h=0;h<HISTORIES;h++){
+  const w=world(rnd),own=new Map();for(let i=0;i<3;i++)w.change(w.random());
+  w.history=[];
+  const cellsOf=(c,see)=>{const names=new Names(w.history);for(const e of entriesOf(c))see(e,`${e.type}|${names.first(e.id)}|`);};
+  const drop=prefix=>{for(const key of [...own.keys()])if(key.startsWith(prefix))own.delete(key);};
+  const user=()=>{
+   const c=w.change(w.random("U-"));if(!c)return;
+   w.history=w.history.filter(x=>x.id!==c.id);
+   cellsOf(c,(e,at)=>{if(e.kind==="changed")for(const [name,[,after]] of Object.entries(e.cells))own.set(at+name,after);else if(e.kind==="deleted")drop(at);});
+  };
+  for(let i=0;i<9;i++)if(!rnd(3))user();else{const c=w.change(w.random());if(c)cellsOf(c,(e,at)=>{if(e.kind==="deleted")drop(at);if(e.kind==="changed")for(const name of Object.keys(e.cells))own.delete(at+name);});}
+  const holds=note=>{
+   const names=new Names(w.history),rows=new Map(live(w).map(r=>[`${r.entityType}|${names.first(r.entityId)}`,r]));
+   for(const [key,value] of own){const [type,id,name]=key.split("|"),row=rows.get(`${type}|${id}`);count.own++;
+    assert.ok(row,`${note}: a row the user edited is gone, ${key}`);assert.deepEqual(norm(type,row.fields)[name]??null,value,`${note}: ${key}`);}
+  };
+  holds("before");
+  for(;;){
+   if(!rnd(5))user();
+   const at=w.standing(),can=w.history.filter(c=>at.get(c.id).state==="open");
+   if(!can.length){assert.ok([...at.values()].every(s=>s.state==="undone"||s.state==="finished"),"never stuck");count.finished+=[...at.values()].filter(s=>s.state==="finished").length;break;}
+   const c=can[rnd(can.length)];
+   // A value the user set to what the change had left counts as the change's.
+   cellsOf(c,(e,prefix)=>{for(const [key,value] of [...own])if(key.startsWith(prefix)){const name=key.slice(prefix.length),left=e.kind==="changed"?e.cells[name]?.[1]:e.kind==="created"?norm(e.type,e.fields)[name]??null:undefined;if(left!==undefined&&JSON.stringify(left)===JSON.stringify(value))own.delete(key);}});
+   const result=w.undo(c.id);count.undos++;if(result.some(r=>r.result!=="back"))count.partial++;
+   holds(`history ${h}, undo ${c.seq}`);
+  }
+ }
+ assert.ok(count.own>HISTORIES&&count.partial&&count.finished,JSON.stringify(count));
+});
+
+test("a finished round whose task has moved on stays finished: its copy and the marks of the next round are left alone",()=>{
+ const due=new Date(2026,11,28,23,59,59).getTime(),make=()=>new World().user(["task/addTask",[{tid:"r",title:"r",memo:"m",due_date:due,repeat_period:"day"}]],["task/createSubtask",[{sid:"s",title:"s"},"r"]],["task/updateSubtaskDone",["r","s",true]],["task/addTask",[{tid:"o",title:"o"}]]);
+ const finish=(w,...more)=>w.ok("complete_tasks",{tasks:[{task_id:"r",expected_due_date:"2026-12-28"},...more]}).change_id,copies=w=>w.ok("list_tasks",{status:"done"}).tasks.filter(t=>t.title==="r").map(t=>t.due_date).sort();
+ const ways={"the next round was finished":["task/updateTaskDone",["r",true]],"its date was moved":["task/updateTaskDueDate",["r",due+9*DAY]],"it was deleted":["task/deleteTask",["r"]]};
+ for(const [way,step] of Object.entries(ways)){
+  const w=make(),id=finish(w);w.user(step);const before=JSON.stringify([...w.rows]);
+  assert.equal(w.states()[id],"finished",way);assert.throws(()=>w.undo(id),/CHANGE_FINISHED/);w.no("nothing_left","undo_change",{change_id:id});
+  assert.equal(JSON.stringify([...w.rows]),before);assert.ok(copies(w).includes("2026-12-28"));
+  // The rest of the same call still goes back, and only the task that moved on is named.
+  const v=make(),both=finish(v,{task_id:"o"});v.user(step);
+  assert.deepEqual(v.undo(both).map(r=>[r.id,r.result]).sort(),[["o","back"],["r","kept"]],way);assert.equal(v.row("task","o").done,false);assert.ok(copies(v).includes("2026-12-28"));
+  if(way!=="it was deleted")assert.equal(v.row("subtask","s","r").done,false);
+ }
+ const w=make(),id=finish(w);assert.deepEqual(w.undo(id).map(r=>[r.id,r.result]),[["r","back"]]);
+ assert.deepEqual(copies(w),[]);assert.equal(w.row("task","r").due_date,due);assert.equal(w.row("subtask","s","r").done,true);
+});
+
+test("two deletions taken back one after the other leave the order as it was",()=>{
+ const names=["A","B","C","D","E"],order=(w,type)=>[...w.rows.values()].filter(r=>r.entityType===type).sort((a,b)=>Number(BigInt(a.fields.sort_rank)-BigInt(b.fields.sort_rank))).map(r=>r.fields.title).join("");
+ const sets=names.flatMap((a,i)=>[[a],...names.slice(i+1).map(b=>[a,b])]);
+ for(const one of sets)for(const two of sets.filter(s=>!s.some(x=>one.includes(x))))for(const back of [[1,0],[0,1]]){
+  const w=new World().user(...names.map(t=>["task/addTask",[{tid:t,title:t}]])),ids=[one,two].map(task_ids=>w.ok("delete_tasks",{task_ids}).change_id);
+  for(const n of back)w.undo(ids[n]);assert.equal(order(w,"task"),"ABCDE",one+" then "+two+", back "+back);
+ }
+ const w=new World().user(...["a","b","c"].map(c=>["category/createCategory",[{cid:c,title:c}]])),ids=["a","b","c"].map(category_id=>w.ok("delete_category",{category_id}).change_id);
+ for(const id of ids.reverse())w.undo(id);assert.equal(order(w,"category"),"abc");
+ // Its old place is taken: next to it.
+ const v=new World().user(["task/addTask",[{tid:"x",title:"x"}]],["task/addTask",[{tid:"y",title:"y"}]]),gone=v.ok("delete_tasks",{task_ids:["y"]}).change_id;
+ v.user(["task/addTask",[{tid:"z",title:"z"}]]);v.undo(gone);assert.equal(new Set([...v.rows.values()].map(r=>r.fields.sort_rank)).size,3);
+});
+
+test("a deletion that was never sent is not taken back a second time",()=>{
+ // The user chose the other device's version in the conflict review: the rows are there again.
+ const w=new World().user(["task/addTask",[{tid:"t",title:"t"}]],["task/createSubtask",[{sid:"s",title:"s"},"t"]]),rows=w.rows,id=w.ok("delete_tasks",{task_ids:["t"]}).change_id;
+ w.rows=rows;assert.equal(w.states()[id],"finished");assert.throws(()=>w.undo(id),/CHANGE_FINISHED/);
+});

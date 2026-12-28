@@ -1,0 +1,140 @@
+// The record of one change (design 7). It is only the difference of the rows before and after, so
+// no tool can forget to write something down, and everything an undo decides (undo.js) comes from
+// it. A record:
+//   { id, seq, at, by: { id, name }, tool, request?, rounds?, bytes, undone: null | {...}, parts }
+//   id       the change_id the AI app gets: random, so it does not count what others changed
+//   seq      the order of the changes; the clock of the PC can be set back
+//   rounds   [[task id, id of the finished copy]] for each round of a repeating task it finished
+//   parts    one per task or category, in no promised order, each stored as its own row:
+//            { type: "task" | "category", id, secret: [category ids], quiet?, rows: [entry] }
+//            secret: the secret categories the task had, before or after. Whoever cannot see one of
+//            them never learns of this part. quiet: true when that was the acting connection itself
+//   entry    { type, id, parent?, kind: "created" | "deleted", fields } or
+//            { type, id, parent?, kind: "changed", cells: { name: [before, after] } }, null for none
+//   undone   { at, by, alias: [[old id, new id]], result: [...], open? } once it was taken back. open:
+//            the places in parts of what an AI app left because it could not see it; for the user
+//            these still stand (standing) and can be taken back
+const { fail } = require("./errors");
+const { indexRows, isSecret } = require("./view");
+const { utf8Length } = require("./text");
+
+const DAY = 86400000, KEEP_DAYS = 14;
+// One stored value may have 1 MiB; the store writes CBOR, which is no longer than this JSON but
+// for a few bytes a value. The records of one connection may have 50 MB: with one limit for all of
+// them it would show when another connection changed something this one cannot see. Nor do a rank
+// and the record's number count: how long they are depends on other rows and other records.
+const PART_BYTES = 960 * 1024, HISTORY_BYTES = 50 * 1024 * 1024;
+const bytesOf = (value) => utf8Length(JSON.stringify(value));
+const countedBytes = (value) => utf8Length(JSON.stringify(value, (key, v) => (key === "sort_rank" || key === "seq" ? undefined : v)));
+
+// Written by the model for itself; a rank or a generation is never a change of the user's data.
+const SKIP = new Set(["updated_at", "sort_rank", "recurrence_generation", "deleted_at"]);
+// Compared and put back as one cell, so a repeat is never left without its due.
+const SCHEDULE = new Set(["due_date", "start_offset", "repeat_period", "repeat_start_at", "done", "done_at"]);
+const DONE = new Set(["done", "done_at"]), NONE = new Set();
+const together = (type) => (type === "task" ? SCHEDULE : type === "subtask" ? DONE : NONE);
+
+const sorted = (v) =>
+  Array.isArray(v) ? v.map(sorted) : v && typeof v === "object" ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v;
+// Rows and records are read back from CBOR, which orders keys its own way.
+const same = (a, b) => a === b || JSON.stringify(sorted(a ?? null)) === JSON.stringify(sorted(b ?? null));
+// The fields that say something, in one order. Versions differ in how they write "none" (no key,
+// null, 0, "" or false), and the adapter fills in a missing repeat anchor when it saves a row.
+function norm(type, fields) {
+  const f = type === "task" && fields.repeat_period && !fields.repeat_start_at ? { ...fields, repeat_start_at: fields.due_date } : fields, out = {};
+  for (const key of Object.keys(f).sort()) {
+    const v = f[key];
+    if (!SKIP.has(key) && v != null && v !== 0 && v !== "" && v !== false && !(Array.isArray(v) && !v.length)) out[key] = v;
+  }
+  return out;
+}
+
+const copy = (value) => JSON.parse(JSON.stringify(value));
+// The difference of two row maps as parts. Rows an edit left alone are the same objects.
+function diff(before, after) {
+  const touched = [...new Set([...before.keys(), ...after.keys()])].filter((key) => before.get(key) !== after.get(key));
+  if (!touched.length) return [];
+  const a = indexRows(before), b = indexRows(after), parts = new Map();
+  const secretsOf = (tid) => [...new Set([a, b].flatMap((index) => index.categoriesOf(tid).filter(isSecret).map((c) => c.entityId)))].sort();
+  for (const key of touched) {
+    const x = a.at.get(key), y = b.at.get(key), row = x || y;
+    if (!row) continue;
+    const type = row.entityType, entry = { type, id: row.entityId, ...(row.parentId ? { parent: row.parentId } : {}) };
+    if (!y) Object.assign(entry, { kind: "deleted", fields: copy(x.fields) });
+    else if (!x) Object.assign(entry, { kind: "created", fields: copy(norm(type, y.fields)) });
+    else {
+      const f = norm(type, x.fields), g = norm(type, y.fields), cells = {}, group = together(type);
+      for (const name of new Set([...Object.keys(f), ...Object.keys(g)])) if (!same(f[name], g[name])) cells[name] = [f[name] ?? null, g[name] ?? null];
+      if (Object.keys(cells).some((name) => group.has(name))) for (const name of group) cells[name] = [f[name] ?? null, g[name] ?? null];
+      if (!Object.keys(cells).length) continue;
+      Object.assign(entry, { kind: "changed", cells: copy(cells) });
+    }
+    const on = type === "category" ? "category" : "task", id = on === "category" || type === "task" ? row.entityId : row.parentId;
+    const part = parts.get(on + id) ?? { type: on, id, secret: on === "task" ? secretsOf(id) : [], rows: [] };
+    parts.set(on + id, part);
+    part.rows.push(entry);
+  }
+  return [...parts.values()];
+}
+
+// The next number: one more than the newest record, which is kept longest.
+const nextSeq = (history) => history.reduce((n, c) => Math.max(n, c.seq), 0) + 1;
+const bytesUsed = (history, connection) => history.reduce((n, c) => (c.by.id === connection ? n + c.bytes : n), 0);
+// A record of what happened between two row maps, or null when nothing did. quiet(part): the acting
+// connection cannot see it. It is not told, so it must not run into the 50 MB sooner either.
+function record(before, after, head, quiet = () => false) {
+  const parts = diff(before, after);
+  if (!parts.length) return null;
+  let bytes = countedBytes(head) + 100;
+  for (const part of parts) {
+    if (part.rows.some((entry) => bytesOf(entry) > PART_BYTES)) throw fail("too_large", "A task in this call is too large to keep for an undo. Nothing was changed.");
+    if (quiet(part)) part.quiet = true;
+    else bytes += countedBytes(part);
+  }
+  return { ...head, bytes, undone: null, parts };
+}
+
+// The rows to store: the head, which an undo writes again, and the parts, which never change.
+// Keys sort by number, so a page of them reads the oldest first.
+const keyOf = (change) => "change/" + String(change.seq).padStart(12, "0");
+function toRows({ parts, ...head }) {
+  const out = [];
+  for (const part of parts) {
+    let rows = [], size = 0;
+    const flush = () => { out.push({ ...part, rows }); rows = []; size = 0; };
+    // A task with very many or very long subtasks takes more than one row.
+    for (const entry of part.rows) { const n = bytesOf(entry) + 1; if (rows.length && size + n > PART_BYTES) flush(); rows.push(entry); size += n; }
+    flush();
+  }
+  const key = keyOf(head);
+  return [{ id: key, value: { ...head, parts: out.length } }, ...out.map((value, i) => ({ id: `${key}/${String(i + 1).padStart(6, "0")}`, value }))];
+}
+// The records again, oldest first, from every stored row in key order.
+function fromRows(stored) {
+  const out = [];
+  for (const { id, value } of stored) {
+    if (id.split("/").length === 2) { out.push({ ...value, parts: [], stored: value.parts }); continue; }
+    const change = out[out.length - 1], last = change.parts[change.parts.length - 1];
+    if (last && last.type === value.type && last.id === value.id) last.rows.push(...value.rows);
+    else change.parts.push({ ...value, rows: [...value.rows] });
+  }
+  return out.map(({ stored: _, ...change }) => change);
+}
+
+// Records past 14 days, always the oldest ones: everything up to the newest that is too old goes,
+// whatever the clock said in between, so a record never outlives the one that locks it.
+function expired(history, now) {
+  const last = history.reduce((n, c) => (now - c.at >= KEEP_DAYS * DAY ? Math.max(n, c.seq) : n), 0);
+  return history.filter((c) => c.seq <= last);
+}
+const current = (history, now) => { const old = new Set(expired(history, now)); return old.size ? history.filter((c) => !old.has(c)) : history; };
+
+// A change as far as it still stands for the user: whole, or what an undo by its AI app left open.
+const standing = (change) =>
+  change.undone?.open ? { ...change, undone: null, parts: change.parts.filter((_, i) => change.undone.open.includes(i)) } : change;
+
+const entriesOf = (change, kind) => change.parts.flatMap((part) => part.rows.filter((entry) => !kind || entry.kind === kind));
+
+module.exports = {
+  KEEP_DAYS, HISTORY_BYTES, SCHEDULE, together, norm, same, record, nextSeq, bytesUsed, keyOf, toRows, fromRows, expired, current, standing, entriesOf,
+};
