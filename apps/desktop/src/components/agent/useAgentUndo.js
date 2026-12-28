@@ -33,7 +33,10 @@ export default function useAgentUndo() {
         result = await undoChanges(ids, true);
       }
       if (!result?.changes?.length) {
-        Toast.warn(result?.skipped?.some((item) => item.code === "CHANGE_LOCKED")
+        const codes = (result?.skipped ?? []).map((item) => item.code);
+        // Taken back a moment before, here or by the AI app: the list on its way says so.
+        if (codes.length && codes.every((code) => code === "CHANGE_UNDONE")) return null;
+        Toast.warn(codes.includes("CHANGE_LOCKED")
           ? "이 뒤에 같은 할 일을 또 바꿨어요. 그것부터 되돌려 주세요."
           : "그 뒤에 내용이 바뀌어서 되돌리지 못했어요.");
         return null;
@@ -55,7 +58,7 @@ export default function useAgentUndo() {
     icon: "shield",
     iconColor: "#c9b0f7",
     title: "비밀 할 일이 보통 할 일이 돼요",
-    body: `되돌리면 비밀 할 일 ${question.count}개가 비밀 카테고리에서 빠져서 누구나 볼 수 있는 목록에 나와요.`,
+    body: `되돌리면 비밀 할 일 ${question.count}개가 비밀 카테고리에서 빠져서 비밀 잠금 없이도 보이는 목록에 나와요.`,
     choices: [{ id: "undo", label: "되돌리기" }],
     onChoose: () => asking.current?.(true),
     onCancel: () => asking.current?.(false),

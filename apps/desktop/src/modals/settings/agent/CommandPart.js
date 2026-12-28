@@ -45,19 +45,19 @@ function ValueRow({ name, text, done, onCopy }) {
   return <div className="ag-kv"><span className="k">{name}</span><span className="v"><Breaking text={text} /></span><CopyButton name={name} done={done} onClick={onCopy} /></div>;
 }
 
-function Fold({ title, children }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef(null);
-  // An opened fold comes into view: all of it when it fits, else from its first line.
+function Fold({ title, start = false, children }) {
+  const [open, setOpen] = useState(start);
+  const ref = useRef(null), pressed = useRef(false);
+  // A fold the user opened comes into view: all of it when it fits, else from its first line.
   useEffect(() => {
-    const body = open && ref.current?.closest(".step-dialog__body");
+    const body = open && pressed.current && ref.current?.closest(".step-dialog__body");
     if (!body) return;
     const box = body.getBoundingClientRect(), own = ref.current.getBoundingClientRect();
     body.scrollTop += Math.min(own.top - box.top - 10, Math.max(0, own.bottom - box.bottom + 14));
   }, [open]);
   return (
     <div className={"ag-fold" + (open ? " open" : "")} ref={ref}>
-      <button type="button" aria-expanded={open} onClick={() => setOpen((value) => !value)}><ChevIcon /><span>{title}</span></button>
+      <button type="button" aria-expanded={open} onClick={() => { pressed.current = true; setOpen((value) => !value); }}><ChevIcon /><span>{title}</span></button>
       {open && <div className="ag-fold__b">{children}</div>}
     </div>
   );
@@ -73,7 +73,8 @@ const BEFORE = `{
 // What to paste and where, per AI app: the connect window and 명령 다시 보기 (#117.3 mock cmdPart).
 // copied: the key of the button pressed last. onCopy(key, build): build(id) makes the text, so that
 // the connect window can make the connection first; onCopyPlain(key, text) for texts without the id.
-export default function CommandPart({ app, id, place, copied, onCopy, onCopyPlain }) {
+// again: this AI app has a registration already, which has to be deleted first.
+export default function CommandPart({ app, id, place, again = false, copied, onCopy, onCopyPlain }) {
   const main = (key = id) => addCommand(app, place, key);
   const head = (label, word) => (
     <div className="ag-lb">
@@ -91,7 +92,7 @@ export default function CommandPart({ app, id, place, copied, onCopy, onCopyPlai
         {head("붙여 넣을 명령", "명령 복사")}
         {box}
         <p className="ag-hint">터미널에 붙여 넣고 Enter를 누르세요. 그다음 Claude Code에서 새 대화를 여세요.</p>
-        <Fold title="터미널이 없거나, 이미 등록돼 있다고 나오면">
+        <Fold title="터미널이 없거나, 이미 등록돼 있다고 나오면" start={again}>
           <h4>이미 등록돼 있다고 나오면</h4>
           <p>{REMOVE_NOTE}</p>
           {remove}
@@ -122,14 +123,14 @@ export default function CommandPart({ app, id, place, copied, onCopy, onCopyPlai
         <div className="ag-lb"><span>넣는 방법</span></div>
         <ol className="ag-steps">
           <li>Claude Desktop에서 <b>Settings &gt; Developer &gt; Edit Config</b>를 눌러 설정 파일을 여세요.</li>
-          <li>파일이 비어 있으면 아래 내용을 모두 붙여 넣으세요. 이미 내용이 있으면 바꾸지 말고 맨 아래 “파일에 이미 내용이 있으면”을 보세요.</li>
+          <li>파일이 비어 있거나 {"{ }"}만 있으면 아래 내용으로 모두 바꾸세요. 다른 내용이 있으면 바꾸지 말고 맨 아래 “파일에 이미 내용이 있으면”을 보세요.</li>
           <li>저장하고 Claude Desktop을 완전히 끈 뒤 다시 여세요.</li>
         </ol>
         {head("설정 파일에 넣을 내용", "내용 복사")}
         {box}
         <Fold title="파일에 이미 내용이 있으면">
           <h4>“mcpServers”가 있으면</h4>
-          <p>그 줄 바로 아래에 이 한 줄을 넣으세요. 끝의 쉼표까지 넣어야 해요.</p>
+          <p>이미 “{place.server}” 부분이 있으면 먼저 지우세요. 그다음 “mcpServers” 줄 바로 아래에 이 한 줄을 넣으세요. 끝의 쉼표까지 넣어야 해요. “mcpServers”가 비어 있으면 {"{ }"} 안에 넣고, 끝의 쉼표는 빼세요.</p>
           <CommandRow text={entryLine(place, id)} name="추가할 줄" done={copied === "entry"} onCopy={() => onCopy("entry", (key) => entryLine(place, key))} />
           <h4>“mcpServers”가 없으면</h4>
           <p>맨 첫 줄의 {"{"} 바로 아래에 이 한 줄을 넣으세요.</p>

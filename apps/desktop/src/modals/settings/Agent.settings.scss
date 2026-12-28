@@ -210,8 +210,7 @@ $code-text: #dce5f3;
   .settings-button { font-weight: 600; }
 }
 
-// The dialogs. A tall one keeps its foot in view and scrolls its body.
-.step-dialog__scrim:has(.add-dlg), .step-dialog__scrim:has(.ag-fold) { grid-template-rows: minmax(0, 1fr); }
+// The dialogs.
 .step-dialog__foot {
   .l { display: flex; align-items: center; gap: 9px; min-width: 0; color: var(--secondary); font-size: 13px; line-height: 1.4; }
   .l.ok { color: var(--success); font-weight: 600; > svg { flex: none; } }

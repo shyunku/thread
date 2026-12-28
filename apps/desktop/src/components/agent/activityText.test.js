@@ -38,6 +38,16 @@ test("a hidden name is never said, and what the AI app was not told of is not co
   expect(itemNote(task("t", null, { hidden: true, due: [day(0), day(1)] }), options)).toBe("");
 });
 
+test("subtasks of a secret task come without their numbers and still read as a sentence", () => {
+  const entry = (extra) => change("a", [task("t", null, { kind: "subtasks", ...extra })]);
+  const hidden = entry({ hidden: true }), became = entry({ title: "정산" }), open = entry({ title: "정산", secret: true, created: 2, changed: 0, deleted: 0 });
+  expect(plainHeadline(hidden)).toBe("비밀 할 일 1개를 바꿨어요"); // secret now, the lock closed
+  expect(plainHeadline(became)).toBe("“정산”을 바꿨어요"); // secret when it was changed, a normal one now
+  expect(plainHeadline(open)).toBe("하위 할 일 2개를 추가했어요"); // the lock open
+  expect(noticeText([hidden])).toEqual({ who: "Claude Code", text: "비밀 할 일 1개를 바꿨어요" });
+  expect([hidden, became, open].map(iconKind)).toEqual(["edit", "edit", "add"]);
+});
+
 test("the note of a row: dates, a new name, the fields in words", () => {
   const taskOf = (id) => ({ a: { dueDate: new Date(clock(1, 11)) }, b: {} })[id];
   expect(itemNote(task("a", "회의", { kind: "created" }), { ...options, taskOf })).toBe("내일 오전 11시");
@@ -85,10 +95,23 @@ test("what an undo did", () => {
   const gone = resultOf([back(change("b", tasks("deleted", 2)))]);
   expect(gone.restored).toBe(true);
   expect([resultText(gone), resultText(gone, true)]).toEqual(["2개를 되돌렸어요", "2개를 모두 되돌렸어요"]);
+  expect(resultText(resultOf([back(change("c", tasks("changed", 1)))]), true)).toBe("1개를 되돌렸어요");
   // The user had changed the whole of it since.
   const kept = resultOf([{ ...entry, state: "finished" }]);
   expect(kept.kept).toHaveLength(4);
   expect(resultText(kept)).toBe("되돌리지 못했어요");
+});
+test("what an undo did: a task that several changes were about is told once", () => {
+  const one = (id) => change(id, [task("t", "책", { kind: "changed" })]);
+  const both = resultOf([back(one("a")), back(one("b"))]);
+  expect(both.back.map((item) => [item.id, item.note])).toEqual([["t", undefined]]);
+  expect(resultText(both, true)).toBe("1개를 되돌렸어요");
+  // One of them could not be taken back any more, whichever comes first.
+  for (const entries of [[back(one("a")), { ...one("b"), state: "finished" }], [{ ...one("b"), state: "finished" }, back(one("a"))]]) {
+    const sum = resultOf(entries);
+    expect([sum.back.map((item) => [item.id, item.note]), sum.kept]).toEqual([[["t", "그 뒤에 바뀐 부분은 그대로 뒀어요"]], []]);
+  }
+  expect(resultOf([{ ...one("a"), state: "finished" }, { ...one("b"), state: "finished" }]).kept).toHaveLength(1);
 });
 test("the notice: one change as it is, several by the tasks they touched, by whom", () => {
   const one = change("a", tasks("created", 3)), two = change("b", tasks("completed", 2), { by: { id: CODEX, name: "Codex" } });

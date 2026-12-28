@@ -61,8 +61,9 @@ export default function useAgentCheck() {
         setDialog({ kind: "password", why, busy: false, error: null, confirm: check, cancel });
       };
       const askOs = (passwordAvailable) => {
-        // The system's own window asks; this one stands behind it until it answers.
-        setDialog({ kind: "os", why, busy: true, cancel });
+        // The system's own window asks; this one stands behind it until it answers. It cannot be
+        // cancelled then, as in useSecretSession: the second press of a double click lands on it.
+        setDialog({ kind: "os", why, busy: true, cancel: () => {} });
         verify({ method: "os" }).then((data) => {
           if (data?.verified) return passed(data);
           if (run.done) return;

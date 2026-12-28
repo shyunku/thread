@@ -27,6 +27,8 @@
 }
 .settings-button.ag-sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
 
+// A tall dialog keeps its foot in view and scrolls its body.
+.step-dialog__scrim:has(.ag-dlg) { grid-template-rows: minmax(0, 1fr); }
 // Pieces of the step dialogs. Sizes count the padding and the border, as in the mock.
 .ag-dlg {
   &, * { box-sizing: border-box; }

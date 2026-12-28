@@ -31,11 +31,11 @@ function useSend() {
   return [busy, send];
 }
 
-// What turning it on means, before the user check.
-export function TurnOnDialog({ onTurnOn, onClose }) {
+// What turning it on means, before the user check. busy: main is switching it on, too late to cancel.
+export function TurnOnDialog({ busy, onTurnOn, onClose }) {
   return (
-    <StepDialog title="AI 앱이 할 일을 읽고 바꾸게 할까요?" className="ag-dlg" onClose={onClose}
-      footer={<><span /><span className="r"><SettingsButton onClick={onClose}>취소</SettingsButton><SettingsButton variant="primary" onClick={onTurnOn}>켜기</SettingsButton></span></>}>
+    <StepDialog title="AI 앱이 할 일을 읽고 바꾸게 할까요?" className="ag-dlg" closable={!busy} onClose={onClose}
+      footer={<><span /><span className="r"><SettingsButton disabled={busy} onClick={onClose}>취소</SettingsButton><SettingsButton variant="primary" disabled={busy} onClick={onTurnOn}>켜기</SettingsButton></span></>}>
       <p>연결한 AI 앱이 읽은 할 일은 <b>종단간 암호화 밖으로 나가요.</b> 내용은 그 AI 앱을 만든 회사로 전송되고, 그 회사 서버와 이 PC의 대화 기록에 남을 수 있어요.</p>
       <p>연결을 끊거나 할 일을 지워도 <b>이미 읽어 간 내용은 되돌릴 수 없어요.</b></p>
       <p>Thread 서버는 지금처럼 내용을 볼 수 없어요. 비밀 카테고리는 직접 허용하기 전에는 이름도 할 일도 전달하지 않아요.</p>
@@ -177,6 +177,7 @@ export function CutDialog({ connection, place, onClose }) {
   );
 }
 
+// undoable: how many changes can still be undone, from the activity list.
 export function ClearDialog({ undoable, onCleared, onClose }) {
   const [busy, send] = useSend();
   const clear = async () => { if (await send(() => agentAction("clear"))) { onCleared(); onClose(); } };

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import Tooltip, { TOOLTIP_DELAY, TooltipLayer, hideTooltip, placeTooltip } from "./Tooltip";
+import Tooltip, { TOOLTIP_DELAY, TOOLTIP_FADE, TooltipLayer, hideTooltip, placeTooltip } from "./Tooltip";
 
 const tip = () => document.querySelector(".thread-tooltip");
 const shown = () => tip().classList.contains("on");
@@ -136,6 +136,25 @@ test("keyboard focus shows the tip after the delay; leaving focus hides it", () 
   expect(tip()).toHaveTextContent("설정");
   act(() => { screen.getByText("b").focus(); });
   expect(shown()).toBe(false);
+});
+
+test("the text leaves the page once the tip has faded, but not under the next tip", () => {
+  setup(<><button data-tip="정신과 진료">a</button><button data-tip="설정">b</button><p>빈 곳</p></>);
+  const show = (text) => { hover(screen.getByText(text)); act(() => { jest.advanceTimersByTime(TOOLTIP_DELAY); }); };
+  show("a");
+  hover(screen.getByText("빈 곳"));
+  expect(tip()).toHaveTextContent("정신과 진료"); // still fading
+  act(() => { jest.advanceTimersByTime(TOOLTIP_FADE); });
+  expect(tip()).toBeEmptyDOMElement();
+  // Shown again before the time is over: that text stays.
+  show("a");
+  act(() => hideTooltip());
+  act(() => { jest.advanceTimersByTime(TOOLTIP_FADE - 1); });
+  const button = screen.getByText("b");
+  button.focus();
+  act(() => { jest.advanceTimersByTime(TOOLTIP_DELAY + TOOLTIP_FADE); });
+  expect(tip()).toHaveTextContent("설정");
+  expect(shown()).toBe(true);
 });
 
 test("the Tooltip wrapper puts the label on its child without adding an element", () => {

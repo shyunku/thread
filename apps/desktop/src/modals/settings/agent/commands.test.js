@@ -18,6 +18,8 @@ test("the settings file: the whole of it and the lines to add are right JSON", (
   // Put in where the page says: right after the opening brace, before what is there.
   expect(JSON.parse(`{"mcpServers": {\n${entryLine(place, id)}\n"notes": {}}}`)).toEqual({ mcpServers: { thread: server, notes: {} } });
   expect(JSON.parse(`{\n${serversLine(place, id)}\n"theme": "dark"}`)).toEqual({ mcpServers: { thread: server }, theme: "dark" });
+  // An empty list: without the comma, as the page says.
+  expect(JSON.parse(`{"mcpServers": {${entryLine(place, id).replace(/,$/, "")}}, "theme": "dark"}`)).toEqual({ mcpServers: { thread: server }, theme: "dark" });
 });
 test("a name of its own (a development build) and the files of other apps", () => {
   expect(addCommand("claude", { ...place, server: "thread-dev" }, id)).toContain("user thread-dev \"--\"");

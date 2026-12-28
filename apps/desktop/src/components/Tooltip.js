@@ -9,6 +9,7 @@ import "./Tooltip.scss";
 export const TOOLTIP_DELAY = 250;
 const GAP = 8; // between the element and the tip
 const EDGE = 4; // minimum distance from the window edges
+export const TOOLTIP_FADE = 200; // a little longer than the fade of Tooltip.scss
 const HIDE_EVENT = "thread:tooltip-hide";
 
 // Hides the tip now, e.g. when a drag starts.
@@ -36,7 +37,7 @@ export function TooltipLayer() {
 
   useEffect(() => {
     const tip = tipRef.current;
-    let target = null, timer = 0, observer = null;
+    let target = null, timer = 0, emptying = 0, observer = null;
 
     const hide = () => {
       clearTimeout(timer);
@@ -44,6 +45,9 @@ export function TooltipLayer() {
       observer = null;
       target = null;
       tip.classList.remove("on");
+      // The name of a secret task must not stay in the page; while the tip fades it still has its text.
+      clearTimeout(emptying);
+      if (tip.textContent) emptying = setTimeout(() => { tip.textContent = ""; }, TOOLTIP_FADE);
     };
     const place = () => {
       if (!target) return;
@@ -56,6 +60,7 @@ export function TooltipLayer() {
     };
     const show = () => {
       if (!target?.isConnected) return hide();
+      clearTimeout(emptying);
       tip.textContent = target.dataset.tip;
       place();
       tip.classList.add("on");
@@ -110,6 +115,7 @@ export function TooltipLayer() {
     window.addEventListener(HIDE_EVENT, hide);
     return () => {
       hide();
+      clearTimeout(emptying);
       document.removeEventListener("mouseover", onOver);
       document.removeEventListener("mouseout", onOut);
       document.removeEventListener("focusin", onFocusIn);

@@ -15,9 +15,10 @@ const byKeyboard = (element) => { try { return element.matches(":focus-visible")
 // "Claude Code가 할 일 3개를 추가했어요 · 보기 · 되돌리기" (#117.3 mock agNoteHtml): one notice for
 // everything AI apps changed since the window was last seen. It stays 10 s from when the user can
 // see it, waits while the pointer or the focus is on it, and goes when nothing in it can be taken
-// back any more. After 되돌리기 it says what that did. onResult(ids) opens the result dialog.
+// back any more. After 되돌리기 it says what that did, and then shows what is left: changes that came
+// while it ran, and those that could not be taken back yet. onResult(ids) opens the result dialog.
 export default function ChangeNotice({ onResult }) {
-  const [shown, setShown] = useState(null); // { ids, seq, done?: { text, more } }
+  const [shown, setShown] = useState(null); // { ids, seq, done?: { text, more }, rest?: ids not told of yet }
   const [leaving, setLeaving] = useState(false);
   const [hover, setHover] = useState(false);
   const [focused, setFocused] = useState(false); // by the keyboard
@@ -30,11 +31,14 @@ export default function ChangeNotice({ onResult }) {
   const done = shown?.done ?? null;
   const seq = shown?.seq ?? 0;
 
-  const drop = useCallback(() => { setShown(null); setLeaving(false); setHover(false); setFocused(false); }, []);
+  const drop = useCallback(() => {
+    setShown((was) => (was?.done && was.rest.length ? { ids: was.rest, seq: was.seq + 1 } : null));
+    setLeaving(false); setHover(false); setFocused(false);
+  }, []);
   useEffect(() => onAgentChanges(({ added }) => {
     if (!added.length) return;
     setLeaving(false);
-    setShown((was) => ({ ids: [...new Set([...added, ...(was && !was.done ? was.ids : [])])].slice(0, ACTIVITY_MAX), seq: (was?.seq ?? 0) + 1 }));
+    setShown((was) => ({ ids: [...new Set([...added, ...((was?.done ? was.rest : was?.ids) ?? [])])].slice(0, ACTIVITY_MAX), seq: (was?.seq ?? 0) + 1 }));
   }), []);
 
   // Taken back somewhere else (the settings, the AI app itself) or changed by the user since.
@@ -56,13 +60,17 @@ export default function ChangeNotice({ onResult }) {
   }, [leaving, drop]);
 
   const takeBack = async () => {
-    const asked = standing, result = await undo(asked.map((entry) => entry.id));
+    const asked = standing, askedIds = asked.map((entry) => entry.id), over = items.filter((entry) => !canUndo(entry)), result = await undo(askedIds);
     if (!result) return;
     // One the user had changed completely in the meantime was left as it is.
     const kept = asked.filter((entry) => result.skipped?.some((item) => item.id === entry.id && item.code === "CHANGE_FINISHED")).map((entry) => ({ ...entry, state: "finished" }));
-    const sum = resultOf([...result.changes, ...kept]);
+    const sum = resultOf([...result.changes, ...kept]), settled = new Set([...over, ...result.changes, ...kept].map((entry) => entry.id));
     setFocused(false); // the button it was on is gone
-    setShown((was) => ({ ids: asked.map((entry) => entry.id), seq: (was?.seq ?? 0) + 1, done: { text: resultText(sum, true), more: sum.kept.length > 0 || sum.restored } }));
+    setShown((was) => {
+      // Closed while it ran: what was asked for and is still there counts all the same.
+      const rest = (was?.ids ?? askedIds).filter((id) => !settled.has(id));
+      return { ids: askedIds, seq: (was?.seq ?? 0) + 1, rest, done: { text: resultText(sum, !rest.length), more: sum.kept.length > 0 || sum.restored } };
+    });
   };
 
   if (!visible) return question;

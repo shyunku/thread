@@ -194,7 +194,7 @@ const IpcSender = {
   },
   // AI apps outside Thread (#117.3, main public/electron/agent/agentService.js). Every callback gets
   // {success, data}; a refusal's data is {code} (AGENT_*, VAULT_*). Most requests answer the whole
-  // view: {on, problem, locked, visible, server, helper, home, connections, requests, undoable}.
+  // view: {on, problem, locked, visible, server, helper, home, connections, requests}.
   agent: {
     state: (callback) => sender("agent/state", callback),
     // The user check for {purpose, connection?}: input as vault.verifyUser with the purpose. The
@@ -210,8 +210,9 @@ const IpcSender = {
     // {id, patch: {name} | {read, write, delete} | {grants} | {ask}, ticket?}
     update: (input, callback) => sender("agent/update", callback, input),
     cut: (id, callback) => sender("agent/cut", callback, id),
-    // {ids?, limit?} -> {items, more}, newest first. Main leaves out the names of secret tasks while
-    // the secret categories are locked.
+    // {ids?, limit?} -> {items, more, undoable}, newest first; undoable: how many of all changes can
+    // still be undone, not with ids. Main leaves out the names of secret tasks while the secret
+    // categories are locked.
     activity: (input, callback) => sender("agent/activity", callback, input || {}),
     // {ids, reveal?} -> {changes, skipped}; the code CHANGE_REVEALS comes with {count}.
     undo: (input, callback) => sender("agent/undo", callback, input),

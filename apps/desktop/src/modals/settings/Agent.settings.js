@@ -3,7 +3,7 @@ import "./Data.settings.scss";
 import "./Agent.settings.scss";
 import { useEffect, useRef, useState } from "react";
 import {
-  agentAction, agentError, loadAgentView, reloadActivity, useAgentView,
+  ACTIVITY_STEP, agentAction, agentError, loadAgentView, reloadActivity, useAgentActivity, useAgentView,
 } from "../../components/agent/agentStore";
 import ResultDialog from "../../components/agent/ResultDialog";
 import useAgentCheck, { releaseTicket } from "../../components/agent/useAgentCheck";
@@ -50,16 +50,23 @@ const SettingAgent = ({ modalRef }) => {
   const { on, connections, locked, loaded, problem } = view;
   const pageRef = useRef(null);
   const open = useModalOpen(pageRef);
+  const openRef = useRef(open);
+  openRef.current = open;
   const [ask, checkElement] = useAgentCheck();
   const [dialog, setDialog] = useState(null); // { type, id?, check?, ids? }
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false); // the view could not be asked for
+  const [limit, setLimit] = useState(ACTIVITY_STEP);
+  // The list is asked for here: it also says whether there is anything to show while the switch is off,
+  // and how many changes the clear question is about.
+  const activity = useAgentActivity({ limit, active: open && loaded });
   const now = useClock((time) => Math.floor(time / 10000) * 10000);
   const timeFormat = useTimeFormat();
   const close = () => setDialog(null);
 
   const load = () => { setFailed(false); void loadAgentView().then((next) => setFailed(!next.loaded)); };
-  useEffect(() => { if (open) load(); else close(); }, [open]);
+  // Closed settings start again from the first page of the list.
+  useEffect(() => { if (open) load(); else { close(); setLimit(ACTIVITY_STEP); } }, [open]);
   useEffect(() => { if (locked) close(); }, [locked]);
 
   const turnOff = async () => {
@@ -73,8 +80,9 @@ const SettingAgent = ({ modalRef }) => {
     let keep = false;
     try {
       const next = await agentAction("toggle", { on: true, ticket: check.ticket });
-      // The same check covers the first connection.
-      keep = !next.problem && !next.connections.length;
+      // The same check covers the first connection. Not over a lock or closed settings: the window
+      // would be there when they are opened again, with a ticket that is no longer good.
+      keep = openRef.current && !next.problem && !next.locked && !next.connections.length;
       setDialog(keep ? { type: "add", check } : null);
     } catch (error) {
       if (error?.message !== "VAULT_LOCKED") Toast.error(agentError(error?.message, "켜지 못했어요. 다시 해 주세요."));
@@ -115,17 +123,16 @@ const SettingAgent = ({ modalRef }) => {
             기록 공간이 가득 차서 {fullName ? `${fullName}${subjectParticle(fullName)}` : "AI 앱이"} 할 일을 바꿀 수 없어요. 기록을 지우면 다시 바꿀 수 있어요.
           </Notice>
         )}
-        {loaded && (on || count > 0) && (
-          <>
-            <ConnectionList connections={connections} on={on} now={now} onAdd={add} onOpen={(type, id) => setDialog({ type, id })} />
-            <ActivityList active={open} now={now} onResult={(ids) => setDialog({ type: "result", ids })} onClear={() => setDialog({ type: "clear" })} />
-          </>
+        {loaded && (on || count > 0) && <ConnectionList connections={connections} on={on} now={now} onAdd={add} onOpen={(type, id) => setDialog({ type, id })} />}
+        {/* What was changed can be undone for 14 days, also after the last connection was cut and this is off. */}
+        {loaded && (on || count > 0 || activity.items.length > 0) && (
+          <ActivityList list={activity} limit={limit} onLimit={setLimit} active={open} now={now} onResult={(ids) => setDialog({ type: "result", ids })} onClear={() => setDialog({ type: "clear" })} />
         )}
       </div>
-      {dialog?.type === "on" && <TurnOnDialog onTurnOn={turnOn} onClose={close} />}
+      {dialog?.type === "on" && <TurnOnDialog busy={busy} onTurnOn={turnOn} onClose={close} />}
       {dialog?.type === "add" && <AddDialog key={dialog.check.newId} check={dialog.check} ask={ask} onClose={close} />}
       {one && <One key={one.id} connection={one} place={view} ask={ask} onClose={close} />}
-      {dialog?.type === "clear" && <ClearDialog undoable={view.undoable} onCleared={reloadActivity} onClose={close} />}
+      {dialog?.type === "clear" && <ClearDialog undoable={activity.undoable} onCleared={reloadActivity} onClose={close} />}
       {dialog?.type === "result" && <ResultDialog ids={dialog.ids} onClose={close} />}
       {checkElement}
     </SettingsPage>

@@ -60,7 +60,7 @@ test("a lock empties the view, what was said and shown, and drops the answers on
   let late;
   act(() => { late = agentAction("update", { id: CLAUDE, patch: { name: "새 이름" } }); lockAgent(); });
   await act(async () => { await late; });
-  expect(result.current.view).toMatchObject({ locked: true, connections: [], requests: [], undoable: 0 });
+  expect(result.current.view).toMatchObject({ locked: true, connections: [], requests: [] });
   expect(result.current).toMatchObject({ focus: null, said: null, opened: null });
   expect(result.current.list.items).toEqual([]);
   expect(JSON.stringify(agentView())).not.toContain(CLAUDE);
@@ -85,7 +85,8 @@ test("the activity: the newest ones, asked again after a change, with more when 
   const { result, rerender } = renderHook(({ limit }) => useAgentActivity({ limit }), { initialProps: { limit: 20 } });
   expect(result.current.loaded).toBe(false);
   await settle();
-  expect(result.current).toMatchObject({ loaded: true, failed: false, more: true });
+  // How many can be undone counts those past the limit too.
+  expect(result.current).toMatchObject({ loaded: true, failed: false, more: true, undoable: 30 });
   expect(result.current.items).toHaveLength(20);
   rerender({ limit: 100 });
   await settle();
@@ -101,6 +102,7 @@ test("the activity: the newest ones, asked again after a change, with more when 
   await act(async () => { await undoChanges(["new"]); });
   await settle();
   expect(result.current.items[0].state).toBe("undone");
+  expect(result.current.undoable).toBe(30);
 });
 
 test("the activity: chosen ones, none asked for while it is off, a failure says so", async () => {
@@ -143,7 +145,7 @@ test("changed connections and tasks load the list again a moment later, once", a
     act(() => setAgentHome({ categories: {}, taskMap: {}, secretOpen: false }));
     const before = main.called("activity").length;
     act(() => { setAgentHome({ categories: {}, taskMap: { a: 1 }, secretOpen: false }); setAgentHome({ categories: {}, taskMap: { a: 2 }, secretOpen: false }); });
-    await main.push({ undoable: 3 });
+    await main.push({ connections: [{ ...claude(), lastUsedAt: 5 }] });
     expect(main.called("activity")).toHaveLength(before);
     act(() => { jest.advanceTimersByTime(200); });
     await settle();

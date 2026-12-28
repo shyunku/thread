@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { agentCall, setAgentHome, useAgentView } from "../../../components/agent/agentStore";
+import { agentCall, loadAgentView, setAgentHome, useAgentView } from "../../../components/agent/agentStore";
 import { CATEGORIES, CLAUDE, CODEX, connection, installAgentMain, NEXT, settle, WithStore } from "../../../components/agent/agentTestMain";
 import useAgentCheck from "../../../components/agent/useAgentCheck";
 import Toast from "../../../molecules/Toast";
@@ -29,6 +29,7 @@ function Add({ check }) {
 }
 async function add(options) {
   main = installAgentMain(options);
+  await loadAgentView(); // the page has it before the dialog opens
   const { ticket, newId } = await agentCall("verify", { purpose: "connect", method: "os" });
   main.calls.length = 0;
   const utils = render(<Add check={{ ticket, newId }} />);
@@ -105,8 +106,57 @@ test("after ten minutes the user is asked again; the command has the new id and 
   expect(made).toHaveLength(1);
   expect(made[0].id).not.toBe(NEXT);
   expect(main.called("cut")).toEqual([NEXT]);
+  // Main named it while the old one was still there ("Claude Code 2"): it gets the name of that one.
+  expect(main.called("update")).toEqual([{ id: made[0].id, patch: { name: made[0].name } }]);
   expect(copied[1]).toBe(command(made[0].id));
   expect(document.querySelector(".ag-cmd").textContent).toBe(command(made[0].id));
+});
+const box = (name) => screen.getByRole("checkbox", { name });
+const joins = () => main.push({ connections: main.view.connections.map((item) => (item.id === NEXT ? { ...item, client: { name: "claude-code", version: "2" } } : item)) });
+test("a right changed after ten minutes: the command is a new one, and that is said", async () => {
+  await add();
+  await press("명령 복사");
+  await tick(/^삭제/);
+  expect(Toast.warn).not.toHaveBeenCalled(); // the same id
+  main.expire();
+  await tick(/^삭제/);
+  const [made] = main.view.connections;
+  expect(made.id).not.toBe(NEXT);
+  expect(document.querySelector(".ag-cmd").textContent).toBe(command(made.id));
+  expect(Toast.warn).toHaveBeenCalledWith("시간이 지나서 명령이 바뀌었어요. 다시 복사해 주세요.");
+});
+test("the AI app comes while the user is asked again: its connection stays, the new one goes", async () => {
+  await add();
+  await press("명령 복사");
+  main.expire();
+  let hello;
+  main.answer.verify = ({ method }) => (method === "password" ? { verified: false, osAvailable: true, passwordAvailable: true }
+    : new Promise((resolve) => { hello = () => { main.tickets.set("ticket-9", "connect"); resolve({ verified: true, method, ticket: "ticket-9", newId: "9".padStart(22, "N") }); }; }));
+  await tick(/^삭제/);
+  await joins();
+  expect(screen.getByText("연결됐어요 · claude-code")).toBeInTheDocument();
+  await act(async () => hello());
+  await settle();
+  expect(main.called("cut")).toEqual(["9".padStart(22, "N")]);
+  expect(main.view.connections.map((item) => item.id)).toEqual([NEXT]);
+  expect(main.called("release")).toEqual(["ticket-9"]);
+  expect(screen.getByText("연결됐어요 · claude-code")).toBeInTheDocument();
+  expect(box(/^삭제/)).not.toBeChecked(); // as main has it
+  expect(Toast.warn).not.toHaveBeenCalled();
+});
+test("the AI app comes at the moment a right is changed: the page goes on from what main has", async () => {
+  await add();
+  await press("명령 복사");
+  main.answer.connect = () => { main.view.connections = main.view.connections.map((item) => ({ ...item, client: { name: "claude-code", version: "2" } })); return main.view; };
+  await tick(/^추가·수정/); // off, too late
+  expect(box(/^추가·수정/)).toBeChecked();
+  expect(screen.getByText("“밀린 일 전부 내일로 옮겨 줘”")).toBeInTheDocument();
+  main.calls.length = 0;
+  await tick(/^추가·수정/); // one press, and it is fewer rights: no check
+  expect(main.called("verify")).toEqual([]);
+  expect(main.called("update")).toEqual([{ id: NEXT, patch: { read: true, write: false, delete: false } }]);
+  expect(box(/^추가·수정/)).not.toBeChecked();
+  expect(screen.queryByText("“밀린 일 전부 내일로 옮겨 줘”")).toBeNull();
 });
 test("nothing is copied when the connection could not be made or the user cancelled", async () => {
   await add();
@@ -143,11 +193,30 @@ test("the command selected and copied by hand makes the connection too", async (
   expect(main.called("connect")).toHaveLength(1);
   selection.mockRestore();
 });
-test("another connection of the same AI app is told", async () => {
-  await add({ connections: [connection(CLAUDE, "회사 Claude", "claude")] });
-  expect(document.querySelector(".step-dialog__callout--info")).toHaveTextContent("이미 연결한 회사 Claude가 있어요.");
+test("another connection of the same AI app is told, with what has to be done first there", async () => {
+  await add({ server: "thread-dev", connections: [connection(CLAUDE, "회사 Claude", "claude"), connection(CODEX, "Codex", "codex"), connection("D".repeat(22), "Claude Desktop", "desktop")] });
+  const said = () => document.querySelector(".step-dialog__callout--info");
+  // Claude Code refuses a second registration of the name: how to delete the first one is open.
+  expect(said()).toHaveTextContent("이미 연결한 회사 Claude가 있어요. 전에 만든 등록을 먼저 지워야 새 연결을 쓸 수 있어요. 지우는 명령은 아래에 있어요. 전에 만든 연결은 “연결됐어요”가 나온 뒤에 끊어 주세요.");
+  expect(screen.getByText("claude mcp remove --scope user thread-dev")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("radio", { name: "Codex" }));
+  expect(said()).toHaveTextContent("이미 연결한 Codex가 있어요. 새로 등록하면 전에 만든 연결은 쓰이지 않으니 연결 목록에서 끊어 주세요.");
+  expect(screen.getByRole("button", { name: "이미 등록돼 있다고 나오면" })).toHaveAttribute("aria-expanded", "false");
+  fireEvent.click(screen.getByRole("radio", { name: "Claude Desktop" }));
+  expect(said()).toHaveTextContent("이미 연결한 Claude Desktop이 있어요. 설정 파일에 전에 넣은 “thread-dev” 부분을 먼저 지워야 새 연결을 쓸 수 있어요.");
+  fireEvent.click(screen.getByRole("radio", { name: "그 밖의 앱" }));
+  expect(said()).toBeNull();
+  // Once it is connected, the old one is out of use whatever the AI app is.
+  fireEvent.click(screen.getByRole("radio", { name: "Claude Code" }));
+  fireEvent.click(screen.getAllByRole("button", { name: "명령 복사" })[0]); // the other one is in the open fold
+  await settle();
+  await joins();
+  expect(said()).toHaveTextContent("이미 연결한 회사 Claude가 있어요. 새로 등록하면 전에 만든 연결은 쓰이지 않으니 연결 목록에서 끊어 주세요.");
+});
+test("the first connection of an AI app has no such note, and the fold is closed", async () => {
+  await add({ connections: [connection(CODEX, "Codex", "codex")] });
   expect(document.querySelector(".step-dialog__callout--info")).toBeNull();
+  expect(screen.getByRole("button", { name: /이미 등록돼 있다고 나오면/ })).toHaveAttribute("aria-expanded", "false");
 });
 test("Claude Desktop: the steps and the lines for a file that has something already", async () => {
   await add();
@@ -160,6 +229,10 @@ test("Claude Desktop: the steps and the lines for a file that has something alre
   fireEvent.click(screen.getAllByRole("button", { name: "추가할 줄 복사" })[0]);
   await settle();
   expect(copied[1]).toMatch(/^"thread": \{.*\},$/);
+  // A file with nothing in it but { } is replaced; one that has Thread already or an empty list is told apart.
+  expect(document.querySelector(".ag-steps")).toHaveTextContent("파일이 비어 있거나 { }만 있으면 아래 내용으로 모두 바꾸세요. 다른 내용이 있으면 바꾸지 말고");
+  expect(document.querySelector(".ag-fold")).toHaveTextContent("이미 “thread” 부분이 있으면 먼저 지우세요.");
+  expect(document.querySelector(".ag-fold")).toHaveTextContent("“mcpServers”가 비어 있으면 { } 안에 넣고, 끝의 쉼표는 빼세요.");
 });
 
 /* ------------------------------ One connection ------------------------------ */

@@ -112,13 +112,87 @@ test("what was left alone is in the result, over the whole window; Esc closes it
   await settle();
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+// Holds the answer to an undo back until the returned function is called with what main answers.
+const slowUndo = () => {
+  let answer;
+  main.answer.undo = () => new Promise((resolve) => { answer = resolve; });
+  return (result) => act(async () => { answer(result); });
+};
+const taken = (...ids) => {
+  main.activity = main.activity.map((entry) => (ids.includes(entry.id) ? back(entry) : entry));
+  return main.activity.filter((entry) => ids.includes(entry.id));
+};
+test("a change that comes while an undo runs is told after its result", async () => {
+  await show();
+  await arrive(three());
+  const answer = slowUndo();
+  await press("되돌리기");
+  await arrive(change("a2", [1, 2].map((i) => task(`n${i}`, `새 일 ${i}`, { kind: "deleted" }))));
+  await answer({ changes: taken("a1"), skipped: [] });
+  await settle();
+  expect(note()).toHaveTextContent("3개를 되돌렸어요"); // not 모두: two more are left
+  await pass(10100);
+  await pass(1000);
+  expect(note()).toHaveTextContent("Claude Code가 할 일 2개를 지웠어요");
+  await pass(9000);
+  expect(note()).toHaveClass("in"); // with its own 10 s
+  main.ok("undo");
+  await press("되돌리기");
+  expect(main.called("undo").pop()).toEqual({ ids: ["a2"] });
+  expect(note()).toHaveTextContent("2개를 모두 되돌렸어요");
+  await pass(10100);
+  await pass(1000);
+  expect(note()).toBeNull();
+});
+test("one that a later change holds is not counted as undone and is shown again", async () => {
+  await show();
+  await arrive(change("a1", [task("t1", "우유 사기")]), change("b1", [task("t2", "책 반납")]));
+  const answer = slowUndo();
+  await press("되돌리기");
+  await arrive(change("a2", [task("t1", "우유 사기")]));
+  main.activity = main.activity.map((entry) => (entry.id === "a1" ? { ...entry, state: "locked", first: ["a2"] } : entry));
+  await answer({ changes: taken("b1"), skipped: [{ id: "a1", code: "CHANGE_LOCKED", first: "a2" }] });
+  await settle();
+  expect(note()).toHaveTextContent("1개를 되돌렸어요");
+  // Another one while the result is on the screen: all that is left together.
+  await arrive(change("a3", [task("t3", "빵 사기")]));
+  expect(note()).toHaveTextContent("Claude Code가 할 일 2개를 바꿨어요");
+  main.ok("undo");
+  await press("되돌리기");
+  expect(main.called("undo").pop().ids.sort()).toEqual(["a1", "a2", "a3"]);
+});
+test("closed while the undo runs: what could not be undone is told all the same", async () => {
+  await show();
+  await arrive(...["a1", "b1", "c1"].map((id) => change(id, [task(`t-${id}`, `할 일 ${id}`)])));
+  const answer = slowUndo();
+  await press("되돌리기");
+  await arrive(change("a2", [task("t-a1", "할 일 a1")]));
+  await press("닫기");
+  await pass(1000);
+  expect(note()).toBeNull();
+  main.activity = main.activity.map((entry) => (entry.id === "a1" ? { ...entry, state: "locked", first: ["a2"] } : entry));
+  await answer({ changes: taken("b1", "c1"), skipped: [{ id: "a1", code: "CHANGE_LOCKED", first: "a2" }] });
+  await settle();
+  expect(note()).toHaveTextContent("2개를 되돌렸어요"); // not 모두
+  await pass(10100);
+  await pass(1000);
+  expect(note()).toHaveTextContent("Claude Code가 “할 일 a1”");
+});
+test("taken back a moment before: nothing is said, the notice goes", async () => {
+  await show();
+  await arrive(three());
+  main.answer.undo = ({ ids }) => { taken(...ids); return { changes: [], skipped: ids.map((id) => ({ id, code: "CHANGE_UNDONE" })) }; };
+  await press("되돌리기");
+  expect(Toast.warn).not.toHaveBeenCalled();
+  expect(note()).toBeNull();
+});
 test("an undo that shows a secret task as a normal one asks first", async () => {
   await show();
   main.answer.undo = ({ ids, reveal }) => { if (!reveal) throw Object.assign(Error("CHANGE_REVEALS"), { count: 2 }); return { changes: ids.map((id) => back(main.activity.find((entry) => entry.id === id))), skipped: [] }; };
   await arrive(three());
   await press("되돌리기");
   const question = screen.getByRole("alertdialog", { name: "비밀 할 일이 보통 할 일이 돼요" });
-  expect(question).toHaveTextContent("비밀 할 일 2개가 비밀 카테고리에서 빠져서");
+  expect(question).toHaveTextContent("되돌리면 비밀 할 일 2개가 비밀 카테고리에서 빠져서 비밀 잠금 없이도 보이는 목록에 나와요.");
   await pass(30000); // the notice waits for the answer
   await press("취소", within(question));
   expect(main.called("undo")).toHaveLength(1);
@@ -299,6 +373,22 @@ test("a lock takes the notice, the card, the dialog and the check away", async (
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.body.textContent).not.toMatch(/병원|건강|Claude Code|할 일 1/);
   expect(main.called("release")).toEqual(["ticket-1"]);
+});
+test("a press beside the check does not end it while the system asks", async () => {
+  await show();
+  await main.push({ requests: [request()] });
+  let answer;
+  main.answer.verify = ({ method }) => (method === "os" ? new Promise((resolve) => { answer = resolve; }) : { verified: false, osAvailable: true, passwordAvailable: true });
+  await press("확인하기");
+  const check = screen.getByRole("alertdialog", { name: "본인 확인" });
+  fireEvent.mouseDown(document.querySelector(".tp-scrim")); // the second press of a double click
+  await press("취소", within(check));
+  expect(screen.getByRole("alertdialog", { name: "본인 확인" })).toBeInTheDocument();
+  await act(async () => { answer({ verified: true, ticket: "good" }); });
+  await settle();
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(screen.getByRole("dialog", { name: "비밀 카테고리를 보여 줄까요?" })).toBeInTheDocument();
+  expect(main.called("release")).toEqual([]);
 });
 test("a check that is answered after the lock gives its ticket back", async () => {
   await show();

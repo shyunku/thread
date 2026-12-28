@@ -30,7 +30,7 @@ export function installAgentMain({ connections = [], activity = [], os = true, p
   const listeners = { state: new Set(), changes: new Set(), open: new Set() }, tickets = new Map();
   let count = 0;
   const main = {
-    view: { on: true, problem: null, locked: false, visible: true, server: "thread", helper: "C:\\T\\agent\\thread-mcp.exe", home: "C:\\Users\\me", connections, requests: [], undoable: 0, ...rest },
+    view: { on: true, problem: null, locked: false, visible: true, server: "thread", helper: "C:\\T\\agent\\thread-mcp.exe", home: "C:\\Users\\me", connections, requests: [], ...rest },
     activity, os, password, calls: [], answer: {}, tickets,
     called: (name) => main.calls.filter(([other]) => other === name).map(([, input]) => input),
     emit: (topic, data) => act(async () => { listeners[topic].forEach((fn) => fn(data)); }),
@@ -67,13 +67,13 @@ export function installAgentMain({ connections = [], activity = [], os = true, p
       return main.view;
     },
     cut: (id) => { of(id); main.view.connections = main.view.connections.filter((item) => item.id !== id); return main.view; },
-    activity: ({ limit = 20, ids }) => ({ items: ids ? ids.map((id) => main.activity.find((entry) => entry.id === id)).filter(Boolean) : main.activity.slice(0, limit), more: !ids && main.activity.length > limit }),
+    activity: ({ limit = 20, ids }) => ({ items: ids ? ids.map((id) => main.activity.find((entry) => entry.id === id)).filter(Boolean) : main.activity.slice(0, limit), more: !ids && main.activity.length > limit, ...(ids ? {} : { undoable: main.activity.filter((entry) => entry.state === "open" || entry.state === "locked").length }) }),
     undo: ({ ids }) => {
       const changes = ids.map((id) => back(main.activity.find((entry) => entry.id === id)));
       main.activity = main.activity.map((entry) => changes.find((item) => item.id === entry.id) ?? entry);
       return { changes, skipped: [] };
     },
-    clear: () => { main.activity = []; main.view.undoable = 0; return main.view; },
+    clear: () => { main.activity = []; return main.view; },
     answer: ({ id, answer, categories, ticket }) => {
       if (answer === "allow") { need(ticket, ["request"]); patch(id, { grants: [...of(id).grants, ...categories] }); }
       if (answer === "never") patch(id, { ask: false });

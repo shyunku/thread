@@ -3,7 +3,7 @@ import {
   clockText, dayText, iconKind, itemName, itemNote, KIND_LABEL, plainHeadline, quietItems, resultOf, resultText, undoState,
 } from "../../../components/agent/activityText";
 import {
-  ACTIVITY_MAX, ACTIVITY_STEP, clearAgentFocus, useAgentActivity, useAgentFocus, useAgentHome,
+  ACTIVITY_MAX, clearAgentFocus, useAgentFocus, useAgentHome,
 } from "../../../components/agent/agentStore";
 import Headline from "../../../components/agent/Headline";
 import { RevealNames } from "../../../components/agent/ResultDialog";
@@ -40,8 +40,10 @@ function ReadBody({ entry }) {
   const [all, setAll] = useState(false);
   const plain = entry.items.filter((item) => !item.hidden && !item.secret).sort((a, b) => b.memo - a.memo);
   const open = entry.items.filter((item) => item.secret && !item.hidden), hidden = entry.items.filter((item) => item.hidden);
-  const shown = all ? plain : plain.slice(0, FIRST_NAMES), rest = entry.more + plain.length - shown.length;
+  const shown = all ? plain : plain.slice(0, FIRST_NAMES);
   const locked = entry.more && hidden.length ? Math.max(hidden.length, entry.secrets) : hidden.length;
+  // From the number that was read: secret ones that were not sent are in `locked` already.
+  const rest = entry.count - shown.length - open.length - locked;
   return (
     <ul className="cols">
       {shown.map((item) => <ItemRow key={item.id} item={item} />)}
@@ -141,15 +143,15 @@ const nextLimit = (limit) => (limit < 100 ? 100 : Math.min(ACTIVITY_MAX, limit +
 const flip = (set, id) => { const next = new Set(set); if (!next.delete(id)) next.add(id); return next; };
 const NONE = new Set();
 
-// 최근 활동 (#117.3 mock actSection): what the AI apps changed, read and were allowed to see. active:
-// the settings are open. onResult(ids) shows what an undo did, onClear asks to delete the records.
-export default function ActivityList({ active, now, onResult, onClear }) {
-  const [limit, setLimit] = useState(ACTIVITY_STEP);
+// 최근 활동 (#117.3 mock actSection): what the AI apps changed, read and were allowed to see. list: the
+// newest `limit` of it (useAgentActivity), onLimit asks for more. active: the settings are open.
+// onResult(ids) shows what an undo did, onClear asks to delete the records.
+export default function ActivityList({ list, limit, onLimit, active, now, onResult, onClear }) {
   const [open, setOpen] = useState(NONE);
   const [fresh, setFresh] = useState(NONE);
   const focus = useAgentFocus();
   const home = useAgentHome();
-  const { items, more, loaded, failed, limit: got } = useAgentActivity({ limit, active });
+  const { items, more, loaded, failed, limit: got } = list;
   const [undo, question, busy] = useAgentUndo();
   const timeFormat = useTimeFormat(), dateFormat = useDateFormat();
   const ref = useRef(null);
@@ -159,7 +161,7 @@ export default function ActivityList({ active, now, onResult, onClear }) {
   useEffect(() => {
     if (!focus || !loaded || !active || got !== limit) return;
     const ids = focus.ids.filter((id) => items.some((entry) => entry.id === id));
-    if (ids.length < focus.ids.length && more && limit < ACTIVITY_MAX) { setLimit(nextLimit(limit)); return; }
+    if (ids.length < focus.ids.length && more && limit < ACTIVITY_MAX) { onLimit(nextLimit(limit)); return; }
     clearAgentFocus();
     if (!ids.length) return;
     setOpen(new Set(ids));
@@ -170,9 +172,8 @@ export default function ActivityList({ active, now, onResult, onClear }) {
       if (section && first === section.querySelector(".ag-act")) section.scrollIntoView?.({ block: "start" });
       else first?.scrollIntoView?.({ block: "center" });
     });
-  }, [focus, loaded, active, items, more, limit, got]);
-  // Closed settings start again from the first page.
-  useEffect(() => { if (!active) { setLimit(ACTIVITY_STEP); setOpen(NONE); setFresh(NONE); } }, [active]);
+  }, [focus, loaded, active, items, more, limit, got, onLimit]);
+  useEffect(() => { if (!active) { setOpen(NONE); setFresh(NONE); } }, [active]);
 
   const run = async (entry) => {
     setFresh(NONE);
@@ -200,7 +201,7 @@ export default function ActivityList({ active, now, onResult, onClear }) {
                       onToggle={() => { setOpen((was) => flip(was, entry.id)); setFresh(NONE); }} onUndo={() => run(entry)} onHeld={() => setFresh(new Set(entry.first))} onResult={() => onResult([entry.id])} />,
                   ];
                 })}
-                {more && (limit < ACTIVITY_MAX ? <button type="button" className="ag-more" onClick={() => setLimit(nextLimit(limit))}>이전 기록 더 보기</button>
+                {more && (limit < ACTIVITY_MAX ? <button type="button" className="ag-more" onClick={() => onLimit(nextLimit(limit))}>이전 기록 더 보기</button>
                   : <div className="ag-more ag-more--end">최근 {ACTIVITY_MAX}개까지만 보여 줘요</div>)}
               </div>
               <p className="settings-note">바꾸기 전 내용은 이 PC에만 암호화해서 14일 동안 둬요. 그동안 되돌릴 수 있어요.</p>

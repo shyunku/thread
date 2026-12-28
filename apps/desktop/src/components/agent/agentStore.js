@@ -30,9 +30,10 @@ const ERRORS = {
   AGENT_OFF: "앱 연결이 꺼져 있어요.",
   AGENT_NOT_FOUND: "이미 끊은 연결이에요.",
   AGENT_TOO_MANY: "연결은 20개까지 만들 수 있어요. 쓰지 않는 연결을 끊어 주세요.",
-  AGENT_FOLDER_OPEN: "연결에 쓰는 폴더를 이 PC의 다른 사용자도 바꿀 수 있어서 켜지 않았어요.",
-  AGENT_HELPER_MISSING: "AI 앱과 이어 주는 파일을 준비하지 못해서 켜지 못했어요. Thread를 다시 설치하면 풀릴 수 있어요.",
-  AGENT_PIPE_FAILED: "AI 앱이 들어올 길을 열지 못해서 켜지 못했어요.",
+  // The switch stays on in these three: they say why nothing works, not that it is off.
+  AGENT_FOLDER_OPEN: "지금은 AI 앱이 연결할 수 없어요. 연결에 쓰는 폴더를 이 PC의 다른 사용자도 바꿀 수 있어서 막았어요.",
+  AGENT_HELPER_MISSING: "지금은 AI 앱이 연결할 수 없어요. 필요한 파일이 없어요. Thread를 다시 설치하면 풀릴 수 있어요.",
+  AGENT_PIPE_FAILED: "지금은 AI 앱이 연결할 수 없어요. Thread를 껐다 켠 뒤 다시 시도해 주세요.",
   AGENT_READONLY: "읽기 전용 기기에서는 되돌릴 수 없어요.",
 };
 export const agentError = (code, fallback = "처리하지 못했어요. 다시 해 주세요.") => ERRORS[code] ?? fallback;
@@ -41,7 +42,7 @@ export const agentError = (code, fallback = "처리하지 못했어요. 다시 �
 export const MAX_CONNECTIONS = 20;
 export const EMPTY_VIEW = Object.freeze({
   on: false, problem: null, locked: false, server: "thread", helper: "", home: "",
-  connections: Object.freeze([]), requests: Object.freeze([]), undoable: 0, loaded: false,
+  connections: Object.freeze([]), requests: Object.freeze([]), loaded: false,
 });
 let view = EMPTY_VIEW;
 let loading = null;
@@ -60,8 +61,8 @@ export function setAgentView(next) {
   const list = (value) => (Array.isArray(value) ? value : []), was = view;
   view = { ...EMPTY_VIEW, ...next, connections: list(next.connections), requests: list(next.requests), loaded: true };
   if (view.locked) forget();
-  // A read, an allowed category and a deleted record come without agent/changes.
-  else if (was.loaded && !was.locked && JSON.stringify([was.connections, was.undoable]) !== JSON.stringify([view.connections, view.undoable])) reloadSoon();
+  // A read and an allowed category come without agent/changes.
+  else if (was.loaded && !was.locked && JSON.stringify(was.connections) !== JSON.stringify(view.connections)) reloadSoon();
   changed();
 }
 // Asks main for the view (one request at a time); resolves with the view either way.
@@ -191,7 +192,7 @@ function forget() {
 export function lockAgent() {
   forget();
   home = null; // the main screen goes too, a moment later
-  view = { ...view, locked: true, connections: EMPTY_VIEW.connections, requests: EMPTY_VIEW.requests, undoable: 0 };
+  view = { ...view, locked: true, connections: EMPTY_VIEW.connections, requests: EMPTY_VIEW.requests };
   changed();
 }
 // Tests, the preview.
@@ -222,10 +223,11 @@ function reloadSoon() {
 }
 export const ACTIVITY_STEP = 20;
 export const ACTIVITY_MAX = 500;
-const NOTHING = Object.freeze({ items: Object.freeze([]), more: false, loaded: false, failed: false, open: false, key: null, limit: 0 });
+const NOTHING = Object.freeze({ items: Object.freeze([]), more: false, undoable: 0, loaded: false, failed: false, open: false, key: null, limit: 0 });
 
-// The newest `limit` entries, or the changes `ids`: { items, more, loaded, failed, key, limit }; key (the
-// ids, joined) and limit are what the items were asked with. Asked again when an AI app changed
+// The newest `limit` entries, or the changes `ids`: { items, more, undoable, loaded, failed, key, limit };
+// undoable counts every change that can still be undone, also those past the limit (0 with ids), key
+// (the ids, joined) and limit are what the items were asked with. Asked again when an AI app changed
 // something, when the tasks changed and when the lock of the secret categories opened or closed.
 // Closing it takes away at once what was loaded while it was open: names of secret tasks may be in it.
 export function useAgentActivity({ ids = null, limit = ACTIVITY_STEP, active = true } = {}) {
@@ -242,7 +244,7 @@ export function useAgentActivity({ ids = null, limit = ACTIVITY_STEP, active = t
     const asked = generation;
     const input = key === null ? { limit } : { ids: key.split(","), limit: Math.min(ACTIVITY_MAX, key.split(",").length) };
     agentCall("activity", input).then(
-      (data) => { if (live && asked === generation) setList({ items: data?.items ?? [], more: !!data?.more, loaded: true, failed: false, open, key, limit }); },
+      (data) => { if (live && asked === generation) setList({ items: data?.items ?? [], more: !!data?.more, undoable: data?.undoable ?? 0, loaded: true, failed: false, open, key, limit }); },
       () => { if (live && asked === generation) setList((was) => ({ ...(was.open && !open ? NOTHING : was), loaded: true, failed: true, key, limit })); },
     );
     return () => { live = false; };

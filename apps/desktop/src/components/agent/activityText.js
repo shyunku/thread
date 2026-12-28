@@ -109,7 +109,8 @@ export function headline(entry) {
   const secret = tasks.length > 0 && tasks.every((item) => item.hidden || item.secret);
   if (tasks.length === 1 && !entry.more) {
     const [item] = tasks, name = itemName(item);
-    if (item.kind === "subtasks") return { text: countText("하위 할 일", subtaskCounts(item)) };
+    // Without the numbers (a secret task, now or then) it reads as any other change of a task.
+    if (item.kind === "subtasks" && subtaskCounts(item).length) return { text: countText("하위 할 일", subtaskCounts(item)) };
     if (!name.hidden) return { name: name.text, text: item.kind === "reopened" ? "의 완료를 취소했어요" : `${objectParticle(name.text)} ${VERB[GROUP[item.kind]] ?? VERB.edit}` };
   }
   const what = secret ? "비밀 할 일" : "할 일", reopened = tasks.filter((item) => item.kind === "reopened").length;
@@ -131,31 +132,40 @@ export function iconKind(entry) {
 /* ------------------------------ Undo ------------------------------ */
 export const canUndo = (entry) => entry.kind === "change" && (entry.state === "open" || entry.state === "locked");
 const WHY = { changed: "그 뒤에 내용이 바뀌었어요", gone: "그 뒤에 지워졌어요", done: "그 뒤에 완료됐어요" };
+const PARTLY = "그 뒤에 바뀐 부분은 그대로 뒀어요";
 
 // What taking changes back did: { back: [item], kept: [item], restored }. Each item has the note to
 // show under it. restored: deleted tasks were made again. A change that could not be taken back at
-// all counts as kept.
+// all counts as kept. One that several of the changes were about is told once, as partly put back when
+// only some of them could be.
 export function resultOf(entries) {
-  const back = [], kept = [];
+  const results = new Map(); // type and id -> { item, back, note }
+  const add = (item, back, note) => {
+    const key = `${item.type} ${item.id}`, was = results.get(key);
+    if (!was) results.set(key, { item, back, note });
+    else if (was.back !== back) Object.assign(was, { back: true, note: PARTLY });
+    else was.note = was.note ?? note;
+  };
   let restored = false;
   for (const entry of entries) {
     if (entry.kind !== "change") continue;
     if (!entry.undone) {
-      if (entry.state === "finished") for (const item of told(entry)) kept.push({ ...item, note: WHY.changed });
+      if (entry.state === "finished") for (const item of told(entry)) add(item, false, WHY.changed);
       continue;
     }
     for (const item of entry.undone.items) {
-      if (item.result === "kept") kept.push({ ...item, note: WHY[item.why] ?? WHY.changed });
-      else back.push(item.result === "part" ? { ...item, note: "그 뒤에 바뀐 부분은 그대로 뒀어요" } : item);
+      if (item.result === "kept") add(item, false, WHY[item.why] ?? WHY.changed);
+      else add(item, true, item.result === "part" ? PARTLY : undefined);
     }
     if (entry.items.some((item) => item.type === "task" && item.kind === "deleted") && entry.undone.items.some((item) => item.type === "task" && item.result !== "kept")) restored = true;
   }
-  return { back, kept, restored };
+  const list = (back) => [...results.values()].filter((one) => one.back === back).map((one) => (one.note ? { ...one.item, note: one.note } : one.item));
+  return { back: list(true), kept: list(false), restored };
 }
 export function resultText({ back, kept }, all = false) {
   if (!back.length) return "되돌리지 못했어요";
   if (kept.length) return `${back.length}개를 되돌리고 ${kept.length}개는 그대로 뒀어요`;
-  return all ? `${back.length}개를 모두 되돌렸어요` : `${back.length}개를 되돌렸어요`;
+  return all && back.length > 1 ? `${back.length}개를 모두 되돌렸어요` : `${back.length}개를 되돌렸어요`;
 }
 
 // The button or word at the end of a line: "can" | "held" (a later change first) | "undone" | "part" |

@@ -72,9 +72,49 @@ test("a cancelled check and a refusal leave it off", async () => {
   main.os = true;
   main.fail("toggle", "AGENT_FOLDER_OPEN");
   await press("켜기");
-  expect(Toast.error).toHaveBeenCalledWith("연결에 쓰는 폴더를 이 PC의 다른 사용자도 바꿀 수 있어서 켜지 않았어요.");
+  expect(Toast.error).toHaveBeenCalledWith("지금은 AI 앱이 연결할 수 없어요. 연결에 쓰는 폴더를 이 PC의 다른 사용자도 바꿀 수 있어서 막았어요.");
   expect(main.called("release")).toEqual(["ticket-1"]);
   expect(screen.getByRole("switch", { name: SWITCH })).not.toBeChecked();
+});
+// Turned on, with main's answer held back until go() is called.
+async function turningOn(ui) {
+  main = installAgentMain({ on: false });
+  let answer;
+  main.answer.toggle = () => new Promise((resolve) => { answer = resolve; });
+  render(<WithStore>{ui ?? <SettingAgent />}</WithStore>);
+  await settle();
+  await flip(SWITCH);
+  await press("켜기");
+  return async (extra) => { await act(async () => { answer(Object.assign(main.view, { on: true, ...extra })); }); await settle(); };
+}
+test("while main switches it on, the question cannot be cancelled or answered again", async () => {
+  const go = await turningOn(), dialog = screen.getByRole("dialog", { name: "AI 앱이 할 일을 읽고 바꾸게 할까요?" });
+  expect(within(dialog).getAllByRole("button").map((button) => [button.textContent, button.disabled])).toEqual([["취소", true], ["켜기", true]]); // no ×
+  fireEvent.keyDown(window, { key: "Escape" });
+  expect(dialog).toBeInTheDocument();
+  await go();
+  expect(screen.getByRole("dialog", { name: "AI 앱 연결" })).toBeInTheDocument();
+  expect(main.called("release")).toEqual([]);
+});
+test("locked while it was switched on: no connect window after unlocking", async () => {
+  const go = await turningOn();
+  await main.push({ on: true, locked: true });
+  await go({ locked: true });
+  await main.push({ locked: false });
+  await settle();
+  expect(screen.getByRole("switch", { name: SWITCH })).toBeChecked();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(main.called("release")).toEqual(["ticket-1"]);
+});
+test("the settings closed while it was switched on: no connect window in them", async () => {
+  const go = await turningOn(<div className="modal active"><SettingAgent /></div>), modal = document.querySelector(".modal");
+  await act(async () => { modal.className = "modal"; });
+  await go();
+  await act(async () => { modal.className = "modal active"; });
+  await settle();
+  expect(screen.getByRole("switch", { name: SWITCH })).toBeChecked();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(main.called("release")).toEqual(["ticket-1"]);
 });
 test("with a password the check asks in the same dialog; a wrong one says so", async () => {
   await page({ on: false, os: false });
@@ -160,9 +200,11 @@ test("too many changes: until when, gone when the time is over", async () => {
   expect(screen.queryByRole("status")).toBeNull();
 });
 test("the records are full, and what kept it from opening", async () => {
-  await page({ connections: [connection(CLAUDE, "Claude Code", "claude", { full: true }), two()[1]], problem: "AGENT_PIPE_FAILED", activity: [change("a1", [task("t", "우유 사기")])], undoable: 1 });
+  await page({ connections: [connection(CLAUDE, "Claude Code", "claude", { full: true }), two()[1]], problem: "AGENT_PIPE_FAILED", activity: [change("a1", [task("t", "우유 사기")]), change("a0", [task("t", "우유 사기")], { state: "finished" })] });
   const [problem, full] = screen.getAllByRole("status");
-  expect(problem).toHaveTextContent("AI 앱이 들어올 길을 열지 못해서 켜지 못했어요.");
+  // The switch is on: the words must not say that it is off.
+  expect(screen.getByRole("switch", { name: SWITCH })).toBeChecked();
+  expect(problem).toHaveTextContent("지금은 AI 앱이 연결할 수 없어요. Thread를 껐다 켠 뒤 다시 시도해 주세요.");
   expect(full).toHaveTextContent("기록 공간이 가득 차서 Claude Code가 할 일을 바꿀 수 없어요.");
   await press("다시 시도", within(problem));
   expect(main.called("toggle")).toEqual([{ on: true, ticket: "ticket-1" }]);
@@ -202,6 +244,31 @@ test("the activity: one line each, by day, with the names inside", async () => {
   await open("a1");
   expect(within(row("a1")).queryAllByRole("listitem")).toHaveLength(0);
 });
+test("many tasks read, some of them secret: the names, the secret ones and the rest add up to the number", async () => {
+  const items = Array.from({ length: 100 }, (_, i) => (i < 10 ? { id: `s${i}`, title: null, hidden: true, memo: false } : { id: `r${i}`, title: `읽은 일 ${i}`, memo: false }));
+  await page({ connections: two(), activity: [{ kind: "read", id: "r1", at: NOW, by: { id: CLAUDE, name: "Claude Code" }, count: 150, memos: 0, secrets: 15, more: 50, items }] });
+  await open("r1");
+  expect(within(row("r1")).getAllByRole("listitem").slice(4).map((item) => item.textContent)).toEqual(["비밀 할 일 15개", "외 131개 더 보기"]); // 4 + 15 + 131
+  await press("외 131개 더 보기");
+  expect(within(row("r1")).getAllByRole("listitem").pop()).toHaveTextContent("외 45개"); // 90 + 15 + 45
+});
+test("the last connection cut and the switch off: what was changed can still be undone and deleted", async () => {
+  await page({ connections: two().slice(0, 1), activity: [done] });
+  await press("Claude Code 더 보기");
+  fireEvent.click(screen.getByRole("menuitem", { name: "연결 끊기" }));
+  await settle();
+  await press("연결 끊기");
+  expect(screen.getByText("아직 연결한 AI 앱이 없어요")).toBeInTheDocument();
+  await flip(SWITCH);
+  expect(screen.getByRole("switch", { name: SWITCH })).not.toBeChecked();
+  expect(screen.queryByText("아직 연결한 AI 앱이 없어요")).toBeNull();
+  await press("되돌리기", within(row("a2")));
+  expect(row("a2")).toHaveTextContent("되돌렸어요");
+  await press("기록 지우기");
+  await press("모두 지우기");
+  await settle();
+  expect(screen.queryByText("최근 활동")).toBeNull();
+});
 test("되돌리기 in a line; the result opens when something was left", async () => {
   await page({ connections: two(), activity: [done, change("a1", [task("t1", "우유"), task("t3", "빵")], { at: NOW - 7200000 })] });
   await press("되돌리기", within(row("a2")));
@@ -238,6 +305,9 @@ test("보기 of the notice: more is loaded until the change is there, open and m
   await settle();
   expect(document.querySelectorAll(".ag-act")).toHaveLength(60);
   expect(row("m45")).toHaveClass("open", "fresh");
+  await press("기록 지우기");
+  expect(screen.getByRole("dialog")).toHaveTextContent("아직 되돌릴 수 있는 기록이 60개 있어요.");
+  await press("취소");
   expect(screen.queryByRole("button", { name: "이전 기록 더 보기" })).toBeNull();
 });
 
