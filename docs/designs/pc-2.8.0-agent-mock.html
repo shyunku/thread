@@ -6,7 +6,7 @@
 <title>Thread PC 2.8.0 앱 연결 시안</title>
 <meta name="doc-kind" content="mock">
 <meta name="doc-task" content="117">
-<meta name="doc-state" content="open">
+<meta name="doc-state" content="fixed">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -567,6 +567,8 @@
   .ag-undo.part { margin-left: -4px; padding: 0 10px 0 8px !important; }
   .ag-undo { height: 28px; padding: 0 10px !important; border-radius: 7px; color: #a9c3ff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
   .ag-undo:hover { background: #6294ff24 !important; }
+  .ag-undo.held { color: var(--muted); font-weight: 500; opacity: .55; cursor: default; }
+  .ag-undo.held:hover { background: none !important; }
   .ag-act__x { display: grid !important; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; color: var(--muted); }
   .ag-act.open .ag-act__x svg { transform: rotate(180deg); }
   .ag-act__b { padding: 0 14px 12px 42px; }
@@ -707,18 +709,18 @@
 
   /* An agent changed something: above the add box, in the middle of the list. The user's own undo
      notice stays at the top of the window. */
-  .ag-note { position: absolute; z-index: 55; left: 50%; bottom: calc(var(--qa-h, 96px) + 52px); translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 40px); height: 38px; padding: 0 6px 0 13px; border-radius: 10px; background: #1e2430; box-shadow: 0 10px 28px #000a, inset 0 0 0 1px #2f3644; color: var(--text); font-size: 13px; white-space: nowrap; overflow: hidden; }
+  .ag-note { position: absolute; z-index: 70; left: 50%; top: 46px; translate: -50% 0; display: flex; align-items: center; gap: 4px; max-width: calc(100% - 32px); height: 34px; padding: 0 6px 0 13px; border-radius: 10px; background: #1e2430; box-shadow: 0 10px 28px #000a, inset 0 0 0 1px #2f3644; color: var(--text); font-size: 13px; white-space: nowrap; overflow: hidden; }
   .ag-note > svg { margin-right: 6px; color: #8fb0f0; }
   .ag-note .tx { display: flex; min-width: 0; margin-right: 8px; }
   .ag-note .tx b { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .ag-note .tx .ac { flex: none; }
-  .ag-note button { display: flex; align-items: center; flex: none; height: 28px; padding: 0 9px; border-radius: 7px; color: var(--secondary); }
+  .undo-notice ~ .ag-note { top: 86px; }
+  .ag-note button { display: flex; align-items: center; flex: none; height: 26px; padding: 0 9px; border-radius: 7px; color: var(--secondary); }
   .ag-note button:hover { background: var(--raise); color: var(--text); }
   .ag-note button.u { color: #a9c3ff; font-weight: 600; }
-  .ag-note button.x { width: 28px; padding: 0; justify-content: center; color: var(--muted); }
+  .ag-note button.x { width: 26px; padding: 0; justify-content: center; color: var(--muted); }
   .ag-note i { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #6294ffb0; transform-origin: left; animation: unDrain 10s linear both; }
   .ag-note:hover i { animation-play-state: paused; }
-  .ghost.note { position: absolute; z-index: 54; left: 50%; bottom: calc(var(--qa-h, 96px) + 52px); translate: -50% 0; width: 400px; height: 38px; }
   .task-row.ag-mark { background: #1c2536; }
   .task-row.ag-mark::after { content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
   .task-row .meta.tags-outline .tg.ag { padding: 0 6px; background: #6294ff24; color: #a9c3ff; box-shadow: none; }
@@ -1040,7 +1042,6 @@ function listPane() {
       <p class="tc-finding">남은 할 일 ${open.length}개${late ? ` · 기한 지남 <b>${late}개</b>` : ''}</p></div>
     <div class="tc-scroll">${groups.map(([k, n, rows]) => `<div class="tl-group" data-g="${k}"><div class="tl-sec ${k === 'over' ? 'over' : ''}">${n}<span class="tl-c">${rows.length}</span><span class="tl-tog">${I.chev}</span></div><div class="tl-box">${rows.map(taskRow).join('')}</div></div>`).join('')}
       <div class="tl-group" data-g="done"><div class="tl-sec shut">완료됨<span class="tl-c">${done.length}</span><span class="tl-tog">${I.chev}</span></div></div></div>
-    ${agNoteHtml()}
     <div class="tc-quick"><div class="qa-in"><button class="qa-plus" data-act="qaadd" data-tip="할 일 추가">${I.plus()}</button><input data-fk="qa" placeholder="할 일 추가" spellcheck="false" autocomplete="off" value="${esc(s.qa)}"><kbd>Ctrl N</kbd></div>
       <div class="qa-chips"><span class="qa-chip">${I.spark(13)}<span>AI</span></span>${chip(I.cal, '날짜')}${chip(I.repeat, '반복')}${chip('<span class="qa-dot" style="background:var(--muted)"></span>', '카테고리')}${chip(I.star(false, 13), '중요')}</div></div>
   </div>`;
@@ -1060,8 +1061,7 @@ function actText(a) {
 const noteActs = () => s.agNote ? s.agNote.aids.map(id => s.acts.find(x => x.id === id)).filter(Boolean) : [];
 const resultOf = list => ({ back: list.flatMap(a => a.result ? a.result.back : []), kept: list.flatMap(a => a.result ? a.result.kept : []), del: list.some(a => a.items.some(x => x.k === 'del')) });
 function agNoteHtml() {
-  const ghost = s.note === 'none' || s.note === 'quiet' ? '<div class="ghost note">AI가 바꿨을 때 알림이 뜨는 곳</div>' : '';
-  if (!s.agNote || s.note === 'none' || s.note === 'quiet') return ghost;
+  if (!s.agNote) return '';
   const acts = noteActs(); if (!acts.length) return '';
   const ids = acts.map(a => a.id).join(), whos = [...new Set(acts.map(whoOf))], n = whos.length > 1 ? `AI 앱 ${whos.length}개` : whos[0], run = `style="animation-delay:${-Math.min(10000, Date.now() - s.agNote.at)}ms"`;
   const x = `<button class="x" data-act="notex" data-tip="닫기">${I.close(15)}</button>`;
@@ -1147,17 +1147,23 @@ function connSection() {
 const KIC = { add: () => I.plus(15), edit: () => I.pencil(14), done: () => I.tick(15), del: () => I.trash(14) };
 const LBL = { add: '추가', edit: '수정', done: '완료', del: '삭제', off: '빠짐' };
 const secNames = () => s.secretOpen ? '' : '<button class="ag-link" data-act="seclock">이름 보기</button>';
+// Later changes still standing that wrote the same thing as this one: they have to be undone first.
+// The date, repeat and done state of a task count as one thing; adding or deleting it counts as all of it.
+const cellOf = x => x.k === 'add' || x.k === 'del' ? '*' : x.f || 'when';
+const meets = (x, y) => x.tid && x.tid === y.tid && (cellOf(x) === '*' || cellOf(y) === '*' || cellOf(x) === cellOf(y));
+const heldBy = a => a.state !== 'can' ? [] : s.acts.slice(0, s.acts.indexOf(a)).filter(b => b.state === 'can' && b.items && a.items.some(x => b.items.some(y => meets(x, y))));
 function actRow(a) {
   const isRead = !!a.read, isAllow = !!a.allow, names = s.act === 'names', opened = !!s.open[a.id], total = isRead ? a.read : (a.allow || a.items).length;
   const press = !names || total > 3 || isRead || isAllow || !!a.why || a.items.some(hid), who = whoOf(a);
   const ic = isAllow ? `<span class="ag-act__i sec">${I.eye(15)}</span>` : isRead ? `<span class="ag-act__i">${I.eye(15)}</span>` : (k => `<span class="ag-act__i ${k}">${KIC[k]()}</span>`)(a.what === 'cat' ? 'del' : a.what ? 'add' : kindsOf(a)[0][0]);
-  const st = isRead || isAllow ? '' : a.state === 'can' ? `<button class="ag-undo" data-act="undo" data-aid="${a.id}">되돌리기</button>`
+  const held = isRead || isAllow ? [] : heldBy(a);
+  const st = isRead || isAllow ? '' : held.length ? `<button class="ag-undo held" aria-disabled="true" data-act="heldinfo" data-aid="${a.id}" data-tip="이 뒤에 같은 할 일을 또 바꿨어요. 그것부터 되돌리면 켜져요">되돌리기</button>` : a.state === 'can' ? `<button class="ag-undo" data-act="undo" data-aid="${a.id}">되돌리기</button>`
     : a.state === 'undone' ? '<span class="ag-act__s">되돌렸어요</span>'
     : a.state === 'part' ? `<span class="ag-act__s part">일부 되돌림 ·</span><button class="ag-undo part" data-act="result" data-aid="${a.id}" data-tip="${a.result.back.length}개를 되돌리고 ${a.result.kept.length}개는 그대로 뒀어요">결과</button>`
     : '<span class="ag-act__s" data-tip="그 뒤에 내용이 바뀌어서 되돌릴 수 없어요">되돌릴 수 없어요</span>';
   const list = isRead ? [...a.names, ...a.secs.map(t => ({ t, sec: true }))] : isAllow ? a.allow.map(k => ({ t: CATS[k].title, sec: true })) : a.items, seen = list.filter(x => !hid(x));
   const line = names && !opened ? `<div class="ag-act__n">${seen.length ? seen.slice(0, 3).map(x => esc(x.t)).join(' · ') + (total > 3 ? ` 외 ${total - 3}개` : '') : '<span class="hid">비밀이라 이름을 가렸어요</span>'}${a.state === 'no' ? ' · 그 뒤에 내용이 바뀌었어요' : ''}</div>` : '';
-  const why = isAllow ? '끄려면 위 연결 목록에서 “허용 중”을 누르세요.' : a.why ? a.why : a.state === 'no' ? '그 뒤에 내용이 바뀐 할 일이라 되돌리지 않아요.' : a.state === 'part' ? `${a.result.back.length}개를 되돌리고 ${a.result.kept.length}개는 그대로 뒀어요.` : isRead ? '하루 동안 읽은 것을 모아 보여 줘요.' : '';
+  const why = isAllow ? '끄려면 위 연결 목록에서 “허용 중”을 누르세요.' : held.length ? `이 뒤에 ${clockL(held[held.length - 1].at)} “${actText(held[held.length - 1])}”로 또 바뀌었어요. 나중에 바뀐 것부터 되돌릴 수 있어요.` : a.why ? a.why : a.state === 'no' ? '그 뒤에 내용이 바뀐 할 일이라 되돌리지 않아요.' : a.state === 'part' ? `${a.result.back.length}개를 되돌리고 ${a.result.kept.length}개는 그대로 뒀어요.` : isRead ? '하루 동안 읽은 것을 모아 보여 줘요.' : '';
   const locked = n => `<li class="wide"><span class="sh">${I.shield(13)}</span><span class="hid">${n}</span>${secNames()}</li>`, first = a.all ? a.names : (a.names || []).slice(0, 4);
   const rows = isRead ? first.map(x => `<li><span class="nm">${esc(x.t)}</span>${x.memo ? '<span class="m">메모도 읽음</span>' : ''}</li>`).join('')
       + (!a.secs.length ? '' : s.secretOpen ? a.secs.map(t => `<li><span class="sh">${I.shield(13)}</span><span class="nm">${esc(t)}</span></li>`).join('') : locked(`비밀 할 일 ${a.secs.length}개`))
@@ -1346,30 +1352,19 @@ function lockWin() {
 const awayWin = () => `<div class="desk win" style="width:${s.winW}px;height:${s.winH}px"><div class="bar"><span></span><span></span><span class="me"><img src="${ICON}" alt=""></span><span></span></div>
   ${s.toastOff || s.req === 'none' ? '' : `<div class="wtoast is-new" data-act="toast"><div class="h"><img src="${ICON}" alt="">Thread<button data-act="toastx" aria-label="알림 닫기">${I.close(14)}</button></div><b>${esc(REQ_LINE().t)}</b><p>눌러서 Thread에서 확인해 주세요.</p></div>`}</div>`;
 
-const mainWin = () => `<div class="win" style="width:${s.winW}px;height:${s.winH}px;--w:${s.winW}px;--req-w:${(s.winW < 1280 ? 320 : 360) - 40}px">${topBar()}${reqBand()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}${s.settings ? '' : reqCard()}</div>${ownHtml()}${s.settings ? settingsHtml() + reqCard('over') : dlgHtml()}${helloHtml()}</div>`;
+const mainWin = () => `<div class="win" style="width:${s.winW}px;height:${s.winH}px;--w:${s.winW}px;--req-w:${(s.winW < 1280 ? 320 : 360) - 40}px">${topBar()}${reqBand()}<div class="body">${sidebar()}${listPane()}<div class="splitter"></div>${panel()}${s.settings ? '' : reqCard()}</div>${ownHtml()}${agNoteHtml()}${s.settings ? settingsHtml() + reqCard('over') : dlgHtml()}${helloHtml()}</div>`;
 
 // ---------- Notes ----------
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
-// show() opens the screen the option is about and returns its 화면 보기 entry.
-const OPTS = [
-  { key: 'menu', title: '설정에서 어디에 둘까요', at: '.set-menu, .ag-part > h3', show: () => { base(); s.settings = 'agent'; s.peek = false; if (!s.conns.length) fill(); s.scrollPart = true; return s.menu !== 'none' && s.agOn && s.conns.map(c => c.id).join() === 'c1,c2,c3,c4' ? 'conns' : null; },
-    items: [['none', '기능 없음', '설정에 아무것도 생기지 않아요.', 'old'], ['own', '별도 메뉴', '설정에 “앱 연결”이 따로 생겨요. 연결과 활동만 한 화면에 모여요.', 'rec'], ['part', '지금 “AI” 화면 안에', '메뉴는 그대로예요. 할 일 추가용 AI 설정 아래에 이어져서 화면이 길어져요.']] },
-  { key: 'add', title: 'AI 앱을 연결하는 창', at: '.add-dlg, .sec-conns .settings-section__head', show: () => { SIMS.add(); return 'add'; },
-    items: [['none', '기능 없음', '연결을 추가하는 버튼이 없어요.', 'old'], ['one', '한 화면', '앱, 권한, 명령을 위에서 아래로 한 번에 봐요.', 'rec'], ['step', '한 단계씩', '“다음”을 눌러 세 번에 나눠 정해요. 기기 추가 창과 같은 방식이에요.'], ['two', '왼쪽 앱, 오른쪽 설정', '넓은 창에서 앱을 바꾸면 오른쪽 내용이 바로 바뀌어요.']] },
-  { key: 'note', title: 'AI가 할 일을 바꿨을 때', at: '.ag-note, .ghost.note, .task-row.ag-mark', show: () => { SIMS.changed(); return 'changed'; },
-    items: [['none', '기능 없음', '지금처럼 아무 표시가 없어요.', 'old'], ['undo', '되돌리기 알림', '창을 볼 때부터 10초 동안 아래에 떠요. 여러 개를 한 줄로 묶고 바로 되돌릴 수 있어요.', 'rec'], ['mark', '알림 + 바뀐 할 일 표시', '알림이 떠 있는 동안 목록에서 바뀐 할 일도 색으로 보여 줘요.'], ['quiet', '최근 활동에만', '화면에는 아무것도 뜨지 않아요. 설정에 들어가야 알 수 있어요.']] },
-  { key: 'req', title: '비밀 카테고리 요청이 왔을 때', at: '.req-card, .req-band, .req-side, .req-mini, .ghost.req, .wtoast', show: () => { SIMS.request(); return 'request'; },
-    items: [['none', '기능 없음', '요청을 받지 않아요. 비밀 카테고리는 설정에서만 허용할 수 있어요.', 'old'], ['card', '오른쪽 아래 작은 카드', '할 일 목록을 가리지 않고, 답할 때까지 남아 있어요. 창이 작으면 오른쪽 패널 아래를 가려요.', 'rec'], ['band', '위쪽 띠', '창 위에 한 줄로 떠서 눈에 잘 띄고, 화면이 조금 내려가요.'], ['side', '왼쪽 아래 한 줄', '계정 위에 조용히 떠요. 창이 좁으면 아이콘만 보여요.']] },
-  { key: 'act', title: '최근 활동 모양', at: '.sec-act, .ghost.act', show: () => { SIMS.conns(); s.scrollPart = false; s.scrollAct = true; return 'conns'; },
-    items: [['none', '기능 없음', '기록이 없어서 나중에 되돌릴 수 없어요.', 'old'], ['line', '한 줄씩, 눌러서 펼치기', '한 일을 짧게 훑고, 누르면 할 일 이름이 나와요.', 'rec'], ['names', '할 일 이름까지 다 보이기', '누르지 않아도 무엇을 바꿨는지 보여요. 목록이 길어져요.'], ['split', '바꾼 것과 읽은 것 나누기', '위쪽 버튼으로 나눠 봐요. 처음에는 바꾼 것만 보여요.']] },
-];
+// All decided (2026-12-28): a separate menu, one screen, the undo notice, the card, one line each.
+const OPTS = [];
 const VIEWS = [
   ['설정', [['off', '꺼짐'], ['askon', '켤 때 안내'], ['empty', '연결 없음'], ['conns', '연결 4개'], ['noact', '활동 없음'], ['locked', '잠김']]],
   ['연결 창', [['add', '열기'], ['again', '이미 연결한 앱'], ['joined', 'AI 앱이 연결됨']]],
   ['본인 확인', [['os', 'Windows Hello'], ['pw', '보관함 비밀번호'], ['pwbad', '비밀번호 틀림']]],
   ['AI가 바꿈', [['changed', '창을 보는 중'], ['later', '나중에 창을 열 때'], ['both', '내 되돌리기와 함께']]],
   ['비밀 요청', [['request', '요청이 옴'], ['folded', '나중에 누름'], ['noreason', '이유 없음'], ['nosecret', '카테고리 없음'], ['allhad', '모두 허용함'], ['reqset', '설정을 연 채'], ['away', '창이 안 보일 때']]],
-  ['되돌리기', [['result', '일부만'], ['resultdel', '지운 것'], ['resultsec', '비밀 할 일']]],
+  ['되돌리기', [['chain', '이어진 변경'], ['result', '일부만'], ['resultdel', '지운 것'], ['resultsec', '비밀 할 일']]],
   ['막힘', [['limit', '너무 많이 바꿈'], ['full', '기록 가득 참']]],
 ];
 const comments = {};
@@ -1379,7 +1374,7 @@ const simRows = () => VIEWS.map(([l, list]) => `<div class="n-sim"><span>${l}</s
   + `<div class="n-sim"><span>창 너비</span><div>${widths().map(w => `<button data-win="${w}" class="${s.winW === w ? 'on' : ''}">${w}px</button>`).join('')}</div></div>`;
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>를 누른 채 마우스를 올리면 파란 점선에서 후보를 고를 수 있어요.</p></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
     <div class="n-scroll"><h4 class="n-h"><button data-nviews data-fk="nviews" aria-expanded="${s.views}">${I.chev}화면 보기</button></h4>${s.views ? simRows() : ''}${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc(dsc)}</span>${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew data-fk="nnew" ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
@@ -1518,6 +1513,16 @@ const SIMS = {
   allhad() { ask(); conn('c1').secret = [...SECRETS]; if (s.req !== 'none') { ACT.reqopen(); ACT.hellook(); } },
   reqset() { ask(); s.settings = 'agent'; s.peek = true; s.scrollPart = true; },
   away() { ask(); s.away = true; },
+  // Five changes to two tasks: only the last standing change to each can be undone.
+  chain() {
+    SIMS.conns(); s.scrollPart = false; s.scrollAct = true;
+    const A = 'chA', B = 'chB', was = '회의실 예약하기', now = '큰 회의실 예약하기', b = '주간 보고서 쓰기', one = (id, h, m, x) => ({ id, cid: 'c1', who: 'Claude Code', at: at(12, 28, h, m), state: 'can', items: [{ rev: 0, ...x }] });
+    s.tasks.push({ id: B, t: b, cat: 'work', end: at(12, 31), rep: '매주', rev: 0, made: NOW });
+    s.acts = [one('ch5', 13, 55, { k: 'edit', f: 'when', tid: B, t: b, from: { rep: null }, d: '반복 없음 → 매주' }),
+      one('ch4', 13, 54, { k: 'del', tid: A, t: now, d: '내일', keep: true, task: { t: now, cat: 'work', end: at(12, 29) } }),
+      one('ch3', 13, 50, { k: 'edit', f: 'title', tid: A, t: now, from: { t: was }, d: '이름을 “' + was + '”에서 바꿈' }),
+      one('ch2', 13, 46, { k: 'add', tid: B, t: b, d: '목요일' }), one('ch1', 13, 45, { k: 'add', tid: A, t: was, d: '내일' })];
+  },
   result() { SIMS.conns(); s.scrollAct = s.act !== 'none'; s.dlg = { type: 'result', aids: ['a3'] }; },
   resultdel() { SIMS.conns(); s.scrollAct = s.act !== 'none'; ACT.undo({ dataset: { aid: 'a4' } }); },
   // Undone after the user changed the task and closed the secret lock: its name must not show.
@@ -1536,7 +1541,7 @@ function undoAct(a) {
   else if (a.what === 'cat') { CATS.club = { title: '모임', color: '#b7c26a' }; back.push(...a.items); }
   else for (const it of a.items) {
     const t = task(it.tid);
-    if (it.k === 'del') { s.tasks.push({ id: 'r' + (++seq), rev: 0, made: NOW, ...it.task }); back.push({ t: it.t }); continue; }
+    if (it.k === 'del') { s.tasks.push({ id: it.keep ? it.tid : 'r' + (++seq), rev: 0, made: NOW, ...it.task }); back.push({ t: it.t }); continue; }
     if (!t) { keep(it, AFTER.gone); continue; }
     if (t.rev !== it.rev) { keep(it, it.k !== 'done' && t.done ? AFTER.done : AFTER.edit); continue; }
     back.push({ t: it.t, tid: it.tid, sec: isSec(it) });
@@ -1587,7 +1592,8 @@ const ACT = {
   cut: () => { s.conns = s.conns.filter(c => c.id !== s.dlg.cid); s.dlg = null; s.limit = false; },
   clearask: () => { s.dlg = { type: 'clear' }; }, clear: () => { s.acts = []; s.more = false; s.dlg = null; s.full = false; },
   actopen: e => { s.open[e.dataset.aid] = !s.open[e.dataset.aid]; s.fresh = null; }, more: () => { s.more = true; }, actall: e => { s.acts.find(x => x.id === e.dataset.aid).all = true; }, acttab: e => { s.tab = e.dataset.v; },
-  undo: e => { const aids = e.dataset.aid.split(','), list = s.acts.filter(x => aids.includes(x.id) && x.state === 'can'); list.forEach(undoAct); const r = resultOf(list); if (s.settings && (r.kept.length || r.del)) s.dlg = { type: 'result', aids }; },
+  undo: e => { const aids = e.dataset.aid.split(','), list = s.acts.filter(x => aids.includes(x.id) && x.state === 'can' && heldBy(x).every(b => aids.includes(b.id))); if (!list.length) return; list.forEach(undoAct); s.fresh = null; const r = resultOf(list); if (s.settings && (r.kept.length || r.del)) s.dlg = { type: 'result', aids }; },
+  heldinfo: e => { s.fresh = heldBy(s.acts.find(x => x.id === e.dataset.aid)).map(b => b.id).join(); }, // points at what has to be undone first
   result: e => { s.dlg = { type: 'result', aids: e.dataset.aid.split(',') }; },
   notex: () => { s.agNote = null; }, noteview: e => { s.agNote = null; s.settings = 'agent'; s.peek = s.menu === 'none'; s.fresh = e.dataset.aid; s.open = Object.fromEntries(e.dataset.aid.split(',').map(x => [x, true])); s.tab = 'change'; s.scrollAct = true; },
   reqopen: () => { const r = s.req1; s.menuFor = null; if (s.noSecret) s.dlg = { type: 'reqnone', cid: r.cid }; else hello('비밀 카테고리 요청을 보려면 확인이 필요해요.', () => { s.dlg = { type: 'request', cid: r.cid, why: r.why, pick: [] }; }); },
@@ -1722,6 +1728,7 @@ function reveal(el) {
 }
 document.addEventListener('input', e => { if (e.target.matches('.n-cm')) reveal(e.target); });
 function resultText() {
+  if (!OPTS.length) return 'PC 2.8.0 앱 연결 시안 (확정)\n정할 것은 모두 정했어요.';
   return 'PC 2.8.0 앱 연결 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]), c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
