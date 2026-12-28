@@ -82,6 +82,13 @@ docker rm -f thread-restore-check
 
 - `db:backup`은 사진 볼륨(`thread_api-blobs`)이 있으면 같은 이름의 `thread-blobs-YYYYMMDD-HHMMSS.tar.gz`도 만든다. 사진은 암호문 그대로이고 키는 할 일 기록 안에만 있다. DB 덤프와 같은 30일 보관 규칙을 따른다. 복원은 빈 `thread_api-blobs` 볼륨에 압축을 풀면 된다(`docker run --rm -v thread_api-blobs:/dst -v "$PWD/.local/db-backups:/b:ro" alpine:3.20 tar xzf /b/thread-blobs-….tar.gz -C /dst`. root로 풀면 원래 소유자가 그대로 살아난다).
 - `db:backup`은 `.env`가 없거나 `mysql` 서비스가 꺼져 있으면 멈춘다. 결과는 `.local/db-backups/thread-YYYYMMDD-HHMMSS.sql`(본인만 읽기 권한)이다. 덤프 끝 표시(`-- Dump completed`)가 없으면 실패로 처리하고 파일을 남기지 않는다. `.local`은 Git과 Docker 빌드에서 제외되어 있다. 30일이 지난 덤프는 같은 폴더에서 자동으로 지운다(개인정보처리방침의 30일 보관). 호스트 밖으로 옮긴 사본은 직접 30일 안에 지운다.
+- **자동 백업**: 서버에서 매일 04:00 KST에 `scripts/db-backup.sh`를 돌린다(2026-12-29부터). `ec2-user`의 systemd 사용자 타이머 `thread-db-backup.timer`이고, 설정은 서버의 `~/.config/systemd/user/`에 있다. 실패해도 알림은 오지 않는다.
+  ```bash
+  systemctl --user list-timers thread-db-backup.timer   # 다음 실행 시각
+  systemctl --user status thread-db-backup.service      # 마지막 결과
+  systemctl --user disable --now thread-db-backup.timer # 끄기
+  ```
+- 자동 백업도 같은 서버의 디스크에 쌓인다. 서버 디스크를 잃으면 백업도 함께 잃는다.
 - 백업 파일에는 v2 평문 데이터가 들어 있다. 호스트 밖으로 옮길 때는 암호화된 저장소에만 둔다.
 - 백업 사본을 Codex나 Claude에 넘기면 원문을 출력하지 않는 격리 복원 리허설을 맡길 수 있다.
 - Redis는 로그인 세션만 담는다. 데이터를 잃으면 모든 기기가 다시 로그인하면 된다. Redis가 멈추면 로그인·토큰 갱신과 인증이 필요한 API가 모두 503을 반환한다(세션 확인 없이 통과시키지 않는다).
