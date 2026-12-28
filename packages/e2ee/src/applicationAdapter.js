@@ -14,6 +14,16 @@ const newerName=(a,b)=>{
  return x!==y?x>y:a.object.objectId>b.object.objectId;
 };
 const unknownType=row=>!!row&&typeof row.entityType==="string"&&!KNOWN_TYPES.includes(row.entityType)&&typeof row.entityId==="string"&&!!row.fields;
+// The order an edit is queued in, which is the order a split one reaches other devices in. Each part
+// must be right on its own: a task goes after its subtasks and together with its relations
+// (enqueueSplit keeps them in one draft), so a secret task is never listed without its secret
+// category; a deleted category goes last, when no task has it any more.
+const STEP={subtask:0,task:1,taskCategory:2};
+function sendOrder(items){
+ const gone=new Map();for(const {row,change} of items)if(row.entityType==="task"&&change.deleted)gone.set(row.entityId,gone.size);
+ const place=({row,change})=>{const n=gone.get(row.entityType==="task"?row.entityId:row.parentId);return n===undefined?[change.deleted?gone.size:-1,0]:[n,STEP[row.entityType]];};
+ return items.map(item=>({change:item.change,at:place(item)})).sort((a,b)=>a.at[0]-b.at[0]||a.at[1]-b.at[1]).map(item=>item.change);
+}
 class ApplicationAdapter{
  constructor(replica,{now=()=>Date.now()}={}){this.replica=replica;this.now=now;}
  // Visible objects come from the store's decoded-bucket cache: after the first read only
@@ -29,10 +39,13 @@ class ApplicationAdapter{
    const row=value.fields[0].value;
    if(unknownType(row))continue;
    if(!row||!KNOWN_TYPES.includes(row.entityType)||typeof row.entityId!=="string"||!row.fields)throw Error("INVALID_APPLICATION_OBJECT");
-   const key=identity(row),item={object:value,row:{...row,version:value.version}};
-   if(objects.has(key)){
-    if(row.entityType!=="deviceName")throw Error("CANONICAL_ID_COLLISION");
-    if(!newerName(item,objects.get(key)))continue;
+   const key=identity(row),item={object:value,row:{...row,version:value.version}},kept=objects.get(key);
+   if(kept){
+    // Two devices can also each have made the same row before they synced (rebase.js,
+    // sentElsewhere). The smallest object id is the row, on every device and whatever is edited:
+    // rows come in id order, so the first one. The others are kept aside until an edit removes them.
+    if(row.entityType!=="deviceName"){(kept.others=kept.others||[]).push(value);continue;}
+    if(!newerName(item,kept))continue;
    }
    objects.set(key,item);
   }
@@ -67,29 +80,24 @@ class ApplicationAdapter{
     if(!old&&mapped)throw Error("ENTITY_RECREATE_REVIEW_REQUIRED");
     const objectId=old?.object.objectId||randomBytes(16).toString("hex");
     db.put("recovery",mapKey,objectId);
-    changes.push({objectId,baseVersion:old?.object.version||"0",deleted:row.operation==="delete",
-     fields:row.operation==="delete"?[]:[{slot:0,value:row}]});
+    changes.push({row,change:{objectId,baseVersion:old?.object.version||"0",deleted:row.operation==="delete",
+     fields:row.operation==="delete"?[]:[{slot:0,value:row}]}});
    }
    if(!changes.length)return null;
-   // A large structural edit is rejected atomically rather than partially queued.
-   if(!composite)return this.replica.enqueue(changes);
-   // A composite always lists its deletions last, in one draft or across several.
-   const ordered=[...changes.filter(change=>!change.deleted),...changes.filter(change=>change.deleted)];
-   if(ordered.length<=100)return this.replica.enqueue(ordered);
+   // The other objects of a row that is there twice go first, in drafts of their own: with the row
+   // when it is deleted, or it would come back; else once the server has them all. Versions that
+   // refuse two equal rows can then open this account again.
+   const others=[];
+   for(const [key,{object,others:list}] of objects)for(const other of list||[])
+    if(rows.get(key)?.operation==="delete"||(!other.pending&&db.get("confirmed",object.objectId)))others.push({objectId:other.objectId,baseVersion:other.version,deleted:true,fields:[]});
+   if(others.length)this.replica.enqueueSplit(others);
+   // A structural edit over 100 rows is rejected atomically rather than partially queued. One
+   // that is too large in bytes (moving a task can rewrite others, long memos and all, for
+   // their ranks) is split like a composite.
+   if(!composite&&changes.length>100)throw Error("INVALID_DRAFT");
    // A composite (a category on 100+ tasks, a copy with 100+ subtasks) may not fit one
-   // draft. It is queued as several drafts in this same local transaction, deletions
-   // last. Each later draft repeats one row of the draft before it (an unchanged
-   // rewrite), so prepare holds it back until that draft is through
-   // (WAITING_FOR_PREVIOUS_EDIT) and a conflict on that draft rebases it along, still
-   // after it. The repeat is dropped as a no-op once rebased, so the order is kept
-   // through one conflict; a second conflict on the same draft can still reorder them.
-   let id=null,link=null;
-   for(let i=0;i<ordered.length;){
-    const size=link?99:100,chunk=ordered.slice(i,i+size);i+=size;
-    id=this.replica.enqueue(link?[{...link,baseVersion:(BigInt(link.baseVersion)+1n).toString()},...chunk]:chunk);
-    link=[...chunk].reverse().find(change=>!change.deleted)||null;
-   }
-   return id;
+   // draft: enqueueSplit queues it as several, in order, in this same local transaction.
+   return this.replica.enqueueSplit(sendOrder(changes)).at(-1);
   });
  }
 }

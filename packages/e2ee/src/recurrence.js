@@ -42,7 +42,10 @@ function completeRecurring(rows,action,accountId,now){
  const children=[...rows.values()].filter(row=>row.parentId===task.entityId&&row.entityType==="subtask"&&row.operation!=="delete"&&row.fields.deleted_at==null);
  const categories=[...rows.values()].filter(row=>row.parentId===task.entityId&&row.entityType==="taskCategory"&&row.fields.present).map(row=>row.entityId);
  for(const child of children)if(child.fields.due_date)timestamp(child.fields.due_date+delta,true);
- optimistic(rows,{entityType:"task",entityId:cloneId,operation:"create",localTime:now,anchorId:task.entityId,after:false,categoryIds:categories,
+ // The copy goes just before the task. Making room there may change only as many rows (the task
+ // among them) as the 100 of one edit leave beside the copy, its relations and both sets of subtasks.
+ const maxRanked=Math.max(0,Math.min(80,99-categories.length-2*children.length));
+ optimistic(rows,{entityType:"task",entityId:cloneId,operation:"create",localTime:now,anchorId:task.entityId,after:false,maxRanked,categoryIds:categories,
   changes:{...f,done:true,done_at:now,repeat_period:"",repeat_start_at:0,recurrence_generation:"0"}});
  for(const child of children){
   optimistic(rows,{entityType:"subtask",entityId:occurrenceID(accountId,task.entityId,generation,"subtask:"+child.entityId),parentId:cloneId,operation:"create",localTime:now,changes:{...child.fields}});

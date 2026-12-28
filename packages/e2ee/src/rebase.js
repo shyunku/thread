@@ -1,4 +1,5 @@
 const p=require("./protocol"),{mergePhotos}=require("./model/photos");
+const {identity}=require("./model/optimistic"),{bucketRows}=require("./bucketCache");
 // Conflict policy (task 94): re-apply only what this device changed onto the latest
 // version. A value changed on both sides keeps the version that reached the server
 // first; a deleted object stays deleted. Nothing is merged on the server (E2EE).
@@ -20,7 +21,9 @@ function mergeRow(base,local,current){
  return mergeEntries(base,local,current,(key,b,l,c)=>{
   if(key==="version")return c;
   if(key!=="fields"||!plain(l)||!plain(c))return undefined;
-  return mergeEntries(plain(b)?b:{},l,c,(field,bv,lv,cv)=>
+  // A category put on a task that had no row for it: before that it was not on the task.
+  const from=plain(b)?b:local.entityType==="taskCategory"?{present:false}:{};
+  return mergeEntries(from,l,c,(field,bv,lv,cv)=>
    field==="updated_at"&&Number.isFinite(lv)&&Number.isFinite(cv)?Math.max(lv,cv):
    task&&field==="photos"&&(Array.isArray(lv)||Array.isArray(cv))?mergePhotos(bv,lv,cv,same):undefined);
  });
@@ -47,4 +50,28 @@ function rebaseChange(base,change,current){
  if(!fields.length||same(fields,current.fields))return null;
  return {...head,deleted:false,fields};
 }
-module.exports={rebaseChange,mergeRow};
+// The application row an object holds, for the types that may have one object only.
+const SINGLE=["task","category","subtask","taskCategory"];
+function rowOf(object){
+ const row=!object.deleted&&object.fields?.length===1&&object.fields[0].slot===0?object.fields[0].value:null;
+ return plain(row)&&SINGLE.includes(row.entityType)&&typeof row.entityId==="string"&&plain(row.fields)?row:null;
+}
+// Rows whose ids are not random can be made on two devices before they sync: the done copy of a
+// completed occurrence and what belongs to it, a category on a task. Object ids are random, so the
+// server takes the second create as another object. Finds the creates among these changes whose row
+// another device has already sent: Map of their object id -> that row's object id.
+function sentElsewhere(db,changes){
+ const made=new Map(),ids=new Set(),found=new Map();
+ for(const change of changes){
+  const row=change.baseVersion==="0"?rowOf(change):null;
+  if(row&&!db.get("confirmed",change.objectId)){made.set(identity(row),change.objectId);ids.add(row.entityId);}
+ }
+ // In object id order: with two of them the first is the one every device reads (applicationAdapter).
+ if(made.size)for(const {id,value} of bucketRows(db,"visible")){
+  if(!ids.has(value.fields?.[0]?.value?.entityId))continue;
+  const row=rowOf(value),own=row&&made.get(identity(row));
+  if(own&&own!==id&&!found.has(own)&&db.get("confirmed",id))found.set(own,id);
+ }
+ return found;
+}
+module.exports={rebaseChange,mergeRow,sentElsewhere};

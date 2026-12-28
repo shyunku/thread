@@ -3,6 +3,20 @@ const p=require("./protocol"),sync=require("./syncProtocol");
 const {SnapshotVerifier}=require("./readProtocol");
 const META="$sync-state";
 const {bucketRows}=require("./bucketCache");
+const {rebaseChange,sentElsewhere}=require("./rebase");
+// An outbox row is one encoded record (p.MAX_BYTES) and, once signed, holds a draft three
+// ways: its changes, the versions they were made on (bases, for a rebase) and the signed
+// record. That row is the real limit, not the request (also 1 MiB, but only the record), so
+// a draft is measured as all three together (#117.5). The reserve covers the rest of the row:
+// scope names, counters, the signature and the review marks (under 1 KiB at their longest).
+const DRAFT_BYTES=p.MAX_BYTES-4096;
+// Bases of a signed draft that did not fit its outbox row, in the recovery bucket.
+const BASES="$draft-bases-";
+// The two copies of the changes in a signed draft. A sealed field is under 64 bytes longer
+// than its value (nonce, tag, names). Encoded bytes, not characters: Korean takes three each.
+const signedBytes=(size,changes)=>2*size+64*changes.reduce((n,c)=>n+c.fields.length,0);
+// Removes a queued draft with the bases kept apart for it.
+function dropDraft(db,id,draft){db.delete("outbox",id);if(!draft.bases)db.delete("recovery",BASES+id);}
 function rows(store,bucket){const all=[];let after="";for(;;){const page=store.entries(bucket,after,256);all.push(...page);if(page.length<256)return all;after=page[page.length-1].id;}}
 function overlay(change){return {...change,version:(sync.decimal(change.baseVersion)+1n).toString(),pending:true};}
 class EncryptedReplica {
@@ -34,20 +48,69 @@ class EncryptedReplica {
     if(pending.some(row=>row.value.status==="conflict"&&row.value.changes.some(old=>old.objectId===c.objectId)))throw Error("CONFLICT_REVIEW_REQUIRED");
     bases.push({objectId:c.objectId,value:prior});
    }
+   // It could be saved but never signed, and would stop every later sync: refuse it whole.
+   if(signedBytes(p.encode(changes).length,changes)>DRAFT_BYTES)throw Error("ENCODING_SIZE");
    const meta=db.get("confirmed",META),reserved=sync.decimal(db.get("recovery","$migration-counter-"+this.scope.deviceId)||"0");
    const counter=((sync.decimal(meta.counter)>reserved?sync.decimal(meta.counter):reserved)+1n).toString();sync.decimal(counter,true);
    db.put("confirmed",META,{...meta,counter});db.put("outbox",id,{status:"draft",counter,changes,bases});
    for(const c of changes)db.put("visible",c.objectId,overlay(c));
   });return id;
  }
+ // Queues one edit as as many drafts as its size needs, in one local transaction: at most
+ // 100 changes each, and small enough to be signed, in the order given. Rows that follow a
+ // deletion belong to it and stay in its draft (a deleted task and its relations, see
+ // applicationAdapter sendOrder). Each later draft repeats one row of the draft before it (an
+ // unchanged rewrite), so prepare holds it back until that draft is through
+ // (WAITING_FOR_PREVIOUS_EDIT) and a conflict on that draft rebases it along, still after
+ // it. The repeat is dropped as a no-op once rebased, so the order is kept through one
+ // conflict; a second conflict on the same draft can still reorder them.
+ enqueueSplit(changes){return this.store.transaction(db=>{
+  const measure=change=>{
+   const {objectId}=change,size=p.encode(change).length;
+   return {change,size,weight:signedBytes(size,[change])+p.encode({objectId,value:db.get("visible",objectId)||db.get("confirmed",objectId)}).length};
+  };
+  const items=changes.map(measure);
+  if(items.length<=100&&items.reduce((n,item)=>n+item.weight,0)<=DRAFT_BYTES)return [this.enqueue(changes)];
+  const ids=[],joined=[];
+  items.forEach(({change},i)=>joined.push(i>0&&!change.deleted&&(items[i-1].change.deleted||joined[i-1])));
+  // The repeated row is the smallest one queued so far; the drafts share it from then on.
+  let link=null;
+  for(let i=0;i<items.length;){
+   const chunk=[],start=i;let used=0;
+   if(link){
+    const again=measure({...link.change,baseVersion:(sync.decimal(link.change.baseVersion)+1n).toString()});
+    // A row that takes a whole draft (over about 340 KB) goes without it, in counter order only.
+    if(again.weight+items[i].weight<=DRAFT_BYTES){chunk.push(again);used=again.weight;}
+   }
+   do{used+=items[i].weight;chunk.push(items[i++]);}
+   while(i<items.length&&chunk.length<100&&used+items[i].weight<=DRAFT_BYTES);
+   // Rows that belong together and would be cut here go to the next draft, unless they fill this one.
+   let end=i;while(joined[end]&&end>start)end--;
+   if(end>start){chunk.length-=i-end;i=end;}
+   ids.push(this.enqueue(chunk.map(item=>item.change)));
+   for(const item of chunk)if(!item.change.deleted&&(!link||item.change.objectId===link.change.objectId||item.size<link.size))link=item;
+  }
+  return ids;
+ });}
  async prepare(id,context){
   const draft=this.store.get("outbox",id);if(!draft||draft.status==="conflict")throw Error("DRAFT_UNAVAILABLE");
   if(context.state.vaultId!==this.scope.vaultId||context.deviceId!==this.scope.deviceId||context.epoch!==this.scope.epoch)throw Error("REPLICA_SCOPE_MISMATCH");
   if(draft.record)return p.decode(draft.record);
   if(this.pending().some(row=>sync.decimal(row.value.counter)<sync.decimal(draft.counter)&&row.value.changes.some(c=>draft.changes.some(next=>next.objectId===c.objectId))))throw Error("WAITING_FOR_PREVIOUS_EDIT");
   for(const c of draft.changes)if((this.store.get("confirmed",c.objectId)?.version??"0")!==c.baseVersion)throw Error("LOCAL_BASE_CONFLICT");
+  // Never sent, and not to be sent as it is: queued by an older version and too large to sign, or
+  // it creates a row another device has sent meanwhile. The synchronizer answers this error with a
+  // rebase, which queues it again in parts, or onto that row's object, or holds it for review.
+  if(signedBytes(p.encode(draft.changes).length,draft.changes)>DRAFT_BYTES||sentElsewhere(this.store,draft.changes).size)throw Error("DRAFT_REQUEUE_REQUIRED");
   const record=await sync.createBatch({...context,counter:draft.counter,mutationId:id,changes:draft.changes});
-  this.store.transaction(db=>{const current=db.get("outbox",id);if(!current||!p.encode(current).equals(p.encode(draft)))throw Error("DRAFT_CHANGED");db.put("outbox",id,{...draft,status:"prepared",record:p.encode(record)});});
+  this.store.transaction(db=>{
+   const current=db.get("outbox",id),before=p.encode(draft),signed=p.encode(record);
+   if(!current||!p.encode(current).equals(before))throw Error("DRAFT_CHANGED");
+   const next={...draft,status:"prepared",record:signed};
+   // One very large row, or a draft an older version queued: its bases go to a row of their own.
+   if(draft.bases&&before.length+signed.length+256>p.MAX_BYTES){db.put("recovery",BASES+id,draft.bases);delete next.bases;}
+   db.put("outbox",id,next);
+  });
   return record;
  }
  async applyChange({record,result},context){
@@ -59,7 +122,7 @@ class EncryptedReplica {
    const current=db.get("confirmed",META);if(!p.encode(current).equals(p.encode(meta)))throw Error("REPLICA_CHANGED");
    const local=db.get("outbox",record.body.mutationId);if(local&&(!local.record||!local.record.equals(p.encode(record))))throw Error("MUTATION_ID_COLLISION");
    for(const object of objects)if((db.get("confirmed",object.objectId)?.version??"0")!==object.baseVersion)throw Error("CONFIRMED_VERSION_MISMATCH");
-   if(local){require("./reencryption").receipt(db,record);db.delete("outbox",record.body.mutationId);}
+   if(local){require("./reencryption").receipt(db,record);dropDraft(db,record.body.mutationId,local);}
    const pending=this.pending();
    for(const object of objects){db.put("confirmed",object.objectId,object);if(!pending.some(row=>row.value.changes.some(c=>c.objectId===object.objectId)))db.put("visible",object.objectId,{...object,pending:false});}
    db.put("confirmed",META,{...meta,cursor:result.seq,deviceCounters:[...meta.deviceCounters.filter(d=>d.deviceId!==record.body.deviceId),{deviceId:record.body.deviceId,counter:record.body.counter}]});
@@ -75,29 +138,34 @@ class EncryptedReplica {
  // version, together with later drafts on the same objects so their order is kept.
  // Only unsigned later drafts may be rewritten; the rejected one was not accepted.
  rebase(id){return this.store.transaction(db=>{
-  const {rebaseChange}=require("./rebase"),pending=this.pending(),index=pending.findIndex(row=>row.id===id);
+  const pending=this.pending(),index=pending.findIndex(row=>row.id===id);
   if(index<0)throw Error("DRAFT_UNAVAILABLE");
   const objects=new Set(pending[index].value.changes.map(c=>c.objectId)),chain=[pending[index]];
   for(const row of pending.slice(index+1))if(row.value.changes.some(c=>objects.has(c.objectId))){
    if(row.value.record||row.value.status==="conflict")throw Error("REBASE_DEPENDENT_SIGNED");
    chain.push(row);for(const c of row.value.changes)objects.add(c.objectId);
   }
-  for(const row of chain)if(!Array.isArray(row.value.bases))throw Error("REBASE_BASE_MISSING");
+  const bases=new Map(chain.map(row=>[row.id,row.value.bases||db.get("recovery",BASES+row.id)]));
+  for(const list of bases.values())if(!Array.isArray(list))throw Error("REBASE_BASE_MISSING");
   const ids=new Set(chain.map(row=>row.id)),rest=pending.filter(row=>!ids.has(row.id));
-  for(const row of chain)db.delete("outbox",row.id);
+  for(const row of chain)dropDraft(db,row.id,row.value);
   for(const objectId of objects){
    const latest=rest.flatMap(row=>row.value.changes).filter(c=>c.objectId===objectId).at(-1),confirmed=db.get("confirmed",objectId);
    if(latest)db.put("visible",objectId,overlay(latest));else if(confirmed)db.put("visible",objectId,{...confirmed,pending:false});else db.delete("visible",objectId);
   }
-  const queued=[];
+  // A row created here that another device has sent too: this device's create and its later edits
+  // go to that object.
+  const sent=sentElsewhere(db,chain.flatMap(row=>row.value.changes)),queued=[];
   for(const row of chain){
    const changes=[];
    for(const change of row.value.changes){
-    const base=row.value.bases.find(entry=>entry.objectId===change.objectId)?.value??null;
-    const next=rebaseChange(base,change,db.get("visible",change.objectId)||db.get("confirmed",change.objectId)||null);
+    const base=bases.get(row.id).find(entry=>entry.objectId===change.objectId)?.value??null,objectId=sent.get(change.objectId)||change.objectId;
+    if(objectId!==change.objectId&&row.value.changes.some(c=>c.objectId===objectId))continue;
+    const next=rebaseChange(base,{...change,objectId},db.get("visible",objectId)||db.get("confirmed",objectId)||null);
     if(next)changes.push(next);
    }
-   if(changes.length)queued.push(this.enqueue(changes));
+   // Values taken over from the other device can make it larger than it was.
+   if(changes.length)queued.push(...this.enqueueSplit(changes));
   }
   return {rebased:chain.length,queued};
  });}
@@ -115,7 +183,7 @@ class EncryptedReplica {
     if(confirmed.version===object.version&&!p.encode(confirmed).equals(p.encode(object)))throw Error("SNAPSHOT_OBJECT_FORK");
    }
    require("./reencryption").receipt(db,record);
-   db.delete("outbox",record.body.mutationId);
+   dropDraft(db,record.body.mutationId,draft);
    const pending=this.pending();
    for(const object of objects){
     const latest=pending.flatMap(row=>row.value.changes).filter(c=>c.objectId===object.objectId).at(-1);

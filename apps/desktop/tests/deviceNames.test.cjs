@@ -98,9 +98,10 @@ test("name rows from other devices: a malformed one is skipped and two creates f
  // Edits keep working next to them.
  app.mutate("task/updateTaskTitle",["t1","바뀜"]);
  assert.equal(app.lists().tasks[0].title,"바뀜");
- // Other types still fail on a duplicate.
- put("d".repeat(32),{entityType:"task",entityId:"t1",operation:"upsert",fields:{title:"x",sort_rank:"1"}});
- assert.throws(()=>app.lists(),/CANONICAL_ID_COLLISION/);
+ // Of two equal rows of another type the smaller object id is read, whichever was written last.
+ put("0".repeat(32),{entityType:"task",entityId:"t1",operation:"upsert",fields:{title:"x",sort_rank:"1",updated_at:1}});
+ put("f".repeat(32),{entityType:"task",entityId:"t1",operation:"upsert",fields:{title:"y",sort_rank:"1",updated_at:Date.now()+1000}});
+ assert.deepEqual(app.lists().tasks.map(row=>row.title),["x"]);
 });
 
 test("a backup restore copies tasks and leaves device names out",t=>{

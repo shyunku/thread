@@ -41,6 +41,61 @@ function ordered(rows, exclude, entityType = "task", parentId) {
     )
     .sort(compareRank);
 }
+// The space a rank gets when nothing limits it, as the released versions wrote them.
+const GAP = 4294967296n;
+// One edit holds at most 100 objects (replica.enqueue), so making room may change this many
+// rows besides the new or moved one, whatever the length of the list. An action that changes
+// more rows of its own passes a smaller m.maxRanked (recurrence.js).
+const MAX_RANKED = 80;
+// Less space than CROWDED between two rows is about to run out; rows spread out again get
+// ROOMY if they can; a gap of WIDE can take in MAX_RANKED rows at full GAP.
+const CROWDED = 256n,
+  ROOMY = 1048576n,
+  WIDE = GAP * 100n;
+// The rank of a row put before list[index] (at the end when there is none). There is nearly
+// always room between the two neighbours and no other row changes. Without it the smallest run
+// of rows around the place with space to share is spread out again; the order never changes.
+// Rows put at one place over and over use up what the rows around it can share. Ranks have no
+// upper limit, so before that happens space is brought from the nearest wide gap above, or from
+// the end of the list: each edit there moves some more of the rows below the gap up into it,
+// until the gap has come down to the place.
+function rankFor(list, index, setRank, limit) {
+  const size = list.length;
+  const rankAt = (i) => (i < 0 ? 0n : BigInt(list[i].fields.sort_rank));
+  const room = (i) => (i === size ? GAP * 2n : rankAt(i) - rankAt(i - 1));
+  const between = (i) => rankAt(i - 1) + room(i) / 2n;
+  if (room(index) >= CROWDED) return between(index);
+  // The rows `from` .. `from + count - 1`, the one at `index` among them, and the new one.
+  const near = Math.ceil(limit / 2);
+  let from = index,
+    count = 0,
+    space = 0n;
+  for (let n = 1; n <= Math.min(near, size) && space < ROOMY; n++)
+    for (let i = Math.max(0, index - n + 1); i <= Math.min(index, size - n); i++) {
+      const s = i + n === size ? GAP : (rankAt(i + n) - rankAt(i - 1)) / BigInt(n + 2);
+      if (s > space) [from, count, space] = [i, n, s];
+    }
+  if (space < ROOMY) {
+    let gap = index + 1;
+    while (gap < size && room(gap) < WIDE) gap++;
+    // From the end the gap starts large enough to reach any place in the list.
+    const top = gap < size ? rankAt(gap) : rankAt(size - 1) + GAP * BigInt(size) + WIDE * 4n;
+    // It stops well inside the run a later edit here can spread out.
+    const first = Math.max(index + Math.ceil(near / 2), gap - (limit - near));
+    for (let i = first; i < gap; i++) setRank(i, top - GAP * BigInt(gap - i));
+  }
+  if (room(index) >= 2n) return between(index);
+  if (space > 0n) {
+    const low = rankAt(from - 1);
+    for (let i = 0; i < count; i++)
+      setRank(from + i, low + space * BigInt(from + i < index ? i + 1 : i + 2));
+    return low + space * BigInt(index - from + 1);
+  }
+  // No room within the limit: the nearest place that has some, rather than refusing the edit.
+  for (let n = 1; ; n++)
+    for (const i of [index - n, index + n])
+      if (i >= 0 && i <= size && room(i) >= 2n) return between(i);
+}
 function optimistic(rows, m) {
   const key = identity(m),
     prior = rows.get(key),
@@ -151,10 +206,8 @@ function optimistic(rows, m) {
         : list.length;
     if (m.anchorId && index < 0) throw Error("ANCHOR_DELETED");
     if (m.anchorId && m.after) index++;
-    // Local-only ranks can be rebalanced without changing the immutable request.
-    const gap = 4294967296n;
-    // Rows already at their rank stay the same object, so callers can tell which
-    // rows this action really changed.
+    // Ranks are encrypted objects that sync, so an edit changes only the ones it needs. Rows it
+    // leaves alone stay the same object, so callers can tell which rows it really changed.
     const setRank = (i, value) => {
       const c = list[i],
         rank = String(value);
@@ -163,22 +216,12 @@ function optimistic(rows, m) {
       rows.set(identity(c), updated);
       list[i] = updated;
     };
-    const rankAt = (i) => BigInt(list[i].fields.sort_rank);
-    const rerank = () => list.forEach((c, i) => setRank(i, BigInt(i + 1) * gap));
-    if (m.entityType === "category" || m.entityType === "subtask") {
-      // Category and subtask ranks are encrypted objects that sync: rewriting them all on
-      // every move would let two devices' concurrent moves mix into an order neither chose.
-      // Rows without a rank (older clients) get one after the ranked rows; the rest stay,
-      // and all are re-ranked only when the neighbours leave no room.
-      list.forEach((c, i) => {
-        if (rankOf(c) === null) setRank(i, (i ? rankAt(i - 1) : 0n) + gap);
-      });
-      const low = index ? rankAt(index - 1) : 0n;
-      if (index < list.length && rankAt(index) - low < 2n) rerank();
-    } else rerank();
-    const before = index ? rankAt(index - 1) : 0n;
-    const after = index < list.length ? rankAt(index) : before + gap * 2n;
-    fields.sort_rank = String((before + after) / 2n);
+    // Rows without a rank (older clients) get one after the ranked rows.
+    list.forEach((c, i) => {
+      if (rankOf(c) === null)
+        setRank(i, (i ? BigInt(list[i - 1].fields.sort_rank) : 0n) + GAP);
+    });
+    fields.sort_rank = String(rankFor(list, index, setRank, m.maxRanked ?? MAX_RANKED));
   }
   rows.set(key, {
     entityType: m.entityType,

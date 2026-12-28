@@ -367,7 +367,16 @@ test('queued offline edits are pushed in order with one pull per group of receip
         objectId: `offline-${i}`,
         baseVersion: '0',
         deleted: false,
-        fields: [{ slot: 0, value: task({ title: `offline ${i}`, memo: '' }) }],
+        // Each its own task: two objects for one row would be merged (#117.5).
+        fields: [
+          {
+            slot: 0,
+            value: {
+              ...task({ title: `offline ${i}`, memo: '' }),
+              entityId: `offline-${i}`,
+            },
+          },
+        ],
       },
     ]);
   for (let i = 0; i < 5; i++)

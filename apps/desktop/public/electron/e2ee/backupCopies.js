@@ -22,7 +22,9 @@ function restoreCopies(replica,source,backupId){
    if(page.length<128)break;after=page.at(-1).id;
   }
   const rows=[],seen=new Set();
-  for(const {value} of objects.values()){
+  // A row can be there twice (two devices made it before they synced): the smallest object id is the
+  // one the app shows (applicationAdapter objects()).
+  for(const {value} of [...objects.values()].sort((a,b)=>a.id<b.id?-1:1)){
    if(value.deleted)continue;
    const row=value.fields?.length===1&&value.fields[0].slot===0?value.fields[0].value:null;
    // Only tasks, categories, subtasks and their relations are copied. Device names (#77) are
@@ -30,7 +32,7 @@ function restoreCopies(replica,source,backupId){
    // added are not copied either.
    if(row&&typeof row.entityType==="string"&&!["task","category","subtask","taskCategory"].includes(row.entityType)&&typeof row.entityId==="string"&&row.fields)continue;
    if(!row||!["task","category","subtask","taskCategory"].includes(row.entityType)||!row.fields||typeof row.entityId!=="string")throw Error("UNSUPPORTED_BACKUP_OBJECT");
-   const key=identity(row);if(seen.has(key))throw Error("BACKUP_ENTITY_COLLISION");seen.add(key);rows.push(row);
+   const key=identity(row);if(!seen.has(key)){seen.add(key);rows.push(row);}
   }
   const lists=entityLists({rows}),tasks=new Map(lists.tasks.map(row=>[row.tid,randomUUID()])),categories=new Map(lists.categories.map(row=>[row.cid,randomUUID()]));
   if(lists.subtasks.some(row=>!tasks.has(row.tid))||lists.relations.some(row=>!tasks.has(row.tid)||!categories.has(row.cid)))throw Error("BACKUP_DEPENDENCY_MISSING");

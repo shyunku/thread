@@ -169,7 +169,8 @@ class EncryptedSynchronizer {
    this.ready();
   };
   const touches=item=>unsettled.some(({record})=>record.body.operations.some(op=>item.value.changes.some(c=>c.objectId===op.objectId)));
-  for(const item of this.replica.pending()){
+  const queue=this.replica.pending();
+  for(const item of queue){
    this.ready();
    if(item.value.status==="conflict")continue;
    if(!this.replica.store.get("outbox",item.id))continue;
@@ -178,6 +179,12 @@ class EncryptedSynchronizer {
    try{record=await this.replica.prepare(item.id,await this.context());}
    catch(error){
     if(error.message==="WAITING_FOR_PREVIOUS_EDIT")continue;
+    // Only this device's queue changes, so it takes no new pull and is not one of the passes. What
+    // is queued again comes last, as its counter says.
+    if(error.message==="DRAFT_REQUEUE_REQUIRED"){
+     const ids=new Set(this.rebaseOrHold(item.id));
+     queue.push(...this.replica.pending().filter(row=>ids.has(row.id)));continue;
+    }
     if(error.message==="LOCAL_BASE_CONFLICT"){await flush();if(!canRebase)return false;this.rebaseOrHold(item.id);return true;}
     throw error;
    }
@@ -204,12 +211,14 @@ class EncryptedSynchronizer {
   await flush();
   return false;
  }
- // Falls back to manual review only when the draft cannot be rebased safely.
+ // Falls back to manual review only when the draft cannot be rebased safely. Returns the ids of
+ // the drafts it queued.
  rebaseOrHold(id,held=false){
-  try{this.replica.rebase(id);}
+  try{return this.replica.rebase(id).queued;}
   catch{
    if(held)this.replica.store.transaction(db=>{const draft=db.get("outbox",id);if(draft)db.put("outbox",id,{...draft,autoRebaseFailed:true});});
    else this.replica.preserveConflict(id);
+   return [];
   }
  }
 }
