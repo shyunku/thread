@@ -15,8 +15,9 @@ class VaultWorkspaceService{
    osAuth:require("./osAuth").createOSAuth({app,systemPreferences}),powerMonitor,
    getWindow:()=>this.group.windowService.mainWindow,getAccount:()=>this.group.userService.getCurrent(),
    notify:data=>{const w=this.group.windowService.mainWindow;if(w&&!w.isDestroyed())w.webContents.send("vault/status",null,{success:true,data});},
-   // Main's own record of the signed-in account (tokens kept by auth/registerAuthInfoSync).
-   signedIn:async uid=>{const db=await this.group.databaseService.getRootDatabaseContext();const [row]=await db.all("SELECT refresh_token FROM users WHERE uid = ?;",[uid]);return !!row?.refresh_token;}};
+   // Main's own record of the signed-in account (tokens kept by auth/registerAuthInfoSync). Without
+   // a uid: of any account, for AI apps (#117) that ask before the window has named one.
+   signedIn:async uid=>{const db=await this.group.databaseService.getRootDatabaseContext();const [row]=await(uid==null?db.all("SELECT refresh_token FROM users WHERE refresh_token <> '' LIMIT 1;",[]):db.all("SELECT refresh_token FROM users WHERE uid = ?;",[uid]));return !!row?.refresh_token;}};
  }
  reset(){
   this.generation++;this.group?.remindersService?.lock();const old=this.active;this.active=null;
@@ -35,7 +36,7 @@ class VaultWorkspaceService{
    const vault=this.vaultFor(uid);
    const entry={uid,vault,unlocked:false,abort:new AbortController()};
    entry.controller=createVaultController({vault,osAuth:d.osAuth,getWindow:d.getWindow,powerMonitor:d.powerMonitor,
-    clearRenderer:()=>{this.dropStartOpen();entry.unlocked=false;this.group?.remindersService?.lock();this.photos?.locked(entry);entry.verifiedAt=0;entry.abort.abort();entry.sync?.close();entry.sync=null;entry.connected=false;clearInterval(entry.poller);entry.poller=null;entry.events=null;entry.published=null;
+    clearRenderer:()=>{this.dropStartOpen();entry.unlocked=false;this.group?.remindersService?.lock();this.photos?.locked(entry);this.agent?.locked();entry.verifiedAt=0;entry.abort.abort();entry.sync?.close();entry.sync=null;entry.connected=false;clearInterval(entry.poller);entry.poller=null;entry.events=null;entry.published=null;
      // Signing out goes on to the login screen: no emptied lists or "locked" warning on the way.
      if(entry.applicationActive&&!entry.leaving&&d.getAccount()===uid){
       this.group?.ipcService.sender("sync-v2/state",null,true,{uid,tasks:[],categories:[],subtasks:[],relations:[]});
@@ -113,14 +114,19 @@ class VaultWorkspaceService{
  // window goes on to the login screen instead of asking for this account again.
  leaveAccount(){
   const entry=this.active;
-  if(entry){entry.leaving=true;this.leftAccount=entry.uid;this.applyWaiting();}
+  // AI apps (#117) first: a change of theirs that still waits is not one of the user's to save.
+  if(entry){entry.leaving=true;this.leftAccount=entry.uid;this.agent?.locked();this.applyWaiting();}
   // No account, no reminders: nobody could unlock them.
   try{this.reset();}finally{this.group?.remindersService?.clear?.();this.group?.userService?.setCurrent?.(null);}
  }
  // The app is about to end (quit, relaunch, an update). Changes made during a sync wait in memory for
  // up to 10 seconds; they go into the store now and are sent after the next start. Nothing of the
- // running sync may go on after this.
- saveBeforeExit(){try{this.applyWaiting();}catch{console.error("WAITING_CHANGES_NOT_SAVED");}}
+ // running sync may go on after this. AI apps (#117) hear that Thread closes before that, so nothing
+ // of theirs is among what is saved; every way out of the app comes through here.
+ saveBeforeExit(){
+  try{this.agent?.closing();}catch{console.error("AGENT_NOT_CLOSED");}
+  try{this.applyWaiting();}catch{console.error("WAITING_CHANGES_NOT_SAVED");}
+ }
  // Changes that wait for a running sync (applicationRouting's queue) go into the store now: the
  // window that would hear of their failure is leaving. The sync cannot go on after this, so its
  // engine never sees them inside a run; on disk it is a change made after a stopped sync.
@@ -250,6 +256,8 @@ class VaultWorkspaceService{
  photoService(){return this.photos||(this.photos=new (require("./photoService").PhotoService)(this));}
  // The quick add's AI mode (#114.5): 설정 > AI, the API keys of this account, the requests and the QR.
  aiService(){return this.ai||(this.ai=new (require("../ai/aiService").AiService)(this));}
+ // AI apps connected from outside (#117): 설정 > 앱 연결, the pipe to the helper program and what they changed.
+ agentService(){return this.agent||(this.agent=new (require("../agent/agentService").AgentService)(this,this.runtime().agent));}
  outboxReviews(request){return this.context().controller.use(store=>require("./outboxReview").outboxReviews(store,request));}
  outboxDetail(request){return this.context().controller.use(store=>require("./outboxReview").outboxDetail(store,request));}
  groupConflict(action,request){

@@ -42,6 +42,8 @@ class ServiceGroup {
     SessionConfigure(this.sessionService);
     IpcConfigure(this.ipcService);
     this.releaseAlertService.start();
+    // AI apps (#117), when the user turned them on; nothing waits for it. saveBeforeExit ends it.
+    void this.vaultWorkspaceService.agentService().start();
   }
 }
 

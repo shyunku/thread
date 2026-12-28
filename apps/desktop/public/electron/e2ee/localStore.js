@@ -1,7 +1,10 @@
 const fs = require("node:fs");
 const Database = require("better-sqlite3-multiple-ciphers");
 const { encode, decode, decodeStored } = require("./protocol");
-const BUCKETS = new Set(["confirmed", "visible", "outbox", "recovery", "search"]);
+// "agent" (#117): the connections of AI apps and the records of what they did (agent/agentVault.js).
+// This PC only: never in a backup (dataBackup.js has its own list), never synced. Versions before it
+// do not look at its rows.
+const BUCKETS = new Set(["confirmed", "visible", "outbox", "recovery", "search", "agent"]);
 const WRITE_LOG = 4096;
 class EncryptedStore {
   #db;
@@ -79,10 +82,20 @@ class EncryptedStore {
     return row ? decodeStored(Buffer.from(row.payload)) : null;
   }
   delete(bucket,id) { this.#ready(bucket).prepare("DELETE FROM records WHERE bucket=? AND id=?").run(bucket,id); this.#wrote(bucket, id); }
+  // The rows from `from` up to, not with, `to`, without reading them.
+  deleteRange(bucket, from, to) {
+    if (this.#ready(bucket).prepare("DELETE FROM records WHERE bucket=? AND id>=? AND id<?").run(bucket, from, to).changes) this.#wrote(bucket, null);
+  }
+  // listener.committed(): after every transaction that was kept, so nobody has read the rows before
+  // it. listener.closed(): when the store closes. A listener that fails breaks neither.
+  #listeners = new Set();
+  watch(listener) { this.#ready("visible"); this.#listeners.add(listener); }
+  #tell(event) { for (const listener of this.#listeners) try { listener[event]?.(); } catch {} }
   transaction(operation) {
-    const db = this.#ready("visible");
+    const db = this.#ready("visible"), outermost = !db.inTransaction;
+    let kept;
     try {
-      return db.transaction(() => {
+      kept = db.transaction(() => {
         const result = operation(this);
         if (result && typeof result.then === "function") throw Error("ASYNC_TRANSACTION_FORBIDDEN");
         return result;
@@ -91,13 +104,15 @@ class EncryptedStore {
       for (const bucket of BUCKETS) this.#wrote(bucket, null);
       throw error;
     }
+    if (outermost) this.#tell("committed");
+    return kept;
   }
   entries(bucket, after = "", limit = 100) {
     if (typeof after !== "string" || !Number.isInteger(limit) || limit < 1 || limit > 256) throw Error("INVALID_PAGE");
     return this.#ready(bucket).prepare("SELECT id,payload FROM records WHERE bucket=? AND id>? ORDER BY id LIMIT ?").all(bucket,after,limit)
       .map(row=>({id:row.id,value:decodeStored(Buffer.from(row.payload))}));
   }
-  close() { const db = this.#db; this.#db = null; require("@thread/e2ee/src/bucketCache").forgetBucketRows(this); db?.close(); }
+  close() { const db = this.#db; this.#db = null; require("@thread/e2ee/src/bucketCache").forgetBucketRows(this); this.#tell("closed"); this.#listeners.clear(); db?.close(); }
 }
 class VaultSession {
   #store = null;

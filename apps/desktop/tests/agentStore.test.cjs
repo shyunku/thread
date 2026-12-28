@@ -1,28 +1,20 @@
 const {test}=require("node:test"),assert=require("node:assert/strict");
-const {twoDevices}=require("./twoDevices.cjs"),{agent,connection,READS,clone}=require("./agentWorld.cjs");
-const {sendOrder}=require("@thread/e2ee/src/applicationAdapter"),{identity}=require("@thread/e2ee/src/model/optimistic"),{prepareSchedule}=require("@thread/e2ee/src/recurrence"),{createHash,randomBytes}=require("node:crypto");
-const p=require("../public/electron/e2ee/protocol");
+const {twoDevices}=require("./twoDevices.cjs"),{agent,connection,READS}=require("./agentWorld.cjs");
 
 // The rules on real encrypted stores of two devices (#117): rows out of the store, changed rows
-// into its queue, the record next to them, all in one transaction, as index.js asks for. commit()
-// stands in for the adapter's coming method, and the "recovery" bucket for the coming "agent" one.
-const mapKey=key=>"$application-object-"+createHash("sha256").update(key).digest("hex"),PLACE="agent/";
-function history(store){const all=[];for(let after=PLACE;;){const page=store.entries("recovery",after,256).filter(e=>e.id.startsWith(PLACE+"change/"));all.push(...page);if(page.length<256)break;after=page.at(-1).id;}return agent.fromRows(all.map(({id,value})=>({id:id.slice(PLACE.length),value})));}
+// into its queue (ApplicationAdapter.change), the record next to them, all in one transaction.
+// agentVault.test.cjs tests the same through AgentVault, on one device.
+const PLACE="change/";
+function history(store){const all=[];for(let after=PLACE;;){const page=store.entries("agent",after,256);all.push(...page);if(page.length<256)break;after=page.at(-1).id;}return agent.fromRows(all);}
 function commit(device,work){
- const {replica,store,app}=device;
- return store.transaction(db=>{
-  const objects=app.objects(),before=new Map([...objects].map(([key,item])=>[key,item.row])),done=work(before,history(store)),changes=[];
-  for(const [key,raw] of done.rows){
-   const old=objects.get(key);if(old&&raw===old.row)continue;
-   const row=clone(raw);prepareSchedule(row);
-   if(old&&p.encode(clone(old.row)).equals(p.encode(row)))continue;
-   assert.ok(old||!db.get("recovery",mapKey(key)),"an id is never made twice");
-   const objectId=old?.object.objectId||randomBytes(16).toString("hex"),deleted=row.operation==="delete";
-   db.put("recovery",mapKey(key),objectId);changes.push({row,change:{objectId,baseVersion:old?.object.version||"0",deleted,fields:deleted?[]:[{slot:0,value:row}]}});
-  }
-  if(changes.length)replica.enqueueSplit(sendOrder(changes));
-  // An undo writes the head again, the parts never change.
-  if(done.record)for(const {id,value} of done.stored??agent.toRows(done.record))db.put("recovery",PLACE+id,value);
+ const {store,app}=device;
+ return store.transaction(()=>{
+  const done=app.change((rows,db)=>{
+   const done=work(rows,history(store));
+   // An undo writes the head again, the parts never change.
+   if(done.record)for(const {id,value} of done.stored??agent.toRows(done.record))db.put("agent",id,value);
+   return done;
+  });
   if(done.fail)throw Error("STOP");
   return done;
  });

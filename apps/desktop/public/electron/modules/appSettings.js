@@ -27,6 +27,8 @@ const DEFAULTS = Object.freeze({
   aiModels: aiCatalog.DEFAULT_MODELS,
   aiConfirm: true,
   aiNoticeSeen: false,
+  // Whether AI apps on this PC may come in at all (#117). Changed only by setAgentAccess.
+  agentAccess: false,
   // Not here: the lock-screen skip at start (#111) is per account, a mark in its vault folder.
 });
 
@@ -97,7 +99,8 @@ function validModels(value) {
 function validatePatch(patch) {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) throw Error("INVALID_SETTINGS");
   const keys = Object.keys(patch);
-  if (!keys.length || keys.some((key) => !(key in DEFAULTS) || (key === "reminders" ? !validReminders(patch[key]) :
+  // agentAccess needs a check of the user first, which only agent/switch makes (setAgentAccess).
+  if (!keys.length || keys.includes("agentAccess") || keys.some((key) => !(key in DEFAULTS) || (key === "reminders" ? !validReminders(patch[key]) :
     key === "photoFolder" ? !validFolder(patch[key]) : key === "aiProvider" ? !aiCatalog.isProvider(patch[key]) :
     key === "aiModels" ? !validModels(patch[key]) : typeof patch[key] !== "boolean")))
     throw Error("INVALID_SETTINGS");
@@ -106,8 +109,11 @@ function validatePatch(patch) {
 
 function saveSettings(app, current, patch) {
   validatePatch(patch);
-  const next = sanitize({ ...current, ...patch, ...(patch.reminders && { reminders: { ...current?.reminders, ...patch.reminders } }),
+  return writeSettings(app, { ...current, ...patch, ...(patch.reminders && { reminders: { ...current?.reminders, ...patch.reminders } }),
     ...(patch.aiModels && { aiModels: { ...current?.aiModels, ...patch.aiModels } }) });
+}
+function writeSettings(app, value) {
+  const next = sanitize(value);
   const file = settingsFile(app);
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = file + ".tmp";
@@ -139,5 +145,11 @@ function updateSettings(patch) {
   current = saveSettings(boundApp, getSettings(), patch);
   return getSettings();
 }
+// The switch of 설정 > 앱 연결 (#117), for agentService.js alone.
+function setAgentAccess(on) {
+  if (!boundApp) throw Error("SETTINGS_NOT_READY");
+  current = writeSettings(boundApp, { ...getSettings(), agentAccess: on === true });
+  return getSettings();
+}
 
-module.exports = { DEFAULTS, loadSettings, saveSettings, sanitize, validatePatch, validFolder, initSettings, getSettings, updateSettings, restartRequired };
+module.exports = { DEFAULTS, loadSettings, saveSettings, sanitize, validatePatch, validFolder, initSettings, getSettings, updateSettings, setAgentAccess, restartRequired };

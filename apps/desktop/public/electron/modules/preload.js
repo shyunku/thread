@@ -93,6 +93,9 @@ const REQUEST_TOPICS = Object.freeze([
   "photo/settings", "photo/folder",
   // The quick add's AI mode (#114.5): main's aiService ACTIONS.
   "ai/settings", "ai/key", "ai/extract", "ai/cancel", "ai/transfer",
+  // AI apps connected from outside (#117): main's agentService ACTIONS.
+  "agent/state", "agent/verify", "agent/release", "agent/switch", "agent/connect", "agent/update", "agent/cut", "agent/activity",
+  "agent/undo", "agent/clear", "agent/answer",
   "release-alert/get",
   "release-alert/download",
   "release-alert/install",
@@ -113,6 +116,9 @@ const EVENT_TOPICS = Object.freeze([
   "sync-v2/state",
   "sync-v2/status",
   "photo/state",
+  "agent/state",
+  "agent/changes",
+  "agent/open",
   "release-alert/available",
   "release-alert/open",
   "reminder/open",

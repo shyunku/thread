@@ -71,6 +71,15 @@ module.exports = function (s) {
     const reply=await s.vaultWorkspaceService.aiService().request(action,args);
     if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
   });
+  // AI apps connected from outside (#117): main window only, answered to the asking window with
+  // {success, data} (data: a result or {code}). The same list as agentService ACTIONS and the
+  // preload's agent/* topics (tests/agentService.test.cjs).
+  for(const action of ["state","verify","release","switch","connect","update","cut","activity","undo","clear","answer"])s.register("agent/"+action,async(event,reqId,...args)=>{
+    const topic="agent/"+action;
+    if(event.sender!==s.windowService.mainWindow?.webContents){event.sender.send(topic,reqId,{success:false,data:{code:"IPC_FORBIDDEN"}});return;}
+    const reply=await s.vaultWorkspaceService.agentService().request(action,args);
+    if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
+  });
   for (const action of ["get", "download", "install", "update", "cancel"]) {
     const topic = "release-alert/" + action;
     s.register(topic, async (event, reqId) => {

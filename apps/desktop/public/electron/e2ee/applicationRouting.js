@@ -7,19 +7,30 @@ const reads={"task/getAllTaskList":"tasks","task/getAllSubtaskList":"subtasks","
 // pushes and settles outbox drafts across awaits, so a change must never land inside a run. Nothing
 // that holds the vault waits for a mutation, so the wait cannot deadlock; a queued change is applied
 // synchronously and the queue starts one sync after it drains.
-const MUTATION_WAIT=10000,MUTATION_POLL=25;
+// A change of an AI app (#117, changeForAgent) waits in the same queue, longer (AGENT_WAIT) and
+// behind every change of the user, those that come after it too. One that waits never makes a
+// change of the user wait: usersWait, not the length of the queue, says whether a new one must.
+const MUTATION_WAIT=10000,AGENT_WAIT=20000,MUTATION_POLL=25;
 function queueMutation(service,run){
  const queue=service.mutationQueue||(service.mutationQueue=[]);
  return new Promise((resolve,reject)=>{queue.push({run,resolve,reject,until:Date.now()+(service.mutationWait??MUTATION_WAIT)});scheduleDrain(service);});
 }
+const usersWait=service=>!!service.mutationQueue?.some(item=>!item.agent);
 function scheduleDrain(service){
  if(!service.mutationTimer)service.mutationTimer=setTimeout(()=>{service.mutationTimer=null;drainMutations(service);},MUTATION_POLL);
 }
 function drainMutations(service){
  const queue=service.mutationQueue||[];let applied=false;
- while(queue.length&&!service.busy){const item=queue.shift();try{const value=item.run();applied=true;item.resolve(value);}catch(error){item.reject(error);}}
- // Same wait for every item, so the oldest expires first.
- for(const now=Date.now();queue.length&&queue[0].until<=now;)queue.shift().reject(Error("VAULT_BUSY"));
+ while(queue.length&&!service.busy){
+  const item=queue.find(item=>!item.agent)||queue[0];queue.splice(queue.indexOf(item),1);
+  let value;try{value=(item.agent||item.run)();}catch(error){item.reject(error);continue;}
+  const changed=!item.agent||value.changed;applied=applied||changed;item.resolve(value);
+  // The next change of an AI app waits for the sync that sends this one.
+  if(item.agent&&changed)break;
+ }
+ // The waits differ, so any item can be the first to run out, whatever is in front of it.
+ const now=Date.now();
+ for(const item of queue.filter(item=>item.until<=now)){queue.splice(queue.indexOf(item),1);item.reject(Error("VAULT_BUSY"));}
  if(applied&&!service.busy)void service.syncEncrypted().catch(()=>{});
  if(queue.length)scheduleDrain(service);
 }
@@ -29,25 +40,67 @@ function applyMutation(service,entry,topic,reqId,args){
  service.group?.ipcService.sender(topic,reqId,true,result);
 }
 function applyOnly(service,entry,topic,args){
- if(service.active!==entry||entry.uid!==service.runtime().getAccount())throw Error("VAULT_SESSION_CHANGED");
- if(!entry.applicationActive)throw Error("VAULT_SESSION_CHANGED");
- const result=entry.controller.use(store=>{
-  const {EncryptedReplica}=require("./replica"),meta=store.get("confirmed","$sync-state");
-  if(!meta)throw Error("SYNC_REQUIRED");
-  return {syncV2Ack:true,clientChangeId:new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).mutate(topic,args)};
- });
+ const result=withAdapter(service,entry,adapter=>({syncV2Ack:true,clientChangeId:adapter.mutate(topic,args)}));
  publish(service,entry);
  return result;
+}
+// Runs work(adapter, store) on the open vault of this session.
+function withAdapter(service,entry,work){
+ if(service.active!==entry||entry.uid!==service.runtime().getAccount())throw Error("VAULT_SESSION_CHANGED");
+ if(!entry.applicationActive)throw Error("VAULT_SESSION_CHANGED");
+ return entry.controller.use(store=>{
+  const {EncryptedReplica}=require("./replica"),meta=store.get("confirmed","$sync-state");
+  if(!meta)throw Error("SYNC_REQUIRED");
+  return work(new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})),store);
+ });
 }
 // A change main makes itself (photos, #114: an upload finished, a sweep), on the same path and in
 // the same order as the renderer's: it waits while a vault action holds the vault. Resolves with
 // the change id, rejects with the model's error code. commit: what main notes about the change, in
 // the same turn as the change, so a lock right after it cannot come in between.
 function mutateInternal(service,entry,topic,args,commit){
- const run=()=>{const result=applyOnly(service,entry,topic,args);commit?.();return result;};
- if(service.busy||service.mutationQueue?.length)return queueMutation(service,run);
+ return runForUser(service,()=>{const result=applyOnly(service,entry,topic,args);commit?.();return result;});
+}
+// Runs an edit of the user in main, now or after what holds the vault and the edits before it.
+function runForUser(service,run){
+ if(service.busy||usersWait(service))return queueMutation(service,run);
  try{const result=run();void service.syncEncrypted().catch(()=>{});return Promise.resolve(result);}
  catch(error){return Promise.reject(error);}
+}
+// An edit on plain rows (ApplicationAdapter.change) of the user (undoing what an AI app did) or, as
+// changeForAgent, of an AI app: work(adapter, store) does all of it in one store transaction and
+// answers {changed, ...}. Once that is stored nothing may turn the answer into a failure, so a
+// failing publish is left to the next one, which the sync after it makes.
+function applyWork(service,entry,work){
+ const result=withAdapter(service,entry,work);
+ if(result.changed)try{publish(service,entry);}catch{}
+ return result;
+}
+const changeForUser=(service,entry,work)=>runForUser(service,()=>applyWork(service,entry,work));
+// It waits as the comment at the top says, one at a time: the next one starts after the sync that
+// sends this one. Rejects with VAULT_BUSY when the wait is over, AGENT_CANCELLED when `signal`
+// aborts before it starts, VAULT_LOCKED when the vault locks meanwhile, also if it is open again
+// by the time its turn comes.
+function changeForAgent(service,entry,work,{signal}={}){
+ const session=entry.abort.signal,agent=()=>{
+  if(session.aborted||service.active!==entry||entry.uid!==service.runtime().getAccount())throw Error("VAULT_LOCKED");
+  return applyWork(service,entry,work);
+ };
+ if(signal?.aborted)return Promise.reject(Error("AGENT_CANCELLED"));
+ if(!service.busy&&!service.mutationQueue?.length)try{
+  const result=agent();if(result.changed)void service.syncEncrypted().catch(()=>{});return Promise.resolve(result);
+ }catch(error){return Promise.reject(error);}
+ const queue=service.mutationQueue||(service.mutationQueue=[]);
+ return new Promise((resolve,reject)=>{
+  const leave=code=>()=>{const at=queue.indexOf(item);if(at>=0){queue.splice(at,1);item.reject(Error(code));}};
+  const cancelled=leave("AGENT_CANCELLED"),locked=leave("VAULT_LOCKED");
+  const end=settle=>value=>{signal?.removeEventListener("abort",cancelled);session.removeEventListener("abort",locked);settle(value);};
+  // run is what quitting and signing out call (workspaceService applyWaiting) to save what waits. A
+  // change of the user goes in then; this one never does: its caller hears that nothing was changed.
+  const item={agent,run:()=>{throw Error("VAULT_LOCKED");},resolve:end(resolve),reject:end(reject),until:Date.now()+(service.agentWait??AGENT_WAIT)};
+  signal?.addEventListener("abort",cancelled);session.addEventListener("abort",locked);
+  queue.push(item);scheduleDrain(service);
+ });
 }
 async function intercept(service,topic,reqId,args){
  const entry=service.active,ipc=service.group?.ipcService;
@@ -63,7 +116,7 @@ async function intercept(service,topic,reqId,args){
    // Photos named by id or quick-add stage (#114) become full entries in main.
    const prepared=service.photoService?.().prepare(entry,topic,args);
    const run=()=>{applyMutation(service,entry,topic,reqId,prepared?prepared.args:args);prepared?.commit();};
-   if(service.busy||service.mutationQueue?.length)await queueMutation(service,run);
+   if(service.busy||usersWait(service))await queueMutation(service,run);
    else{run();void service.syncEncrypted().catch(()=>{});}
    return true;
   }
@@ -107,6 +160,9 @@ function replicaStatus(entry){
 // Display-only, so a failure here must never break the sync that called it.
 function publishStatus(service,entry){
  if(service.active!==entry||!entry.applicationActive||entry.uid!==service.runtime().getAccount())return;
+ // A sync brings rows of other devices one change after the other, and publish sees only the last:
+ // a grant (#117) must fall away at any of them.
+ try{entry.controller.use(store=>require("../agent/agentVault").watchGrants(store));}catch{}
  try{
   const status=replicaStatus(entry);
   if(status)service.group?.ipcService.sender("sync-v2/status",null,true,statusOf(entry,status));
@@ -123,6 +179,8 @@ function publish(service,entry,{force=false}={}){
   return {store,revision,lists:new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).lists()};
  });
  if(next){
+  // AI apps (#117) first: a category that is not secret any more loses its grants. Never breaks a publish.
+  try{service.agentService?.().rowsChanged?.(entry);}catch{}
   service.group?.ipcService.sender("sync-v2/state",null,true,{uid:entry.uid,...rendererLists(service,entry,next.lists)});
   // Photos (#114) follow the lists: the copy folder, the upload queue. Never breaks a publish.
   try{service.photoService?.().observe(entry,next.lists);}catch{}
@@ -156,4 +214,4 @@ function ensureOwnName(service,entry){
   return !!queued;
  }catch{return false;}
 }
-module.exports={intercept,publish,publishStatus,ensureOwnName,mutateInternal};
+module.exports={intercept,publish,publishStatus,ensureOwnName,mutateInternal,withAdapter,changeForUser,changeForAgent};

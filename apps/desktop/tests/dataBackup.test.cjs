@@ -41,6 +41,24 @@ test("all buckets and pending originals export encrypted and restore only into a
  for(const name of fs.readdirSync(f.directory))assert.equal(fs.readFileSync(path.join(f.directory,name)).includes(Buffer.from(privateText)),false);
 });
 
+// #117: the connections and records of AI apps are about this PC. They stay out of a backup, which
+// restores as one without them, also in a version that does not know them.
+test("the rows of AI apps are not in a backup",async t=>{
+ const f=fixture(t),agent="SYNTHETIC_AGENT_ROW";
+ for(const id of ["connection/a","change/1","change/1/00","read/1","meta"])f.store.put("agent",id,{name:agent,title:privateText});
+ f.result=await backup.exportBackup({...f,scope});assert.equal(f.result.count,6);
+ const result=await restore(f);assert.equal(result.status,"REVIEW_REQUIRED");
+ const db=open(f);
+ try{
+  assert.deepEqual(db.entries("agent"),[]);
+  const entries=db.entries("recovery");assert.equal(entries.length,7);
+  assert.deepEqual([...new Set(entries.map(row=>row.value.bucket).filter(Boolean))].sort(),["confirmed","outbox","recovery","search","visible"]);
+  assert.ok(!JSON.stringify(entries).includes(agent));
+ }finally{db.close();}
+ // Making one takes nothing from the vault.
+ assert.equal(f.store.entries("agent").length,5);
+});
+
 test("wrong code and scope, corrupted data and missing final frame publish no recovery DB",async t=>{
  const f=await exported(t),original=fs.readFileSync(f.filename);
  await assert.rejects(restore(f,{code:backup.newBackupCode()}),/RESTORE_FAILED/);

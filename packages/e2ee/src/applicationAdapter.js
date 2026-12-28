@@ -92,62 +92,79 @@ class ApplicationAdapter{
    }
    else if(steps)for(const [step,stepArgs] of steps)optimistic(rows,{...command(step,stepArgs,{rows:[...rows.values()]}),localTime:now});
    else optimistic(rows,{...probe,localTime:now});
-   const changes=[];
-   for(const [key,raw] of rows){
-    const old=objects.get(key);
-    if(old&&raw===old.row&&!(raw.entityType==="task"&&raw.fields.repeat_period&&!raw.fields.repeat_start_at))continue;
-    const row=clean(raw);prepareSchedule(row);
-    if(old&&p.encode(clean(old.row)).equals(p.encode(row)))continue;
-    if(old&&!old.object&&row.operation==="delete")continue;
-    const mapKey=mapKeyOf(key);
-    const mapped=db.get("recovery",mapKey);
-    if(!old&&mapped)throw Error("ENTITY_RECREATE_REVIEW_REQUIRED");
-    const objectId=old?.object?.objectId||randomBytes(16).toString("hex");
-    db.put("recovery",mapKey,objectId);
-    changes.push({row,change:{objectId,baseVersion:old?.object?.version||"0",deleted:row.operation==="delete",
-     fields:row.operation==="delete"?[]:[{slot:0,value:row}]}});
-   }
-   if(!changes.length)return null;
-   // The other objects of a row that is there twice go first, in drafts of their own: with the row
-   // when it is deleted, or it would come back; else once the server has them all. Versions that
-   // refuse two equal rows can then open this account again.
-   const others=[];
-   for(const [key,{object,row,joined,others:list}] of objects){
-    const now=rows.get(key),gone=(list||[]).filter(other=>now?.operation==="delete"||(!other.pending&&db.get("confirmed",object.objectId)));
-    // Taken off by this edit: off in every one, those that cannot be removed yet too.
-    if(now!==row&&now?.entityType==="taskCategory"&&!now.fields.present)for(const other of list||[]){
-     const value=other.fields[0].value;
-     if(!gone.includes(other)&&value.fields.present)others.push({objectId:other.objectId,baseVersion:other.version,deleted:false,fields:[{slot:0,value:{...value,fields:{...value.fields,present:false,updated_at:now.fields.updated_at}}}]});
-    }
-    // What only another one says goes into the one that stays.
-    if(gone.length&&joined&&now===row)others.push({objectId:object.objectId,baseVersion:object.version,deleted:false,fields:[{slot:0,value:clean(row)}]});
-    for(const other of gone)others.push({objectId:other.objectId,baseVersion:other.version,deleted:true,fields:[]});
-   }
-   // A deleted secret category a task is still in is made again, unless this edit has changed it (then
-   // it is among the changes) or taken the last task out of it.
-   const there=[...rows.values()].filter(row=>{const old=objects.get(identity(row));return row.operation!=="delete"&&(!old||!!old.object||old.row!==row);});
-   for(const row of missingSecrets(there,key=>db.get("recovery",key))){
-    const objectId=randomBytes(16).toString("hex");db.put("recovery",mapKeyOf(identity(row)),objectId);
-    others.push({objectId,baseVersion:"0",deleted:false,fields:[{slot:0,value:clean(row)}]});
-   }
-   // So do rows without their task or category (leftoverRows): released versions stop on those too.
-   // Only when the server has deleted the missing one, not when it is still to come or its delete is
-   // still queued here. A deleted object no longer says what it was, so this device must have written
-   // the missing one, or else the row itself, which takes having both.
-   const written=row=>db.get("recovery",mapKeyOf(identity(row))),changed=new Set(changes.map(item=>item.change.objectId));
-   for(const [row,missing] of leftoverRows([...rows.values()])){
-    const object=objects.get(identity(row))?.object,id=written(missing);
-    if(object&&!object.pending&&!changed.has(object.objectId)&&(id?db.get("confirmed",id)?.deleted:written(row)))others.push({objectId:object.objectId,baseVersion:object.version,deleted:true,fields:[]});
-   }
-   if(others.length)this.replica.enqueueSplit(others);
-   // A structural edit over 100 rows is rejected atomically rather than partially queued. One
-   // that is too large in bytes (moving a task can rewrite others, long memos and all, for
-   // their ranks) is split like a composite.
-   if(!composite&&changes.length>100)throw Error("INVALID_DRAFT");
-   // A composite (a category on 100+ tasks, a copy with 100+ subtasks) may not fit one
-   // draft: enqueueSplit queues it as several, in order, in this same local transaction.
-   return this.replica.enqueueSplit(sendOrder(changes)).at(-1);
+   return this.queueRows(db,objects,rows,composite);
   });
+ }
+ // An edit the caller works out on plain rows (an AI app's change, agent/index.js). work(rows, db)
+ // gets the rows of objects() as a map of identity -> row, never to be changed in place, and answers
+ // {rows, ...} with the map after the edit, or no rows when there is nothing to queue. The difference
+ // is queued like that of a composite, in one transaction with whatever work stored through db.
+ // Returns what work answered.
+ change(work){
+  return this.replica.store.transaction(db=>{
+   const objects=this.objects(),done=work(new Map([...objects].map(([key,item])=>[key,item.row])),db);
+   if(done.rows)this.queueRows(db,objects,done.rows,true);
+   return done;
+  });
+ }
+ // Queues what differs between the objects and the rows an edit made of them, inside its
+ // transaction. composite: it may take several drafts.
+ queueRows(db,objects,rows,composite){
+  const changes=[];
+  for(const [key,raw] of rows){
+   const old=objects.get(key);
+   if(old&&raw===old.row&&!(raw.entityType==="task"&&raw.fields.repeat_period&&!raw.fields.repeat_start_at))continue;
+   const row=clean(raw);prepareSchedule(row);
+   if(old&&p.encode(clean(old.row)).equals(p.encode(row)))continue;
+   if(old&&!old.object&&row.operation==="delete")continue;
+   const mapKey=mapKeyOf(key);
+   const mapped=db.get("recovery",mapKey);
+   if(!old&&mapped)throw Error("ENTITY_RECREATE_REVIEW_REQUIRED");
+   const objectId=old?.object?.objectId||randomBytes(16).toString("hex");
+   db.put("recovery",mapKey,objectId);
+   changes.push({row,change:{objectId,baseVersion:old?.object?.version||"0",deleted:row.operation==="delete",
+    fields:row.operation==="delete"?[]:[{slot:0,value:row}]}});
+  }
+  if(!changes.length)return null;
+  // The other objects of a row that is there twice go first, in drafts of their own: with the row
+  // when it is deleted, or it would come back; else once the server has them all. Versions that
+  // refuse two equal rows can then open this account again.
+  const others=[];
+  for(const [key,{object,row,joined,others:list}] of objects){
+   const now=rows.get(key),gone=(list||[]).filter(other=>now?.operation==="delete"||(!other.pending&&db.get("confirmed",object.objectId)));
+   // Taken off by this edit: off in every one, those that cannot be removed yet too.
+   if(now!==row&&now?.entityType==="taskCategory"&&!now.fields.present)for(const other of list||[]){
+    const value=other.fields[0].value;
+    if(!gone.includes(other)&&value.fields.present)others.push({objectId:other.objectId,baseVersion:other.version,deleted:false,fields:[{slot:0,value:{...value,fields:{...value.fields,present:false,updated_at:now.fields.updated_at}}}]});
+   }
+   // What only another one says goes into the one that stays.
+   if(gone.length&&joined&&now===row)others.push({objectId:object.objectId,baseVersion:object.version,deleted:false,fields:[{slot:0,value:clean(row)}]});
+   for(const other of gone)others.push({objectId:other.objectId,baseVersion:other.version,deleted:true,fields:[]});
+  }
+  // A deleted secret category a task is still in is made again, unless this edit has changed it (then
+  // it is among the changes) or taken the last task out of it.
+  const there=[...rows.values()].filter(row=>{const old=objects.get(identity(row));return row.operation!=="delete"&&(!old||!!old.object||old.row!==row);});
+  for(const row of missingSecrets(there,key=>db.get("recovery",key))){
+   const objectId=randomBytes(16).toString("hex");db.put("recovery",mapKeyOf(identity(row)),objectId);
+   others.push({objectId,baseVersion:"0",deleted:false,fields:[{slot:0,value:clean(row)}]});
+  }
+  // So do rows without their task or category (leftoverRows): released versions stop on those too.
+  // Only when the server has deleted the missing one, not when it is still to come or its delete is
+  // still queued here. A deleted object no longer says what it was, so this device must have written
+  // the missing one, or else the row itself, which takes having both.
+  const written=row=>db.get("recovery",mapKeyOf(identity(row))),changed=new Set(changes.map(item=>item.change.objectId));
+  for(const [row,missing] of leftoverRows([...rows.values()])){
+   const object=objects.get(identity(row))?.object,id=written(missing);
+   if(object&&!object.pending&&!changed.has(object.objectId)&&(id?db.get("confirmed",id)?.deleted:written(row)))others.push({objectId:object.objectId,baseVersion:object.version,deleted:true,fields:[]});
+  }
+  if(others.length)this.replica.enqueueSplit(others);
+  // A structural edit over 100 rows is rejected atomically rather than partially queued. One
+  // that is too large in bytes (moving a task can rewrite others, long memos and all, for
+  // their ranks) is split like a composite.
+  if(!composite&&changes.length>100)throw Error("INVALID_DRAFT");
+  // A composite (a category on 100+ tasks, a copy with 100+ subtasks) may not fit one
+  // draft: enqueueSplit queues it as several, in order, in this same local transaction.
+  return this.replica.enqueueSplit(sendOrder(changes)).at(-1);
  }
 }
 module.exports={ApplicationAdapter,sendOrder,mutationTopics,compositeTopics};

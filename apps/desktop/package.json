@@ -23,6 +23,7 @@
   },
   "scripts": {
     "build:auth-helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-auth-helper.ps1",
+    "build:agent-helper": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-agent-helper.ps1",
     "start": "react-scripts start",
     "build": "react-scripts build",
     "test": "react-scripts test",
