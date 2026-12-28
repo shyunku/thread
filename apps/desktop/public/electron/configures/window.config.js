@@ -66,6 +66,7 @@ module.exports = function (s) {
         click: function () {
           s.mainWindow.close();
           app.quit();
+          s.ipcService?.vaultWorkspaceService?.saveBeforeExit();
           app.exit();
         },
       },

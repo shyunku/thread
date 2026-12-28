@@ -128,10 +128,11 @@ test("a conflict on the first draft of a split composite rebases the later draft
  for(let i=0;i<120;i++)app.mutate("task/addTask",[{tid:"t"+i,title:"T"+i,categories:["big"]}]);
  app.mutate("category/deleteCategoryInUse",["big"]);
  const [first,last]=replica.pending().slice(-2);
- // The later draft repeats one row of the first, so it waits for it and joins its rebase.
- assert.ok(last.value.changes.some(change=>first.value.changes.some(other=>other.objectId===change.objectId)));
+ // Both are parts of one edit, so the later one waits for the first and joins its rebase.
+ assert.ok(first.value.split);assert.equal(last.value.split,first.value.split);
  replica.rebase(first.id);
- const drafts=replica.pending().slice(-2).map(row=>row.value.changes);
+ const parts=replica.pending().slice(-2),drafts=parts.map(row=>row.value.changes);
+ assert.equal(parts[0].value.split,first.value.split);assert.equal(parts[1].value.split,first.value.split);
  assert.equal(drafts[0].some(change=>change.deleted),false);
  assert.equal(drafts[0].length,100);
  assert.equal(drafts[1].at(-1).deleted,true);

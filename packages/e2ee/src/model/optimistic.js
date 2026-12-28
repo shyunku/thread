@@ -168,7 +168,8 @@ function optimistic(rows, m) {
         (c) =>
           c.entityType === "taskCategory" &&
           c.entityId === m.entityId &&
-          c.fields.present
+          c.fields.present &&
+          live(task(c.parentId))
       )
     )
       throw Error("CATEGORY_IN_USE");

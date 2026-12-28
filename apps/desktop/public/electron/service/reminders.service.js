@@ -35,11 +35,18 @@ class RemindersService {
     this.locked = false;
     this.replan();
   }
-  // The vault locked (screen lock, suspend, 잠그기) or the account changed.
+  // The vault locked (screen lock, suspend, 잠그기).
   lock() {
     this.lists = null;
     this.locked = true;
     this.plan = this.plan.map((item) => ({ ...item, title: null }));
+    this.arm();
+  }
+  // The account left this PC: there is nothing to remind of any more.
+  clear() {
+    this.lists = null;
+    this.locked = true;
+    this.plan = [];
     this.arm();
   }
   setTimeFormat(value) {

@@ -1,4 +1,5 @@
 const p=require("./protocol"),{createHash}=require("node:crypto");
+const {dropDraft}=require("./replica");
 function collect(replica){
  const pending=replica.pending(),objects=new Map(),hash=createHash("sha256"),store=replica.store;
  const meta=store.get("confirmed","$sync-state"),authority=store.get("recovery","$last-sync-authority");
@@ -25,11 +26,10 @@ function review(replica){
   reason:tooLarge?"GROUP_LIMIT":!state.retired?"ROTATION_AND_SYNC_REQUIRED":null,
   items:[...state.objects].slice(0,100).map(([id,value])=>({id,local:preview(value.local),current:preview(value.current)}))};
 }
+// Throws when the lists cannot be read from the store.
 function validateApplication(store){
  const {ApplicationAdapter}=require("./applicationAdapter"),{EncryptedReplica}=require("./replica"),meta=store.get("confirmed","$sync-state");
- const lists=new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).lists();
- const tasks=new Set(lists.tasks.map(row=>row.tid)),categories=new Set(lists.categories.map(row=>row.cid));
- if(lists.subtasks.some(row=>!tasks.has(row.tid))||lists.relations.some(row=>!tasks.has(row.tid)||!categories.has(row.cid)))throw Error("DEPENDENCY_REVIEW_REQUIRED");
+ new ApplicationAdapter(new EncryptedReplica(store,meta.scope,{initialize:false})).lists();
 }
 function resolve(replica,{expectedRevision,choice,confirmed}={}){
  if(confirmed!==true||typeof expectedRevision!=="string"||!/^[a-f0-9]{64}$/.test(expectedRevision)||!["local","current"].includes(choice))throw Error("INVALID_GROUP_RESOLUTION");
@@ -40,13 +40,14 @@ function resolve(replica,{expectedRevision,choice,confirmed}={}){
   if(state.revision!==expectedRevision)throw Error("REVIEW_CHANGED");
   if(!state.pending.length||state.objects.size>100)throw Error("GROUP_LIMIT");
   if(!state.retired)throw Error("ROTATION_AND_SYNC_REQUIRED");
-  for(const row of state.pending){db.put("recovery",name+"-"+row.id,row.value);db.delete("outbox",row.id);}
+  for(const row of state.pending){db.put("recovery",name+"-"+row.id,row.value);dropDraft(db,row.id,row.value);}
   const changes=[];
   for(const [id,{local,current}] of state.objects){
    if(current)db.put("visible",id,{...current,pending:false});else db.delete("visible",id);
-   if(choice==="local"&&!(local.deleted&&(!current||current.deleted)))changes.push({...local,baseVersion:current?.version??"0"});
+   if(choice==="local"&&!(local.deleted&&(!current||current.deleted)))changes.push({row:(local.deleted?current:local).fields[0].value,change:{...local,baseVersion:current?.version??"0"}});
   }
-  const newId=changes.length?replica.enqueue(changes):null;
+  // In parts when it is too large for one draft, in the order an edit is queued in.
+  const newId=changes.length?replica.enqueueSplit(require("./applicationAdapter").sendOrder(changes)).at(-1):null;
   validateApplication(db);
   const result={phase:newId?"QUEUED":"CURRENT_SELECTED",newId,archived:state.pending.length};
   db.put("recovery",name,{choice,result});return result;

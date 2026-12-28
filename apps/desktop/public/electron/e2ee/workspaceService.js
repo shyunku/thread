@@ -114,8 +114,13 @@ class VaultWorkspaceService{
  leaveAccount(){
   const entry=this.active;
   if(entry){entry.leaving=true;this.leftAccount=entry.uid;this.applyWaiting();}
-  try{this.reset();}finally{this.group?.userService?.setCurrent?.(null);}
+  // No account, no reminders: nobody could unlock them.
+  try{this.reset();}finally{this.group?.remindersService?.clear?.();this.group?.userService?.setCurrent?.(null);}
  }
+ // The app is about to end (quit, relaunch, an update). Changes made during a sync wait in memory for
+ // up to 10 seconds; they go into the store now and are sent after the next start. Nothing of the
+ // running sync may go on after this.
+ saveBeforeExit(){try{this.applyWaiting();}catch{console.error("WAITING_CHANGES_NOT_SAVED");}}
  // Changes that wait for a running sync (applicationRouting's queue) go into the store now: the
  // window that would hear of their failure is leaving. The sync cannot go on after this, so its
  // engine never sees them inside a run; on disk it is a change made after a stopped sync.

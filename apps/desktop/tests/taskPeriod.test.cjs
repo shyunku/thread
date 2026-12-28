@@ -132,7 +132,7 @@ test("completing a repeating period moves the start with the due; the done copy 
  app.mutate("task/addTask",[{tid:"w",title:"Weekly",due_date:due,start_offset:3*DAY+2*H,repeat_period:"week",alert_end:"off"}]);
  const generation=task(app,"w").recurrence_generation;
  app.mutate("task/updateTaskDone",["w",true]);
- const next=task(app,"w"),copy=task(app,occurrenceID("fixture","w",generation,"task"));
+ const next=task(app,"w"),copy=task(app,occurrenceID("fixture","w",generation,"task",due));
  assert.equal(next.due_date,due+7*DAY);
  assert.equal(next.due_date-next.start_offset,due+7*DAY-3*DAY-2*H);
  assert.deepEqual([next.alert_end,next.done],["off",false]);

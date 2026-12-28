@@ -18,9 +18,12 @@ function nextDue(start,due,period,now){
  }
  throw Error("RECURRENCE_RANGE");
 }
-function occurrenceID(accountId,taskId,generation,child){
+// Names the rows a completion makes, so that two devices completing the same occurrence before they
+// sync make the same row. The generation counts changes, not days: devices that did different things
+// reach one number for different days, so the day (its due) is part of the name (#117.5).
+function occurrenceID(accountId,taskId,generation,child,due){
  // Match Go json.Marshal string escaping and uuid.NameSpaceOID.
- const text=JSON.stringify([accountId,taskId,generation,child]).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
+ const text=JSON.stringify([accountId,taskId,generation,child,...(due===undefined?[]:[due])]).replace(/[<>&\u2028\u2029]/g,c=>"\\u"+c.charCodeAt(0).toString(16).padStart(4,"0"));
  return v5(text,"6ba7b812-9dad-11d1-80b4-00c04fd430c8");
 }
 function prepareSchedule(row){
@@ -38,17 +41,22 @@ function completeRecurring(rows,action,accountId,now){
  if(typeof generation!=="string"||!/^(0|[1-9][0-9]*)$/.test(generation)||BigInt(generation)>=MAX_GENERATION||action.generation!==generation)throw Error("STALE_OCCURRENCE");
  prepareSchedule(task);
  const due=nextDue(f.repeat_start_at,f.due_date,f.repeat_period,now),delta=due-f.due_date;
- const cloneId=occurrenceID(accountId,task.entityId,generation,"task");
+ const occurrence=child=>occurrenceID(accountId,task.entityId,generation,child,f.due_date),cloneId=occurrence("task");
+ // Another device's copy of this occurrence can have arrived while this device's own changes to the
+ // task still wait for a sync. It is the copy: only the task moves on.
+ const copied=!!rows.get(identity({entityType:"task",entityId:cloneId}));
  const children=[...rows.values()].filter(row=>row.parentId===task.entityId&&row.entityType==="subtask"&&row.operation!=="delete"&&row.fields.deleted_at==null);
- const categories=[...rows.values()].filter(row=>row.parentId===task.entityId&&row.entityType==="taskCategory"&&row.fields.present).map(row=>row.entityId);
+ // Another device can have deleted one of its categories (entities.js leftoverRows).
+ const categories=[...rows.values()].filter(row=>row.parentId===task.entityId&&row.entityType==="taskCategory"&&row.fields.present&&
+  rows.has(identity({entityType:"category",entityId:row.entityId}))).map(row=>row.entityId);
  for(const child of children)if(child.fields.due_date)timestamp(child.fields.due_date+delta,true);
  // The copy goes just before the task. Making room there may change only as many rows (the task
  // among them) as the 100 of one edit leave beside the copy, its relations and both sets of subtasks.
  const maxRanked=Math.max(0,Math.min(80,99-categories.length-2*children.length));
- optimistic(rows,{entityType:"task",entityId:cloneId,operation:"create",localTime:now,anchorId:task.entityId,after:false,maxRanked,categoryIds:categories,
+ if(!copied)optimistic(rows,{entityType:"task",entityId:cloneId,operation:"create",localTime:now,anchorId:task.entityId,after:false,maxRanked,categoryIds:categories,
   changes:{...f,done:true,done_at:now,repeat_period:"",repeat_start_at:0,recurrence_generation:"0"}});
  for(const child of children){
-  optimistic(rows,{entityType:"subtask",entityId:occurrenceID(accountId,task.entityId,generation,"subtask:"+child.entityId),parentId:cloneId,operation:"create",localTime:now,changes:{...child.fields}});
+  if(!copied)optimistic(rows,{entityType:"subtask",entityId:occurrence("subtask:"+child.entityId),parentId:cloneId,operation:"create",localTime:now,changes:{...child.fields}});
   optimistic(rows,{entityType:"subtask",entityId:child.entityId,parentId:task.entityId,operation:"patch",localTime:now,
    changes:{done:false,done_at:0,due_date:child.fields.due_date?child.fields.due_date+delta:0}});
  }

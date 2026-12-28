@@ -83,7 +83,7 @@ test("duplicate and restore carry photos; a recurring completion's copy lists th
  const due=Date.parse("2026-12-01T14:59:00Z");
  app.mutate("task/addTask",[{tid:"r",title:"R",due_date:due,repeat_period:"day",photos:[photo(3)]}]);
  app.mutate("task/updateTaskDone",["r",true]);
- const clone=task(app,occurrenceID("fixture","r","0","task"));
+ const clone=task(app,occurrenceID("fixture","r","0","task",due));
  assert.equal(clone.done,true);
  assert.deepEqual(clone.photos,[photo(3)]);
  assert.deepEqual(task(app,"r").photos,[photo(3)]);

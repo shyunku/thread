@@ -23,5 +23,6 @@ test("PC timezone and daylight saving do not change the legacy UTC recurrence",(
 test("occurrence identifiers match the Go golden value and separate accounts/generations",()=>{
  assert.equal(occurrenceID("fixture","task","0","task"),"772a1eb2-b5b4-5cc3-99c8-fe97b9447e29");
  assert.notEqual(occurrenceID("fixture","task","1","task"),occurrenceID("fixture","task","0","task"));
+ assert.notEqual(occurrenceID("fixture","task","0","task",1),occurrenceID("fixture","task","0","task",2));
  assert.notEqual(occurrenceID("other","task","0","task"),occurrenceID("fixture","task","0","task"));
 });

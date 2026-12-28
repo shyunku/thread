@@ -153,7 +153,7 @@ test("task/undoRecurringCompletion deletes the done copy and puts the due date a
  app.mutate("task/updateSubtaskDone",["w","s2",true,1234]);
  const generation=task(app,"w").recurrence_generation;
  app.mutate("task/updateTaskDone",["w",true]);
- const copyId=occurrenceID("fixture","w",generation,"task");
+ const copyId=occurrenceID("fixture","w",generation,"task",due);
  assert.ok(task(app,copyId));
  assert.equal(task(app,"w").due_date,due+7*DAY);
  assert.deepEqual(subtaskRows(app,"w").map(s=>s.done),[false,false]);

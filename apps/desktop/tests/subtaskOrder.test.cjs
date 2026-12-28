@@ -108,7 +108,7 @@ test("subtasks without sort_rank (older clients) keep created_at order and are r
  rows.set(identity(late),{operation:"upsert",version:"1",...late});
  assert.deepEqual(listed(rows,"t1"),["old3","old1","old2","late"]);
  // Same tie-break with equal created_at: the id.
- const same=rowMap([sub("b","t1",{created_at:1}),sub("a","t1",{created_at:1})]);
+ const same=rowMap([{entityType:"task",entityId:"t1",fields:{title:"t1",sort_rank:"1"}},sub("b","t1",{created_at:1}),sub("a","t1",{created_at:1})]);
  assert.deepEqual(listed(same,"t1"),["a","b"]);
 });
 

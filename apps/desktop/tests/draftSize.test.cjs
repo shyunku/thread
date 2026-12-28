@@ -44,10 +44,11 @@ const edit=(n,value,baseVersion="1")=>({objectId:oid(n),baseVersion,deleted:fals
 const removal=(n,baseVersion="1")=>({objectId:oid(n),baseVersion,deleted:true,fields:[]});
 const drafts=f=>f.replica.pending().map(item=>item.value.changes);
 const keptBases=f=>f.store.entries("recovery","",256).filter(item=>item.id.startsWith("$draft-bases-"));
-// Each later draft repeats a row of the draft before it, on that draft's result.
-function linked(list){
- for(let i=1;i<list.length;i++)
-  assert.ok(list[i].some(next=>list[i-1].some(old=>old.objectId===next.objectId&&BigInt(next.baseVersion)===BigInt(old.baseVersion)+1n)),"draft "+i+" follows the one before");
+// Everything queued is one edit: its drafts share an id, which keeps them in order, and no object is in two of them.
+function linked(f){
+ const split=f.replica.pending().map(item=>item.value.split),objects=drafts(f).flat().map(change=>change.objectId);
+ assert.ok(split.length>1);assert.match(split[0],/^[a-f0-9]{32}$/);assert.equal(new Set(split).size,1);
+ assert.equal(new Set(objects).size,objects.length);
 }
 
 test("moving a task among many with long memos can be sent (one structural edit, not a composite)",async t=>{
@@ -72,7 +73,7 @@ test("a composite over many long rows is split by size and reaches the server",a
   for(let i=0;i<count;i++)f.app.mutate("task/createSubtask",[{sid:"s"+i,title:MEMO+i,created_at:i+1},"src"]);
   await f.engine.run();
   f.app.mutate("task/duplicateTask",["src",{tid:"copy"}]);
-  linked(drafts(f));
+  linked(f);
   const status=await f.engine.run();
   assert.deepEqual([status.pending,status.conflicts],[0,0],count+" subtasks");
   assert.deepEqual(f.app.lists().subtasks.filter(item=>item.tid==="copy").map(item=>item.title),Array.from({length:count},(_,i)=>MEMO+i));
@@ -86,10 +87,10 @@ test("deleting a category with its tasks counts the versions kept for a conflict
  await f.engine.run();
  f.app.mutate("category/deleteCategoryWithTasks",["diary"]);
  const list=drafts(f),all=list.flat();
- assert.ok(list.length>1);linked(list);
+ linked(f);
  // The category goes last; each task goes in one draft with its relation (splitOrder.test.cjs).
  assert.equal(all.at(-1).deleted,true);
- assert.ok(list.every((changes,i)=>changes.filter(change=>change.deleted).length===changes.filter(change=>!change.deleted).length-(i?1:0)+(i===list.length-1?1:0)));
+ assert.ok(list.every((changes,i)=>changes.filter(change=>change.deleted).length===changes.filter(change=>!change.deleted).length+(i===list.length-1?1:0)));
  assert.equal(all.filter(change=>change.deleted).length,count+1);
  const status=await f.engine.run();
  assert.deepEqual([status.pending,status.conflicts],[0,0]);
@@ -100,7 +101,7 @@ test("the split measures encoded bytes: Korean rows take three times the room of
  const parts=async memo=>{
   const f=await fixture(t);seed(f,Array.from({length:60},(_,n)=>row(n,{memo})));
   const ids=f.replica.enqueueSplit(Array.from({length:60},(_,n)=>edit(n,row(n,{memo,done:true}))));
-  assert.equal(ids.length,f.replica.pending().length);linked(drafts(f));
+  assert.equal(ids.length,f.replica.pending().length);linked(f);
   // Every signed draft keeps its bases in its row, with room for the marks of a review.
   const push=f.transport.push;
   f.transport.push=async record=>{
@@ -115,15 +116,14 @@ test("the split measures encoded bytes: Korean rows take three times the room of
  assert.equal(korean,6);assert.equal(ascii,2);
 });
 
-test("small edits stay in one draft; 100 changes stay the limit; the smallest row is the one repeated",async t=>{
+test("small edits stay in one draft; 100 changes stay the limit",async t=>{
  const small=(n,fields)=>row(n,{memo:n===70?"":"a short memo",...fields}),all=Array.from({length:130},(_,n)=>small(n));
  const f=await fixture(t);seed(f,all);
  assert.equal(f.replica.enqueueSplit(Array.from({length:100},(_,n)=>edit(n,small(n,{done:true})))).length,1);
  const g=await fixture(t);seed(g,all);
  g.replica.enqueueSplit([...Array.from({length:129},(_,n)=>edit(n+1,small(n+1,{done:true}))),removal(0)]);
  const [first,second]=drafts(g);
- assert.equal(first.length,100);assert.equal(second.length,31);
- assert.deepEqual([second[0].objectId,second[0].baseVersion],[oid(70),"2"]);
+ assert.equal(first.length,100);assert.equal(second.length,30);linked(g);
  assert.equal(first.some(change=>change.deleted),false);assert.equal(second.at(-1).deleted,true);
 });
 
@@ -193,12 +193,11 @@ test("one row over a third of the limit is sent with its base kept apart, and st
 
 test("a huge row inside a split edit goes in a draft of its own",async t=>{
  const f=await fixture(t),huge="가".repeat(130000);
- seed(f,Array.from({length:25},(_,n)=>row(n,n===12?{memo:huge}:n===3?{memo:""}:{})));
- f.replica.enqueueSplit(Array.from({length:25},(_,n)=>edit(n,row(n,{done:true,...(n===12?{memo:huge}:n===3?{memo:""}:{})}))));
+ seed(f,Array.from({length:25},(_,n)=>row(n,n===12?{memo:huge}:{})));
+ f.replica.enqueueSplit(Array.from({length:25},(_,n)=>edit(n,row(n,{done:true,...(n===12?{memo:huge}:{})}))));
  const list=drafts(f),alone=list.findIndex(changes=>changes.some(change=>change.objectId===oid(12)));
  assert.equal(list[alone].length,1);
- // The drafts around it keep following each other through the smallest row.
- assert.equal(list[alone+1][0].objectId,oid(3));linked(list.filter((_,i)=>i!==alone));
+ linked(f);
  assert.deepEqual(await f.engine.run().then(s=>[s.pending,s.conflicts]),[0,0]);
  for(let n=0;n<25;n++)assert.equal(f.store.get("confirmed",oid(n)).fields[0].value.fields.done,true);
 });
@@ -269,8 +268,10 @@ test("re-encryption of tasks with long memos does not block the sync",async t=>{
  for(let n=0;n<15;n++)f.app.mutate("task/addTask",[{tid:"t"+n,title:"T"+n,memo:MEMO}]);
  await f.engine.run();
  const authority=()=>f.store.put("recovery","$last-sync-authority",{epoch:"1",keyGeneration:1,cursor:f.replica.cursor(),head:f.context.state.head});
- authority();job.execute(f.replica,"start",{confirmed:true});job.advance(f.replica);
- assert.deepEqual(await f.engine.run().then(s=>[s.pending,s.conflicts]),[0,0]);
- authority();job.advance(f.replica);
+ authority();job.execute(f.replica,"start",{confirmed:true});
+ for(let i=0;i<3;i++){ // two batches, and the end
+  job.advance(f.replica);
+  assert.deepEqual(await f.engine.run().then(s=>[s.pending,s.conflicts]),[0,0]);authority();
+ }
  assert.equal(job.execute(f.replica,"status").phase,"DONE");
 });

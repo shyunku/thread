@@ -22,3 +22,16 @@ test("v2 rows reuse UI models, order, dates, secret/color and parent relationshi
  expect(view.taskMap.a.categories.c).toBe(true);
  expect(fromSyncV2View({tasks:[],categories:[],subtasks:[],relations:[]}).taskMap.a).toBeUndefined();
 });
+
+// One device deletes a task or a category while another still adds to it (#117.5). These rows threw,
+// and the list on screen never changed again.
+test("a subtask or category on a task whose task or category is gone is left out", () => {
+ const view=fromSyncV2View({
+  tasks:[{tid:"a",title:"A",next:null}],categories:[{cid:"c",title:"C"}],
+  subtasks:[{tid:"gone",sid:"x",title:"X"},{tid:"a",sid:"s",title:"S"}],
+  relations:[{tid:"gone",cid:"c"},{tid:"a",cid:"gone"},{tid:"a",cid:"c"}],
+ });
+ expect(Object.keys(view.taskMap)).toEqual(["a"]);
+ expect(Object.keys(view.taskMap.a.subtasks)).toEqual(["s"]);
+ expect(view.taskMap.a.categories).toEqual({c:true});
+});

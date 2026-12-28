@@ -57,6 +57,22 @@ const compositeTopics = new Set([
   "category/deleteCategoryWithTasks",
 ]);
 const liveRow = (c) => c && c.operation !== "delete" && c.fields.deleted_at == null;
+// Rows without their task or category: one device deletes it while another, offline, still adds a
+// subtask to that task or puts the category on a task. The server sees unrelated objects and takes
+// both. A deleted object stays deleted, so no list shows them. Map of row -> what it misses.
+function leftoverRows(rows) {
+  const live = { task: new Set(), category: new Set() },
+    missing = new Map();
+  for (const r of rows) if (liveRow(r)) live[r.entityType]?.add(r.entityId);
+  for (const r of rows) {
+    const relation = r.entityType === "taskCategory" && r.fields.present;
+    if (!liveRow(r) || (r.entityType !== "subtask" && !relation)) continue;
+    if (!live.task.has(r.parentId)) missing.set(r, { entityType: "task", entityId: r.parentId });
+    else if (relation && !live.category.has(r.entityId))
+      missing.set(r, { entityType: "category", entityId: r.entityId });
+  }
+  return missing;
+}
 function command(topic, args, view) {
   const [a, b, c, d, e] = args;
   const make = (kind, id, op, changes, parent) => ({
@@ -543,9 +559,9 @@ function expand(topic, args, view, now = Date.now(), context = {}) {
       const g = row.fields.recurrence_generation;
       if (typeof g !== "string" || !/^[1-9][0-9]*$/.test(g)) throw Error("STALE_OCCURRENCE");
       const generation = String(BigInt(g) - 1n),
-        occurrence = (child) => occurrenceID(context.accountId, a, generation, child);
-      const copy = findRow(view, "task", occurrence("task")),
-        due = restoreTime(b?.due_date);
+        due = restoreTime(b?.due_date),
+        occurrence = (child) => occurrenceID(context.accountId, a, generation, child, due);
+      const copy = findRow(view, "task", occurrence("task"));
       if (!liveRow(copy) || !due || copy.fields.due_date !== due) throw Error("STALE_OCCURRENCE");
       const steps = [
         ["task/deleteTask", [copy.entityId]],
@@ -572,7 +588,8 @@ function expand(topic, args, view, now = Date.now(), context = {}) {
             (r) =>
               r.entityType === "taskCategory" &&
               r.entityId === a &&
-              r.fields.present
+              r.fields.present &&
+              liveRow(findRow(view, "task", r.parentId))
           )
           .map((r) => ["task/deleteTaskCategory", [r.parentId, a]]),
         ["category/deleteCategory", [a]],
@@ -605,9 +622,8 @@ function expand(topic, args, view, now = Date.now(), context = {}) {
   }
 }
 function entityLists(view) {
-  const rows = view.rows.filter(
-    (c) => c.operation !== "delete" && c.fields.deleted_at == null
-  );
+  const leftover = leftoverRows(view.rows);
+  const rows = view.rows.filter((c) => liveRow(c) && !leftover.has(c));
   const tasks = rows
     .filter((c) => c.entityType === "task")
     .sort((a, b) =>
@@ -642,4 +658,4 @@ function entityLists(view) {
     deviceNames: deviceNames.namesFromRows(rows),
   };
 }
-module.exports = {command, expand, entityLists, mutationTopics, compositeTopics};
+module.exports = {command, expand, entityLists, leftoverRows, mutationTopics, compositeTopics};

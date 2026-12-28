@@ -33,15 +33,25 @@ function execute(replica,action,input={}){
   if(!job||!["READY","WAITING","PAUSED"].includes(job.phase))throw Error("REENCRYPTION_NOT_STARTED");
   if(current.keyGeneration!==job.generation||current.epoch!==job.epoch)throw Error("KEY_GENERATION_CHANGED");
   if(job.pending){
-   if(!job.verified)throw Error("REENCRYPTION_RECEIPT_REQUIRED");
-   job={...job,phase:"READY",after:job.next,count:job.count+job.batchCount,pending:null,verified:false};
+   if(job.verified)job={...job,after:job.next,count:job.count+job.batchCount};
+   // Gone without a receipt: another device changed a row of the batch first, and the rebase dropped
+   // the unchanged rewrites. The same batch is taken again.
+   else if(db.get("outbox",job.pending))throw Error("REENCRYPTION_RECEIPT_REQUIRED");
+   job={...job,phase:"READY",pending:null,verified:false};
   }
   if(replica.pending().length)throw Error("LOCAL_PENDING_CONFLICT");
-  const page=db.entries("confirmed",job.after,100).filter(row=>row.id!=="$sync-state");
-  if(!page.length){db.put("recovery",KEY,{...job,phase:"DONE"});return status(db);}
-  const changes=page.map(({value})=>({objectId:value.objectId,baseVersion:value.version,deleted:value.deleted,fields:value.deleted?[]:value.fields}));
+  // Deleted objects have nothing to encrypt, and the server takes no write on them.
+  let live=[];
+  for(let after=job.after;!live.length;){
+   const page=db.entries("confirmed",after,100);
+   if(!page.length){db.put("recovery",KEY,{...job,phase:"DONE"});return status(db);}
+   live=page.filter(row=>row.id!=="$sync-state"&&!row.value.deleted);after=page.at(-1).id;
+  }
+  // As many as one draft holds; the next batch starts after the last one taken.
+  let changes=live.map(({value})=>({objectId:value.objectId,baseVersion:value.version,deleted:false,fields:value.fields}));
+  changes=changes.slice(0,replica.fitting(changes));
   const draft=replica.enqueue(changes);
-  db.put("recovery",KEY,{...job,phase:"WAITING",pending:draft,next:page.at(-1).id,batchCount:page.length,verified:false});
+  db.put("recovery",KEY,{...job,phase:"WAITING",pending:draft,next:live[changes.length-1].id,batchCount:changes.length,verified:false});
   return status(db);
  });
 }

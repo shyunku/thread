@@ -11,6 +11,7 @@ import {
 } from '@/core/workspace/workspace';
 import { SyncService } from '@/core/sync/syncService';
 import { adapterFor } from '@/core/app/setup';
+import { buildModel } from '@/core/model/view';
 import { createTestDatabases } from '../jest/testDatabases';
 import { fakeKeychain } from '../jest/fakeKeychain';
 import { createFakeThreadServer } from '../jest/fakeThreadServer';
@@ -144,4 +145,39 @@ test('both phones completing the same occurrence and adding the same category ke
   expect(b.tasks().map(t => t.tid)).toEqual(['daily', 'plain']);
   expect(b.lists().relations).toEqual([]);
   expect(b.lists()).toEqual(a.lists());
+});
+
+// One phone deletes a task or a category while the other, offline, adds a subtask to that task or puts
+// the category on a task: the added row stays without its task or category (entities leftoverRows).
+test('rows left without their task or category show nowhere and hold up no edit', async () => {
+  const { a, b } = await twoPhones();
+  for (const cid of ['c', 'k'])
+    a.edit('category/createCategory', [{ cid, title: cid }]);
+  a.edit('task/addTask', [{ tid: 'gone', title: 'gone' }]);
+  a.edit('task/addTask', [
+    { tid: 'daily', title: 'daily', due_date: due, repeat_period: 'day' },
+  ]);
+  await settle(a, b);
+
+  a.edit('task/deleteTask', ['gone']);
+  a.edit('category/deleteCategory', ['c']);
+  b.edit('task/createSubtask', [{ sid: 's', title: 'sub' }, 'gone']);
+  b.edit('task/addTaskCategory', ['gone', 'k']);
+  b.edit('task/addTaskCategory', ['daily', 'c']);
+  await settle(a, b);
+  expect(b.lists()).toEqual(a.lists());
+  expect(a.lists()).toMatchObject({ subtasks: [], relations: [] });
+  const model = buildModel(a.lists());
+  expect(model.tasks.map(t => [t.tid, t.categories])).toEqual([['daily', []]]);
+
+  // The categories screen deletes "k" (only the deleted task has it), and "daily" is completed.
+  a.edit('category/deleteCategory', ['k']);
+  a.edit('task/updateTaskDone', ['daily', true]);
+  await settle(a, b);
+  expect(b.lists()).toEqual(a.lists());
+  expect(b.tasks().map(t => [t.title, t.done])).toEqual([
+    ['daily', true],
+    ['daily', false],
+  ]);
+  expect(b.lists().categories).toEqual([]);
 });

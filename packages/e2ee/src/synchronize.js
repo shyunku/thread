@@ -151,7 +151,7 @@ class EncryptedSynchronizer {
  // Returns true when a draft was rebased and the caller should pull and push again.
  async pushPending(canRebase){
   if(canRebase){
-   const held=this.replica.pending().filter(row=>row.value.status==="conflict"&&row.value.reviewReason==="OBJECT_CONFLICT"&&!row.value.autoRebaseFailed);
+   const held=this.replica.pending().filter(row=>row.value.status==="conflict"&&["OBJECT_CONFLICT","STALE_SIGNED_REQUEST"].includes(row.value.reviewReason)&&!row.value.autoRebaseFailed);
    for(const row of held)this.rebaseOrHold(row.id,true);
    if(held.length)return true;
   }
@@ -168,7 +168,7 @@ class EncryptedSynchronizer {
    for(const {record,receipt} of group)if(this.replica.store.get("outbox",record.body.mutationId))await this.settle(record,receipt);
    this.ready();
   };
-  const touches=item=>unsettled.some(({record})=>record.body.operations.some(op=>item.value.changes.some(c=>c.objectId===op.objectId)));
+  const touches=item=>unsettled.some(({record,split})=>(!!split&&split===item.value.split)||record.body.operations.some(op=>item.value.changes.some(c=>c.objectId===op.objectId)));
   const queue=this.replica.pending();
   for(const item of queue){
    this.ready();
@@ -195,18 +195,17 @@ class EncryptedSynchronizer {
     this.ready();
     // The server checks the mutation ID before object versions, so OBJECT_CONFLICT means
     // this request was not accepted and a rebased request cannot duplicate it.
-    if(error.message==="OBJECT_CONFLICT"){await flush();if(!canRebase)return false;this.rebaseOrHold(item.id);return true;}
-    // Retry exact bytes first: an accepted old request returns its original receipt.
-    // A stale rejection is NOT proof of non-acceptance; retain it for review.
-    if(error.message==="SYNC_CHECKPOINT_CONFLICT"&&record.body.epoch===this.epoch&&
-     (record.body.membershipRevision<this.history.current.revision||record.body.keyGeneration<this.history.current.keyGeneration)){
-     this.replica.preserveConflict(item.id,"STALE_SIGNED_REQUEST");continue;
-    }
+    // So does a stale request: signed before a device was added or the key changed, it can never be
+    // accepted any more, and the server looks for its receipt before it answers so (sync.go Push).
+    const stale=error.message==="SYNC_CHECKPOINT_CONFLICT"&&record.body.epoch===this.epoch&&
+     (record.body.membershipRevision<this.history.current.revision||record.body.keyGeneration<this.history.current.keyGeneration);
+    // The other device's change is pulled first, so one rebase is enough.
+    if(error.message==="OBJECT_CONFLICT"||stale){await flush();if(!canRebase)return false;await this.pull();this.rebaseOrHold(item.id);return true;}
     // Unknown network/authority outcomes retain the exact signed bytes.
     throw error;
    }
    sync.verifyReceipt(record,receipt);
-   unsettled.push({record,receipt});
+   unsettled.push({record,receipt,split:item.value.split});
   }
   await flush();
   return false;

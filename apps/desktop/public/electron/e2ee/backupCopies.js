@@ -3,17 +3,19 @@ const {ApplicationAdapter}=require("./applicationAdapter");
 const {entityLists}=require("@thread/e2ee/src/model/entities");
 const {identity}=require("@thread/e2ee/src/model/optimistic");
 const {validPhotos}=require("@thread/e2ee/src/model/photos");
+const {PREFIX:SECRET,missingSecrets}=require("@thread/e2ee/src/secretCategories");
 function restoreCopies(replica,source,backupId){
  return replica.store.transaction(db=>{
   const marker="$restored-backup-copies-"+backupId,prior=db.get("recovery",marker);
   if(prior)return prior;
   // Only the record rows: photo parts (schema 2, #114) sort after them and are read by id.
-  const objects=new Map();let after="backup-record-",ended=false;
+  const objects=new Map(),secrets=new Map();let after="backup-record-",ended=false;
   for(;!ended;){
    const page=source.entries("recovery",after,128);
    for(const row of page){
     const value=row.value;
     if(!row.id.startsWith("backup-record-")){ended=true;break;}
+    if(value.bucket==="recovery"&&value.id.startsWith(SECRET))secrets.set(value.id,value.value);
     if(!["confirmed","visible"].includes(value.bucket)||value.id.startsWith("$"))continue;
     const old=objects.get(value.id);
     if(!old||value.bucket==="visible")objects.set(value.id,value);
@@ -34,8 +36,8 @@ function restoreCopies(replica,source,backupId){
    if(!row||!["task","category","subtask","taskCategory"].includes(row.entityType)||!row.fields||typeof row.entityId!=="string")throw Error("UNSUPPORTED_BACKUP_OBJECT");
    const key=identity(row);if(!seen.has(key)){seen.add(key);rows.push(row);}
   }
+  rows.push(...missingSecrets(rows,key=>secrets.get(key)));
   const lists=entityLists({rows}),tasks=new Map(lists.tasks.map(row=>[row.tid,randomUUID()])),categories=new Map(lists.categories.map(row=>[row.cid,randomUUID()]));
-  if(lists.subtasks.some(row=>!tasks.has(row.tid))||lists.relations.some(row=>!tasks.has(row.tid)||!categories.has(row.cid)))throw Error("BACKUP_DEPENDENCY_MISSING");
   const app=new ApplicationAdapter(replica);
   for(const row of lists.categories)app.mutate("category/createCategory",[{...row,cid:categories.get(row.cid)}]);
   // Photos (#114) come along as listed (a broken entry is left out); their blobs are put back in

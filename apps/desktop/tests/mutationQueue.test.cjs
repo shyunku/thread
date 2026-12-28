@@ -135,3 +135,32 @@ test("a change arriving after the vault frees up waits behind the queued ones",{
  assert.equal(w.tasks().find(task=>task.tid==="q").title,"two");
  await w.settle();
 });
+
+test("what waits for a running sync is in the store when the app exits, and is sent after the next start",{timeout:20000},async t=>{
+ const w=await workspace(t),{s,deps}=w,push=deps.transport.push;
+ await s.interceptApplication("task/addTask","a",[{tid:"a",title:"A"}]);await w.settle();
+ // The connection stalls: the sync that starts now gets no answer before the app ends.
+ let drop;deps.transport.push=()=>new Promise((_,reject)=>{drop=()=>reject(Error("SESSION_CLOSED"));});
+ await s.interceptApplication("task/addTask","b",[{tid:"b",title:"B"}]);
+ const waiting=[s.interceptApplication("task/addTask","c",[{tid:"c",title:"typed meanwhile"}]),s.interceptApplication("task/updateTaskMemo","m",["a","memo"])];
+ await wait(60);assert.equal(s.mutationQueue.length,2);assert.equal(w.pending(),1);
+ s.saveBeforeExit();
+ // Synchronously: nothing runs after app.exit().
+ assert.deepEqual(w.tasks().map(task=>[task.title,task.memo]),[["A","memo"],["B",""],["typed meanwhile",""]]);
+ assert.equal(w.pending(),3);assert.equal(s.mutationQueue.length,0);
+ await Promise.all(waiting);
+ // Nothing waiting, or a locked vault: no error on the way out.
+ s.saveBeforeExit();deps.transport.push=push;s.reset();drop();await w.settle();s.saveBeforeExit();
+ assert.deepEqual(await s.bootstrap("fixture"),{mode:"LOCKED"});await s.unlock("os");assert.deepEqual(await s.bootstrap("fixture"),{mode:"E2EE"});
+ // The window asks for a sync when it opens.
+ await s.interceptApplication("sync-v2/retry","open",[]);await w.settle();assert.equal(w.pending(),0);
+ assert.deepEqual(w.tasks().map(task=>task.title),["A","B","typed meanwhile"]);
+});
+test("every way the app ends saves them first",()=>{
+ const read=file=>fs.readFileSync(path.join(__dirname,"../public/electron",file),"utf8").replace(/\r\n/g,"\n");
+ for(const file of ["configures/ipc.config.js","configures/window.config.js","service/releaseAlert.service.js"]){
+  const lines=read(file).split("\n"),at=lines.flatMap((line,i)=>/\bapp\.exit\(/.test(line)&&!/^\s*\/\//.test(line)?[i]:[]);
+  assert.ok(at.length);for(const i of at)assert.match(lines[i-1],/saveBeforeExit\(\)/,file+":"+(i+1));
+ }
+ assert.match(read("core/main.js"),/app\.on\("will-quit", \(\) => serviceGroup\.vaultWorkspaceService\?\.saveBeforeExit\(\)\)/);
+});

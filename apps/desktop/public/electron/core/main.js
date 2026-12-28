@@ -92,6 +92,9 @@ app.on("ready", async () => {
   }
 });
 
+// After every window has closed: what they saved while closing is included.
+app.on("will-quit", () => serviceGroup.vaultWorkspaceService?.saveBeforeExit());
+
 app.on("browser-window-created", (e, window) => {
   const mainWindow = serviceGroup.windowService.mainWindow;
   if (mainWindow == null || window.id === mainWindow.id) return;

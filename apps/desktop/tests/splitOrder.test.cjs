@@ -30,10 +30,11 @@ for(const [name,count,memo,subtasks] of [["60 tasks",60,"",1],["40 tasks with lo
   }
   await f.settle();
   f.a.edit("category/deleteCategoryWithTasks","secret");
-  const parts=f.a.replica.pending().map(item=>item.value.changes);
+  const drafts=f.a.replica.pending().map(item=>item.value),parts=drafts.map(item=>item.changes);
   assert.ok(parts.length>1);assert.equal(parts.flat().filter(change=>change.deleted).length,count*(1+subtasks)+1);
-  // Each later part waits for the one before it: it repeats one of its rows.
-  parts.slice(1).forEach((part,i)=>assert.ok(part.some(next=>parts[i].some(old=>old.objectId===next.objectId)),"part "+(i+2)));
+  // Each later part waits for the ones before it (replica.prepare): they are one edit, and no row is sent twice.
+  assert.ok(drafts[0].split);assert.ok(drafts.every(item=>item.split===drafts[0].split));
+  assert.equal(new Set(parts.flat().map(change=>change.objectId)).size,parts.flat().length);
   const seen=await watched(f);
   assert.equal(seen.length,parts.length);
   seen.forEach((lists,i)=>{

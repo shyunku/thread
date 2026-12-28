@@ -386,19 +386,20 @@ async function advanceMembership(f){
  await f.engine.history.append(record);
  f.transport.membership=async()=>({head:{vaultId:"vault",revision:1,digest:f.engine.history.current.head},genesis:p.encode(f.genesis).toString("base64"),records:[],next:1,more:false});
 }
-test("stale rejected signed bytes are preserved while independent edits continue",async t=>{
- const f=await engineFixture(t),id=f.replica.enqueue(changes),record=await f.replica.prepare(id,f.context),original=f.store.get("outbox",id);
- f.replica.enqueue([{...changes[0],baseVersion:"1"}]);
- f.replica.enqueue([{...changes[0],objectId:"independent"}]);
- await advanceMembership(f);const push=f.transport.push;let retries=0;
- f.transport.push=async value=>{if(value.body.mutationId===id){retries++;assert.deepEqual(value,record);throw Error("SYNC_CHECKPOINT_CONFLICT");}return push(value);};
- assert.deepEqual(await f.engine.run(),{cursor:"1",pending:2,conflicts:1});
- assert.deepEqual(f.store.get("recovery",id),original);
- assert.equal(f.store.get("outbox",id).reviewReason,"STALE_SIGNED_REQUEST");
- assert.equal(f.store.get("visible","task").pending,true);
- await f.engine.run();assert.equal(retries,1);
- f.replica.preserveConflict(id);assert.deepEqual(f.store.get("recovery",id),original);
- const reopened=f.reopen();assert.equal(reopened.pending()[0].value.reviewReason,"STALE_SIGNED_REQUEST");
+// Signed before a device was added, the server can never accept it any more (it looks for the receipt
+// first, so its answer means that it has not): the edit is signed again instead of being held (#117.5).
+for(const held of [false,true])test("a request the membership has moved past is sent again once, with the edits after it"+(held?", also one an older version holds":""),async t=>{
+ const value=(title,version)=>({objectId:"task",baseVersion:version,deleted:false,fields:[{slot:0,value:{entityType:"task",entityId:"t",fields:{title}}}]});
+ const f=await engineFixture(t),id=f.replica.enqueue([value("one","0")]),record=await f.replica.prepare(id,f.context);
+ f.replica.enqueue([value("two","1")]);
+ f.replica.enqueue([{...value("other","0"),objectId:"independent"}]);
+ await advanceMembership(f);const push=f.transport.push;let refused=0;
+ f.transport.push=async sent=>{if(sent.body.mutationId===id){refused++;assert.deepEqual(sent,record);throw Error("SYNC_CHECKPOINT_CONFLICT");}assert.equal(sent.body.membershipRevision,1);return push(sent);};
+ if(held)f.replica.preserveConflict(id,"STALE_SIGNED_REQUEST");
+ assert.deepEqual(await f.engine.run(),{cursor:"3",pending:0,conflicts:0});
+ assert.equal(refused,held?0:1);
+ assert.equal(f.store.get("confirmed","task").fields[0].value.fields.title,"two");
+ assert.ok(f.store.get("confirmed","independent"));
 });
 test("checkpoint failure without verified newer membership does not reclassify pending",async t=>{
  const f=await engineFixture(t),id=f.replica.enqueue(changes);await f.replica.prepare(id,f.context);

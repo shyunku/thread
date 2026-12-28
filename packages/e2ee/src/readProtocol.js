@@ -43,13 +43,29 @@ class MembershipHistory {
   return this.current;
  }
 }
+// Opened records a snapshot keeps for its next objects, and their size in all.
+const OPENED=256,OPENED_BYTES=16*1024*1024;
 class SnapshotVerifier {
  constructor({snapshot,history,epoch,minimumSeq="0",keyForGeneration,stage}){
   check(snapshot&&id(epoch)&&snapshot.epoch===epoch&&typeof snapshot.id==="string"&&snapshot.id.length===36);
   check(/^[a-f0-9]{64}$/.test(snapshot.digest)&&snapshot.membershipHead===history.current.head,"SNAPSHOT_HEAD_MISMATCH");
   check(Number.isSafeInteger(snapshot.count)&&snapshot.count>=0&&snapshot.count<=1000000&&sync.decimal(snapshot.seq)>=sync.decimal(minimumSeq),"SNAPSHOT_ROLLBACK");
   this.snapshot=snapshot;this.history=history;this.epoch=epoch;this.keyForGeneration=keyForGeneration;this.stage=stage;
+  this.opened=new Map();this.openedBytes=0;
   this.hash=createHash("sha256");this.count=0;this.last="";this.ended=false;this.counters=new Map();
+ }
+ // Verified and decrypted once: a record can hold up to 100 of the objects (a re-encryption batch, a
+ // large edit) and the server sends it with each of them. The same bytes give the same result.
+ async open(raw,digest){
+  const known=this.opened.get(digest);if(known)return known;
+  const record=p.decode(raw),state=this.history.at(record.body.membershipRevision);
+  const key=await this.keyForGeneration(record.body.keyGeneration);
+  const item={record,size:raw.length,objects:await sync.decryptBatch(record,{state,epoch:this.epoch,key,lastCounter:"0"})};
+  if(item.objects.length>1){
+   this.opened.set(digest,item);this.openedBytes+=item.size;
+   for(const [old,{size}] of this.opened){if(this.opened.size<=OPENED&&this.openedBytes<=OPENED_BYTES)break;this.opened.delete(old);this.openedBytes-=size;}
+  }
+  return item;
  }
  async addPage(page){
   check(!this.ended&&page&&Array.isArray(page.objects)&&page.objects.length<=32&&typeof page.more==="boolean");
@@ -57,13 +73,11 @@ class SnapshotVerifier {
   for(const object of page.objects){
    check(id(object.objectId)&&object.objectId>this.last&&Number.isSafeInteger(object.operationIndex)&&object.operationIndex>=0,"SNAPSHOT_ORDER");
    const raw=fromWire(object.record);bytes+=raw.length;check(bytes<=4*p.MAX_BYTES,"SNAPSHOT_PAGE_SIZE");
-   const record=p.decode(raw),state=this.history.at(record.body.membershipRevision);
-   const key=await this.keyForGeneration(record.body.keyGeneration);
-   const objects=await sync.decryptBatch(record,{state,epoch:this.epoch,key,lastCounter:"0"});
+   const digest=createHash("sha256").update(raw).digest(),{record,objects}=await this.open(raw,digest.toString("hex"));
    const value=objects[object.operationIndex];
    check(value&&value.objectId===object.objectId&&value.version===object.version&&value.deleted===object.deleted,"SNAPSHOT_PROVENANCE");
    check(sync.decimal(object.seq,true)<=sync.decimal(this.snapshot.seq),"SNAPSHOT_SEQUENCE");
-   this.hash.update(p.encode([object.objectId,object.version,object.seq,object.deleted,object.operationIndex,createHash("sha256").update(raw).digest()]));
+   this.hash.update(p.encode([object.objectId,object.version,object.seq,object.deleted,object.operationIndex,digest]));
    const counter=sync.decimal(record.body.counter,true),prior=this.counters.get(record.body.deviceId)||0n;
    this.counters.set(record.body.deviceId,counter>prior?counter:prior);
    await this.stage(value);

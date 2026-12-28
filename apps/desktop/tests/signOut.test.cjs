@@ -203,7 +203,7 @@ test("a photo deleted while a sync runs, then a sign-out: the answer is a succes
  assert.deepEqual(store.unreferenced().map(rec=>[rec.blobId,rec.purge]).sort(),[[photo.full,true],[photo.preview,true]]);
 });
 
-test("what the window kept unlocked ends as in any lock: photos, the AI request, reminder titles",{timeout:20000},async t=>{
+test("what the window kept unlocked ends as in any lock: photos, the AI request, the reminders",{timeout:20000},async t=>{
  const f=await opened(t),s=f.service,entry=s.active;
  await f.add("due","Private title",{due_date:new Date(Date.now()+7200000).setMinutes(30)});await f.settle();
  assert.equal(f.reminders.locked,false);assert.ok(f.reminders.plan.some(item=>item.title==="Private title"));
@@ -215,7 +215,8 @@ test("what the window kept unlocked ends as in any lock: photos, the AI request,
  assert.throws(()=>photos.current(),/VAULT_LOCKED/);
  assert.equal(run.controller.signal.aborted,true);
  assert.equal(s.aiService().view().locked,true);assert.throws(()=>s.aiService().current(),/VAULT_LOCKED/);
- assert.ok(f.reminders.plan.length>0);assert.ok(f.reminders.plan.every(item=>item.title===null));
+ // No account is left to unlock for.
+ assert.deepEqual(f.reminders.plan,[]);assert.equal(f.reminders.timer,null);
 });
 
 test("the tokens cannot be removed: the vault is locked all the same and the window is sent to the lock screen",{timeout:20000},async t=>{

@@ -7,7 +7,7 @@ const {occurrenceID}=require("@thread/e2ee/src/recurrence"),{identity}=require("
 // so the server sees two objects for one row; every list on both devices then failed with
 // CANONICAL_ID_COLLISION and every edit was refused. Synthetic vaults, keys and server only.
 const DAY=86400000,due=Date.parse("2026-10-21T14:59:00Z");
-const copyId=occurrenceID("fixture","d","0","task");
+const copyId=occurrenceID("fixture","d","0","task",due);
 const onlyOnce=device=>{const keys=device.confirmed().map(item=>identity(item.row));assert.equal(new Set(keys).size,keys.length,"one object for each row");};
 const same=f=>assert.deepEqual(f.a.lists(),f.b.lists());
 async function daily(t){
@@ -153,4 +153,111 @@ test("a backup made while a row is there twice can be restored",async t=>{
  const lists=target.a.lists();
  // The same one of the two as the app shows.
  assert.deepEqual([lists.tasks.map(task=>task.title),lists.categories.map(item=>item.title),lists.relations.length],[["T shown"],["C shown"],1]);
+});
+
+// Review of the rules above (#117.5): devices that did different things before they sync.
+const DUE=n=>due+n*DAY,done=f=>f.a.lists().tasks.filter(task=>task.done).map(task=>[(task.due_date-due)/DAY,task.memo]).sort((x,y)=>x[0]-y[0]),open=f=>f.a.lists().tasks.filter(task=>task.repeat_period).map(task=>(task.due_date-due)/DAY);
+const complete=(device,times=1)=>{for(let i=0;i<times;i++)device.edit("task/updateTaskDone","d",true);},takeBack=(device,n)=>device.edit("task/undoRecurringCompletion","d",{due_date:DUE(n)});
+const copyOf=(device,n)=>device.lists().tasks.find(task=>task.done&&task.due_date===DUE(n)).tid;
+
+test("a completion taken back offline leaves the other device's days alone when the task is past them",async t=>{
+ for(const first of ["a","b"]){
+  const f=await daily(t);
+  complete(f.b,2);
+  complete(f.a);f.a.edit("task/updateSubtaskDone","d","s2",true);takeBack(f.a,0);
+  await f.settle(...(first==="a"?[f.a,f.b,f.a]:[f.b,f.a,f.b]));same(f);onlyOnce(f.a);
+  assert.deepEqual([done(f).map(([n])=>n),open(f)],[[0,1],[2]],first+" first");
+  // The copies have their subtasks and category.
+  for(const n of [0,1])assert.equal(f.a.lists().subtasks.filter(item=>item.tid===copyOf(f.a,n)).length,2);
+ }
+});
+
+test("a completion the server already has is not taken back once the other device has gone on",async t=>{
+ const f=await daily(t);complete(f.a);await f.settle();
+ complete(f.b);await f.settle(f.b);takeBack(f.a,0);
+ await f.settle(f.a,f.b,f.a);same(f);
+ assert.deepEqual([done(f).map(([n])=>n),open(f)],[[0,1],[2]]);
+ // With nothing in between it is.
+ takeBack(f.b,1);f.a.edit("task/updateTaskTitle","d","renamed");await f.settle(f.a,f.b,f.a);same(f);
+ assert.deepEqual([done(f).map(([n])=>n),open(f)],[[0],[1]]);
+});
+
+test("two completions taken back apart: every day is open or done, whichever arrives first",async t=>{
+ for(const first of ["a","b"]){
+  const f=await daily(t);complete(f.a);await f.settle();
+  complete(f.b);await f.settle(f.b);
+  // b takes back day 1 while a, not knowing of it, takes back day 0.
+  takeBack(f.b,1);takeBack(f.a,0);
+  await f.settle(...(first==="a"?[f.a,f.b,f.a]:[f.b,f.a,f.b]));same(f);
+  // a first: the task has gone on to day 2 there, so day 0 stays done and b opens day 1.
+  assert.deepEqual([done(f).map(([n])=>n),open(f)],first==="a"?[[0],[1]]:[[],[0]],first+" first");
+ }
+});
+
+test("different days of a repeating task stay different rows, with what was written in each",async t=>{
+ for(const order of ["ab","ba"]){
+  const f=await daily(t),[first,second]=order==="ab"?[f.a,f.b]:[f.b,f.a];
+  // Both reach the same number of changes to the task: one by moving its due date, one by completing.
+  f.a.edit("task/updateTaskDueDate","d",DUE(5));complete(f.a);
+  complete(f.b,2);f.b.edit("task/updateTaskMemo",copyOf(f.b,1),"note");
+  await f.settle(first,second,first);same(f);onlyOnce(f.a);
+  assert.deepEqual(done(f),[[0,"memo"],[1,"note"],[5,"memo"]]);
+ }
+ // Only completions and one undo.
+ const f=await daily(t);complete(f.a);await f.settle();
+ complete(f.a,2);takeBack(f.b,0);complete(f.b,3);
+ await f.settle(f.a,f.b,f.a);same(f);
+ assert.deepEqual([...new Set(done(f).map(([n])=>n))],[0,1,2]);assert.deepEqual(open(f),[3]);
+});
+
+test("a day the other device has completed can be completed here before this device's own changes are through",async t=>{
+ const f=await daily(t);f.a.edit("task/addTask",{tid:"z",title:"other"});await f.settle();complete(f.a);await f.settle(f.a);
+ // The change to the other task goes first and does not get out, so the second one still waits.
+ f.b.edit("task/updateTaskTitle","z","earlier");f.b.edit("task/updateTaskTitle","d","mine");f.server.onPush=()=>{throw Error("SYNC_UNAVAILABLE");};
+ await assert.rejects(f.b.sync(),/SYNC_UNAVAILABLE/);f.server.onPush=null;
+ const days=()=>f.b.lists().tasks.filter(task=>task.tid!=="z").map(task=>[task.done,(task.due_date-due)/DAY]);
+ assert.deepEqual(days(),[[true,0],[false,0]]);complete(f.b);
+ assert.deepEqual(days(),[[true,0],[false,1]],"no second copy");
+ await f.settle(f.b,f.a,f.b);same(f);onlyOnce(f.a);
+ assert.deepEqual([done(f).map(([n])=>n),open(f),f.a.lists().tasks.find(task=>task.tid==="d").title],[[0],[1],"mine"]);
+});
+
+test("a category taken off after the other device's was received stays off",async t=>{
+ for(let i=0;i<6;i++){
+  const f=await twoDevices(t);
+  f.a.edit("category/createCategory",{cid:"c",title:"C"});f.a.edit("task/addTask",{tid:"z",title:"Z"});f.a.edit("task/addTask",{tid:"t",title:"T"});await f.settle();
+  f.b.edit("task/addTaskCategory","t","c");await f.settle(f.b);
+  f.a.edit("task/updateTaskTitle","z","earlier");f.a.edit("task/addTaskCategory","t","c");
+  f.server.onPush=()=>{throw Error("SYNC_UNAVAILABLE");};await assert.rejects(f.a.sync(),/SYNC_UNAVAILABLE/);f.server.onPush=null;
+  f.a.edit("task/deleteTaskCategory","t","c");assert.deepEqual(f.a.lists().relations,[]);
+  await f.settle();same(f);assert.deepEqual(f.a.lists().relations,[]);
+ }
+});
+
+test("a done copy is not moved onto one the other device has deleted meanwhile",async t=>{
+ for(let i=0;i<6;i++){
+  const f=await daily(t);complete(f.b);await f.settle(f.b);
+  f.a.edit("task/updateTaskTitle","d","earlier");complete(f.a);
+  f.server.onPush=()=>{throw Error("SYNC_UNAVAILABLE");};await assert.rejects(f.a.sync(),/SYNC_UNAVAILABLE/);f.server.onPush=null;
+  f.a.edit("task/updateTaskMemo",copyOf(f.a,0),"note");
+  takeBack(f.b,0);await f.settle(f.b);await f.settle(f.a,f.b,f.a);same(f);
+  const days=done(f).map(([n])=>n),[now]=open(f);
+  assert.ok(now===0?days.length===0:days.join()==="0","the day is open or done once, not neither: "+days+" / "+now);
+ }
+});
+
+test("a category is on a task when one of two rows for it says so, and the cleanup keeps it",async t=>{
+ for(const [first,second] of [["0","f"],["f","0"]]){
+  const f=await twoDevices(t);
+  f.a.edit("category/createCategory",{cid:"c",title:"C",secret:true});f.a.edit("task/addTask",{tid:"t",title:"T"});await f.settle();
+  const put=(id,present)=>{
+   const object={objectId:id.repeat(32),baseVersion:"0",version:"1",deleted:false,fields:[{slot:0,value:{entityType:"taskCategory",entityId:"c",parentId:"t",operation:"upsert",version:"0",fields:{present,updated_at:1}}}]};
+   for(const device of [f.a,f.b]){device.store.put("confirmed",object.objectId,object);device.store.put("visible",object.objectId,{...object,pending:false});}
+   f.server.objects.set(object.objectId,{version:1n,deleted:false});
+  };
+  put(first,false);put(second,true);
+  assert.deepEqual(f.a.lists().relations,[{tid:"t",cid:"c"}]);
+  f.a.edit("task/updateTaskTitle","t","T2");await f.settle();same(f);onlyOnce(f.b);
+  assert.deepEqual(f.b.lists().relations,[{tid:"t",cid:"c"}]);
+ }
 });

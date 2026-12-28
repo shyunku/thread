@@ -182,6 +182,7 @@ class ReleaseAlertService {
     );
     const { app } = require("electron");
     if (relaunch) app.relaunch();
+    this.group.vaultWorkspaceService?.saveBeforeExit();
     app.exit();
   }
 }

@@ -5,6 +5,8 @@ const {identity}=require("./model/optimistic"),{bucketRows}=require("./bucketCac
 // first; a deleted object stays deleted. Nothing is merged on the server (E2EE).
 const same=(a,b)=>p.encode(a??null).equals(p.encode(b??null));
 const plain=value=>!!value&&typeof value==="object"&&!Array.isArray(value)&&!Buffer.isBuffer(value)&&!(value instanceof Uint8Array);
+// recurrence_generation as a number, or null.
+const count=value=>typeof value==="string"&&/^(0|[1-9][0-9]*)$/.test(value)?BigInt(value):null;
 function pick(base,local,current){return same(local,base)||!same(current,base)?current:local;}
 function mergeEntries(base,local,current,special){
  const out={};
@@ -24,6 +26,8 @@ function mergeRow(base,local,current){
   // A category put on a task that had no row for it: before that it was not on the task.
   const from=plain(b)?b:local.entityType==="taskCategory"?{present:false}:{};
   return mergeEntries(from,l,c,(field,bv,lv,cv)=>
+   // It only goes up, or this device would name a second completion like an earlier one.
+   task&&field==="recurrence_generation"&&count(lv)!==null&&count(cv)!==null?(count(lv)>count(cv)?lv:cv):
    field==="updated_at"&&Number.isFinite(lv)&&Number.isFinite(cv)?Math.max(lv,cv):
    task&&field==="photos"&&(Array.isArray(lv)||Array.isArray(cv))?mergePhotos(bv,lv,cv,same):undefined);
  });
@@ -70,8 +74,20 @@ function sentElsewhere(db,changes){
  if(made.size)for(const {id,value} of bucketRows(db,"visible")){
   if(!ids.has(value.fields?.[0]?.value?.entityId))continue;
   const row=rowOf(value),own=row&&made.get(identity(row));
-  if(own&&own!==id&&!found.has(own)&&db.get("confirmed",id))found.set(own,id);
+  // Not one the server has deleted: a deleted object stays deleted, and this row would go with it.
+  if(own&&own!==id&&!found.has(own)&&db.get("confirmed",id)?.deleted===false)found.set(own,id);
  }
  return found;
 }
-module.exports={rebaseChange,mergeRow,sentElsewhere};
+// Of the changes of one edit, the task a taken back completion (task/undoRecurringCompletion) opens
+// again: its due date goes back to that of a done task the same edit deletes. baseOf: the object a
+// change was made on.
+function reopened(changes,baseOf){
+ const row=object=>object?rowOf(object):null,days=new Set();
+ for(const change of changes)if(change.deleted){const was=row(baseOf(change));if(was?.entityType==="task"&&was.fields.done===true)days.add(was.fields.due_date);}
+ return days.size&&changes.find(change=>{
+  const now=row(change),was=now&&row(baseOf(change));
+  return now?.entityType==="task"&&!!now.fields.repeat_period&&!!was&&was.fields.due_date!==now.fields.due_date&&days.has(now.fields.due_date);
+ })||null;
+}
+module.exports={rebaseChange,mergeRow,rowOf,sentElsewhere,reopened};

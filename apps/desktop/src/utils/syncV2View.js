@@ -16,16 +16,13 @@ export function fromSyncV2View(view) {
     task.next = next || null;
     if (next) next.prev = task;
   }
-  for (const row of view.subtasks) {
-    const task = taskMap[row.tid];
-    if (!task) throw Error("MISSING_PARENT");
-    task.addSubtask(Subtask.fromEntity(row));
-  }
+  // The lists leave out rows without their task or category (entityLists). One here would be left
+  // out too: throwing kept the old list on screen for good.
+  for (const row of view.subtasks) taskMap[row.tid]?.addSubtask(Subtask.fromEntity(row));
   for (const row of view.relations) {
     const task = taskMap[row.tid],
       category = categories[row.cid];
-    if (!task || !category) throw Error("MISSING_CATEGORY");
-    task.addCategory(category);
+    if (task && category) task.addCategory(category);
   }
   return { taskMap, categories };
 }

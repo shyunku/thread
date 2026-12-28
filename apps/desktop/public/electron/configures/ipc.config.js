@@ -99,6 +99,8 @@ module.exports = function (s) {
 
   s.register("system/relaunch", (event, reqId, param) => {
     app.relaunch();
+    // app.exit() sends no will-quit.
+    s.vaultWorkspaceService?.saveBeforeExit();
     app.exit();
   });
 
