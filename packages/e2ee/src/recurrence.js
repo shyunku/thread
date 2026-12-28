@@ -5,16 +5,21 @@ function timestamp(value,positive=false){
  if(!Number.isSafeInteger(value)||value<(positive?1:0)||value>MAX_TIME)throw Error("RECURRENCE_RANGE");
  return value;
 }
+// Calendar steps from the anchor in this device's time zone, the one the due date is chosen and shown
+// in: in UTC the 1st at 08:00 in Seoul is still the last day of the month before, and a monthly
+// repeat went from 1 March to 29 March. A day the month does not have runs over and stays there
+// (31 Oct, 1 Dec, 1 Jan). The time of day is set again after each step, for days that skip it (DST).
 function nextDue(start,due,period,now){
  if(!["day","week","month","year"].includes(period))throw Error("INVALID_REPEAT_PERIOD");
  timestamp(start,true);timestamp(due,true);timestamp(now);
- const date=new Date(start);
+ const date=new Date(start),clock=[date.getHours(),date.getMinutes(),date.getSeconds(),date.getMilliseconds()];
  for(let i=0;i<100000;i++){
   const value=date.getTime();timestamp(value,true);
   if(value>=now&&value>due)return value;
-  if(period==="day"||period==="week")date.setUTCDate(date.getUTCDate()+(period==="day"?1:7));
-  else if(period==="month")date.setUTCMonth(date.getUTCMonth()+1);
-  else date.setUTCFullYear(date.getUTCFullYear()+1);
+  if(period==="day"||period==="week")date.setDate(date.getDate()+(period==="day"?1:7));
+  else if(period==="month")date.setMonth(date.getMonth()+1);
+  else date.setFullYear(date.getFullYear()+1);
+  date.setHours(...clock);
  }
  throw Error("RECURRENCE_RANGE");
 }

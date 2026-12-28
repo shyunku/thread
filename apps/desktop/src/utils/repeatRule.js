@@ -33,7 +33,7 @@ export function repeatName(period, base) {
 }
 
 // The next due date after completing at `now`. Same steps as nextDue in
-// packages/e2ee/src/recurrence.js (UTC calendar steps from the anchor, so 31 Oct + 1 month is
+// packages/e2ee/src/recurrence.js (local calendar steps from the anchor, so 31 Oct + 1 month is
 // 1 Dec): copied because that module pulls Node-only code into the renderer. The test checks
 // both give the same dates.
 export function nextRepeatDue(start, due, period, now) {
@@ -41,13 +41,14 @@ export function nextRepeatDue(start, due, period, now) {
   const from = dueMs(start), current = dueMs(due);
   if (!p || from === null || current === null) return null;
   const until = dueMs(now) ?? Date.now();
-  const date = new Date(from);
+  const date = new Date(from), clock = [date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds()];
   for (let i = 0; i < 100000; i++) {
     const value = date.getTime();
     if (value >= until && value > current) return value;
-    if (p === "day" || p === "week") date.setUTCDate(date.getUTCDate() + (p === "day" ? 1 : 7));
-    else if (p === "month") date.setUTCMonth(date.getUTCMonth() + 1);
-    else date.setUTCFullYear(date.getUTCFullYear() + 1);
+    if (p === "day" || p === "week") date.setDate(date.getDate() + (p === "day" ? 1 : 7));
+    else if (p === "month") date.setMonth(date.getMonth() + 1);
+    else date.setFullYear(date.getFullYear() + 1);
+    date.setHours(...clock);
   }
   return null;
 }

@@ -44,6 +44,12 @@ test("31 October monthly comes next on 1 December, as recurrence.js computes it"
   expect(month.sub).toBe("다음: 12.01 (화)");
 });
 
+test("the 1st in the morning comes next on the 1st", () => {
+  const month = repeatOptions({ base: at(11, 1, 8, 0, 0), now: NOW }).find((r) => r.period === "month");
+  expect(month.name).toBe("매월 1일");
+  expect(month.next).toBe(at(12, 1, 8, 0, 0));
+});
+
 test("without a due date the rule starts at today's end of day", () => {
   const rows = repeatOptions({ base: null, now: NOW });
   expect(rows[0].on).toBe(true);
@@ -84,7 +90,7 @@ test("Date objects (renderer state) work like ms; 0 means none", () => {
 });
 
 test("next dates match recurrence.js nextDue", () => {
-  const starts = [at(1, 31), at(2, 28), at(2, 29, 23, 59, 59, 2028), at(3, 31, 0, 30, 0), at(10, 31), at(12, 31, 9, 0, 0), at(10, 21, 17, 30, 0)];
+  const starts = [at(3, 1, 8, 0, 0), at(1, 1, 0, 0, 0), at(1, 31), at(2, 28), at(2, 29, 23, 59, 59, 2028), at(3, 31, 0, 30, 0), at(10, 31), at(12, 31, 9, 0, 0), at(10, 21, 17, 30, 0)];
   for (const start of starts) {
     for (const period of ["day", "week", "month", "year"]) {
       for (const now of [NOW, start + 3 * 864e5, start + 400 * 864e5]) {
