@@ -121,6 +121,7 @@ export default function Landing() {
           </div>
           <p className="fineprint">
             서버는 동기화에 필요한 정보(계정, 데이터 개수와 크기, 동기화 순서 등)는 볼 수 있어요.
+            AI 기능은 직접 켤 때만 동작하고, 그때 AI가 읽은 내용은 고른 AI 회사로 전송돼요.
             자세한 내용은 <a href="/privacy">개인정보처리방침</a>에 있어요.
           </p>
         </div>
