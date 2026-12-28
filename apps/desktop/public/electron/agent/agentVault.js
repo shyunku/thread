@@ -21,8 +21,7 @@ const { createHash, randomBytes } = require("node:crypto");
 require("../e2ee/platform");
 const agent = require("@thread/e2ee/src/agent");
 const { indexRows, isSecret } = require("@thread/e2ee/src/agent/view");
-const { current, standing } = require("@thread/e2ee/src/agent/record");
-const { Names, states } = require("@thread/e2ee/src/agent/undo");
+const { Names } = require("@thread/e2ee/src/agent/undo");
 const { dateText, addDays } = require("@thread/e2ee/src/agent/dates");
 const { oneLine, cut } = require("@thread/e2ee/src/agent/text");
 
@@ -41,8 +40,6 @@ const READ_TASKS = 8000;
 // more than that, texts longer than LONG characters give way to a digest (historyToShow).
 const KEPT_BYTES = 16 * 1024 * 1024;
 const LONG = 64;
-// canUndoCount() goes through this many parts again after every edit of the user, about 0.1 s.
-const COUNTED_PARTS = 20000;
 // The most items of one entry the window gets, as in activity().
 const SHOWN = 100;
 // Why undo() leaves a change alone and goes on with the others.
@@ -55,10 +52,11 @@ const plain = (value) => !!value && typeof value === "object" && !Array.isArray(
 
 // What is remembered while a store is open:
 //   heads      Map of row id -> the head of a record. Most calls need only these, not the parts
-//   headsAt    the write counter of the bucket they are from; changes counts what it brought
+//   headsAt    the write counter of the bucket they are from
 //   parts      Map of change id -> { parts, bytes }, read for an undo or the activity list. They never
-//              change. short: they hold digests. kept: they had room, else the map stays empty
-//   writtenAt  the counter of the visible rows checkWritten() has seen, checkedAt keepGrants()
+//              change. short: they hold digests. Without room for all the map stays empty
+//   writtenAt  the counters of the rows checkWritten() has seen, checkedAt keepGrants()
+//   mine       this device's own counter as checkWritten() saw it
 //   fell       a grant fell away since keepGrants() was last asked
 //   full       connection id -> the bytes it had when a change found no room
 //   approved   whether this device was approved to write (mayWrite)
@@ -67,7 +65,7 @@ const openStores = new WeakMap();
 function stateOf(store) {
   let state = openStores.get(store);
   if (!state) {
-    state = { heads: null, headsAt: 0, changes: 0, parts: new Map(), short: false, kept: true, writtenAt: null, checkedAt: null, fell: false, full: new Map(), approved: null, undoable: null };
+    state = { heads: null, headsAt: 0, parts: new Map(), short: false, writtenAt: null, mine: null, checkedAt: null, fell: false, full: new Map(), approved: null };
     openStores.set(store, state);
     store.watch({ committed: () => checkWritten(store, state), closed: () => openStores.delete(store) });
   }
@@ -105,12 +103,10 @@ function headsIn(store, state) {
       const value = store.get(BUCKET, id);
       if (value) state.heads.set(id, value);
       else state.heads.delete(id);
-      state.changes++;
     }
   }
   if (!state.heads) {
     state.heads = new Map();
-    state.changes++;
     // "~" sorts after every part of a record, so each read jumps to the next head.
     for (let after = "change/"; ; ) {
       const [row] = store.entries(BUCKET, after, 1);
@@ -128,8 +124,8 @@ function historyIn(store, state, heads = headsIn(store, state)) {
   if (small(heads)) return withParts(heads, state, false, (head) => ({ parts: partsOf(store, state, head), bytes: head.bytes }));
   return heads.map((head) => ({ ...head, parts: partsOf(store, state, head) }));
 }
-// For the activity list and the count, which are asked for after every edit of the user and only
-// compare texts, except titles: { history, rows }, of a large history with digests in both, so that it
+// For the activity list, which is asked for after every edit of the user while it shows and only
+// compares texts, except titles: { history, rows }, of a large history with digests in both, so that it
 // is not read again each time.
 function historyToShow(store, state, rows) {
   const heads = headsIn(store, state);
@@ -149,8 +145,7 @@ function withParts(heads, state, short, read) {
     if ((bytes += item.bytes) <= KEPT_BYTES) state.parts.set(head.id, item);
     return { ...head, parts: item.parts };
   });
-  state.kept = bytes <= KEPT_BYTES;
-  if (!state.kept) state.parts.clear();
+  if (bytes > KEPT_BYTES) state.parts.clear();
   return history;
 }
 // Equal texts have equal digests, and an empty one stays empty: all the rules ask of them here.
@@ -221,6 +216,17 @@ function takeBack(ids, { rows: before, history, reveal, now }) {
 /* ---------------- Grants ---------------- */
 
 const rowMap = (adapter) => new Map([...adapter.objects()].map(([key, item]) => [key, item.row]));
+// Categories another device has made secret while an edit of them waits here: until that is sent the
+// rows show them as this device left them. For the AI apps they are secret at once. The price: one
+// made normal here opens to them only when that has been sent.
+function lateSecrets(adapter) {
+  const late = new Map();
+  for (const [key, { object, row }] of adapter.objects()) {
+    if (row.entityType !== "category" || !object?.pending || isSecret(row)) continue;
+    if (isSecret(adapter.replica.store.get("confirmed", object.objectId)?.fields?.[0]?.value)) late.set(key, { ...row, fields: { ...row.fields, secret: true } });
+  }
+  return late;
+}
 
 function dropGrants(store, state, keep) {
   for (const row of connectionsIn(store)) {
@@ -244,19 +250,30 @@ function checkAll(store, state, adapter) {
 
 // After every commit. A sync can bring a category as a normal one and then as a secret one again,
 // each in its own transaction, before anybody looks at the rows; it must be allowed again then.
+// While an edit of it waits here the visible row does not follow, so the rows as they come from the
+// server are looked at too. Not in the commits that confirm this device's own edits: those were seen
+// when they were made, and the user may have allowed the category since.
+// A category made secret and allowed here that is still normal on the server loses its grant to any
+// other edit of it from elsewhere, such as a new name. That is the safe side: the user allows it again.
 function checkWritten(store, state) {
-  const at = store.revision("visible"), since = state.writtenAt;
-  if (at === since) return;
+  const buckets = ["visible", "confirmed"], at = buckets.map((bucket) => store.revision(bucket)), since = state.writtenAt;
+  if (since && at.every((n, i) => n === since[i])) return;
   // First, because looking at the rows is a transaction itself.
   state.writtenAt = at;
+  const meta = store.get("confirmed", "$sync-state"), mine = meta?.deviceCounters.find((device) => device.deviceId === meta.scope.deviceId)?.counter ?? "0";
+  const own = state.mine !== null && mine !== state.mine;
+  state.mine = mine;
   if (!anyGrant(store)) return;
-  const ids = since === null ? null : store.changedSince("visible", since);
-  if (!ids) return checkAll(store, state, adapterOf(store));
+  const ids = since && buckets.map((bucket, i) => store.changedSince(bucket, since[i]));
+  if (!ids?.every(Boolean)) return checkAll(store, state, adapterOf(store));
   const normal = new Set();
-  for (const id of ids) {
-    const row = store.get("visible", id)?.fields?.[0]?.value;
-    if (row?.entityType === "category" && !isSecret(row)) normal.add(row.entityId);
-  }
+  buckets.forEach((bucket, i) => {
+    if (bucket === "confirmed" && own) return;
+    for (const id of ids[i]) {
+      const row = store.get(bucket, id)?.fields?.[0]?.value;
+      if (row?.entityType === "category" && !isSecret(row)) normal.add(row.entityId);
+    }
+  });
   if (normal.size) dropGrants(store, state, (grants) => grants.filter((cid) => !normal.has(cid)));
 }
 
@@ -352,7 +369,9 @@ function activityIn(store, state, today, { ids, limit, secretOpen, now }) {
   all.push(...others);
   const book = { index: indexRows(rows), names: new Names(history), name, secretOpen };
   const items = all.slice(0, limit).map((item) => (item.kind ? item : item.id.startsWith("read/") ? readEntry(item, book) : grantEntry(item, book)));
-  return { items, more: Math.max(0, all.length - limit) };
+  // Before the cut: how many changes clear() would leave without an undo.
+  const undoable = changes.filter((change) => change.state === "open" || change.state === "locked").length;
+  return { items, more: Math.max(0, all.length - limit), ...(ids ? {} : { undoable }) };
 }
 
 /* ---------------- Input ---------------- */
@@ -468,7 +487,7 @@ class AgentVault {
   // answer leaves. Throws the errors of the rules (refusal) or AGENT_NOT_FOUND.
   read(id, tool, input, now) {
     return this.#use((store, state, adapter) => {
-      const rows = rowMap(adapter), connection = connectionOn(store, state, id, rows);
+      const rows = new Map([...rowMap(adapter), ...lateSecrets(adapter)]), connection = connectionOn(store, state, id, rows);
       const { reply, seen } = agent.read(tool, input, { rows, connection, now });
       if (seen.tasks.length) noteRead(store, connection, seen, rows, now);
       return { reply };
@@ -483,7 +502,9 @@ class AgentVault {
     const { reply, change } = await require("../e2ee/applicationRouting").changeForAgent(this.workspace, entry, (adapter, store) => {
       const state = stateOf(store), undo = tool === "undo_change";
       if (!mayWrite(entry, store, state)) throw Error("AGENT_READONLY");
-      const done = adapter.change((rows) => {
+      const late = lateSecrets(adapter);
+      const done = adapter.change((before) => {
+        const rows = late.size ? new Map([...before, ...late]) : before;
         let result;
         // Nothing is written before the rules agree, but for grants that fell away. A refusal leaves
         // the transaction as an answer: thrown, it would bring those back, and make the store read
@@ -497,6 +518,12 @@ class AgentVault {
         if (!result.record) return { reply: result.reply };
         const record = undo ? undoneBy(result.record, request) : result.record;
         putRecord(store, record, undo);
+        // Only for the rules: a row they left alone is stored as it was, and one that only got a rank (the
+        // first new category ranks those of old versions) keeps its own mark, or the user's edit would be undone.
+        for (const [key, row] of late) {
+          const now = result.rows.get(key), was = before.get(key);
+          result.rows.set(key, now === row ? was : { ...now, fields: { ...now.fields, secret: was.fields.secret } });
+        }
         return { rows: result.rows, reply: result.reply, record };
       });
       if (done.error?.agent?.error === "history_full") state.full.set(id, agent.bytesUsed(headsIn(store, state), id));
@@ -538,7 +565,8 @@ class AgentVault {
     return { changes, skipped };
   }
 
-  // The list of 설정 > 앱 연결, newest first; `more` counts what is left out. ids: only these changes.
+  // The list of 설정 > 앱 연결, newest first; `more` counts what is left out, `undoable` the changes that
+  // can still be taken back. ids: only these changes, without that count.
   activity({ ids = null, limit = 20, secretOpen = false, now = Date.now() } = {}) {
     return this.#use((store, state, adapter) => activityIn(store, state, rowMap(adapter), { ids, limit, secretOpen, now }));
   }
@@ -574,21 +602,6 @@ class AgentVault {
         store.deleteRange(BUCKET, "read/", since.read);
         store.deleteRange(BUCKET, "grant/", since.grant);
       });
-    });
-  }
-  // How many changes clear() would leave without an undo.
-  canUndoCount(now) {
-    return this.#use((store, state, adapter) => {
-      if (!headsIn(store, state).length) return 0;
-      // A very large history is counted again for new records and once an hour, not for every edit.
-      const keyNow = () => [state.changes, state.kept && !state.undoable?.many && store.revision("visible"), Math.floor(now / 3600000)].join();
-      if (state.undoable?.key !== keyNow()) {
-        const { history, rows } = historyToShow(store, state, rowMap(adapter)), list = current(history, now);
-        const all = [...states(list.map(standing), indexRows(rows), new Names(list)).values()];
-        state.undoable = { count: all.filter((change) => change.state === "open" || change.state === "locked").length, many: list.reduce((n, change) => n + change.parts.length, 0) > COUNTED_PARTS };
-        state.undoable.key = keyNow();
-      }
-      return state.undoable.count;
     });
   }
 }

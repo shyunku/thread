@@ -145,6 +145,17 @@ test("records go after 14 days, oldest first even when the clock was wrong",()=>
  w.ok("undo_change",{change_id:b.change_id});
 });
 
+test("one change made while the clock was behind takes no newer record with it",()=>{
+ const w=new World().user(["task/addTask",[{tid:"x",title:"X"}]]),gone=w.ok("delete_tasks",{task_ids:["x"]}),start=w.now;
+ w.now=start-30*DAY;const late=w.ok("create_tasks",{tasks:[{title:"B"}]});w.now=start+60000;
+ assert.deepEqual(w.activity().map(c=>[c.id,c.state]),[[late.change_id,"open"],[gone.change_id,"open"]]);
+ assert.deepEqual(agent.expired(w.history,w.now),[]);assert.deepEqual(w.undo(gone.change_id).map(r=>r.result),["back"]);
+ // It is as old as the newest record before it, and goes with that one.
+ assert.deepEqual(agent.expired(w.history,start+14*DAY-1),[]);assert.deepEqual(agent.expired(w.history,start+14*DAY).map(c=>c.seq),[1,2]);
+ // The order they are given in says nothing.
+ assert.deepEqual(agent.expired([...w.history].reverse(),start+60000),[]);
+});
+
 test("a record is stored in rows under 1 MiB and read back the same; a full history refuses changes",()=>{
  const w=new World();
  w.user(["task/addTask",[{tid:"big",title:"big",memo:"가".repeat(60000)}]],...Array.from({length:40},(_,i)=>["task/createSubtask",[{sid:"s"+i,title:"나".repeat(20000)},"big"]]));

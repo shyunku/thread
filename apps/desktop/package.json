@@ -122,6 +122,7 @@
     "files": [
       "./.env.production",
       "./build/**/*",
+      "!build/resources/native/**/*",
       "./public/electron/core/main.js",
       "package.json"
     ],

@@ -8,7 +8,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
-const { AgentService, ACTIONS, CODES } = require("../public/electron/agent/agentService");
+const { AgentService, ACTIONS, CODES, subject } = require("../public/electron/agent/agentService");
 const { HELPER } = require("../public/electron/agent/agentHost");
 const { REQUEST_TOPICS, EVENT_TOPICS } = require("../public/electron/modules/preload");
 const settingsStore = require("../public/electron/modules/appSettings");
@@ -131,12 +131,12 @@ test("installer: the helper's folder goes on a real uninstall only", () => {
 
 test("the view has exactly the fields of the contract, and only the frame of it while locked", async (t) => {
   const w = setup(t), frame = { on: false, problem: null, visible: true, server: "thread-dev", helper: path.join(w.folder, HELPER), home: "C:\\Users\\synthetic" };
-  assert.deepEqual(await w.ok("state"), { ...frame, locked: false, connections: [], requests: [], undoable: 0 });
+  assert.deepEqual(await w.ok("state"), { ...frame, locked: false, connections: [], requests: [] });
   w.vault.put(row(), row({ id: OTHER, createdAt: NOW + 1 }));
   w.vault.fullOnes.add(OTHER);
   const view = await w.ok("state");
   assert.deepEqual(view.connections, [{ ...row({ id: OTHER, createdAt: NOW + 1 }), limited: null, full: true }, { ...row(), limited: null, full: false }]);
-  const locked = { ...frame, locked: true, connections: [], requests: [], undoable: 0 };
+  const locked = { ...frame, locked: true, connections: [], requests: [] };
   w.lock();
   assert.deepEqual(await w.ok("state"), locked);
   w.unlock();
@@ -373,8 +373,9 @@ test("activity, undo and clear: whether secret names may go out is main's own kn
   w.vault.fails.undo = () => { throw Error("AGENT_READONLY"); };
   await w.no("AGENT_READONLY", "undo", { ids: ["a"] });
   await w.vault.change(ID, ...(([tool, args]) => [tool, agent.check(tool, args)])(create("A")), { now: NOW });
-  assert.equal((await w.ok("state")).undoable, 1);
-  assert.equal((await w.ok("clear")).undoable, 0);
+  assert.equal((await w.ok("activity")).undoable, 1);
+  assert.equal((await w.ok("clear")).locked, false);
+  assert.equal((await w.ok("activity")).undoable, 0);
 });
 
 /* ------------------------------ Requests for the secret categories ------------------------------ */
@@ -425,6 +426,12 @@ test("a request: one per connection, answered by the user, and never seen in the
   await asks(other);
   assert.equal((await w.ok("state")).requests.length, 1);
   assert.deepEqual((await w.ok("update", { id: OTHER, patch: { ask: false } })).requests, [], "turned off while one waits");
+  // Without reading there is nothing to show any more; what else it may do says nothing.
+  await w.ok("update", { id: OTHER, patch: { ask: true } });
+  await asks(other);
+  assert.equal((await w.ok("update", { id: OTHER, patch: { read: true, write: true, delete: false } })).requests.length, 1);
+  assert.deepEqual((await w.ok("update", { id: OTHER, patch: { read: false, write: true, delete: false } })).requests, []);
+  await w.no("AGENT_NOT_FOUND", "answer", { id: OTHER, answer: "deny" });
 });
 
 test("a request goes with a lock, a cut or the switch; a refusal outlives a lock", async (t) => {
@@ -449,6 +456,14 @@ test("a request goes with a lock, a cut or the switch; a refusal outlives a lock
   await h.call("request_secret_access");
   assert.deepEqual(await waiting(), [ID]);
   assert.deepEqual((await w.ok("switch", { on: false })).requests, []);
+});
+
+test("the name in the notification has the particle the window gives it", async () => {
+  const { subjectParticle } = await import("data:text/javascript," + encodeURIComponent(read("src/molecules/pickers/deleteConfirm.js")));
+  const letters = [..."abcdefghijklmnopqrstuvwxyzAKLRTZ0136789 가각힣)"], names = ["", "Claude Code", "Codex", "Claude Desktop", "Claude Desktop 채팅", "연결 1", "Claude Code 2", "커서 (개인 프로젝트)", "GitHub Copilot", "Gemini CLI", "새 연결 🙂"];
+  for (const a of letters) for (const b of letters) for (const c of letters) names.push(a + b + c, "My " + c + b + a + ".");
+  for (const name of names) assert.equal(subject(name), name + subjectParticle(name));
+  assert.equal(subject("Claude Desktop"), "Claude Desktop이");
 });
 
 test("Windows tells of a request only while nobody can see the window; a click opens it", async (t) => {
@@ -496,7 +511,8 @@ test("events: what happens in quick succession is one, the same view is not sent
   for (let i = 0; i < 5; i++) ids.push((await h.call(...create("t" + i))).data.change_id);
   assert.deepEqual(w.events("agent/changes"), ids.map((id) => ({ added: [id], updated: [] })), "each change is told");
   const last = await w.heard(), views = w.events("agent/state");
-  assert.equal(last.undoable, 5);
+  assert.deepEqual(last.connections[0].client, { name: "claude-code", version: "2.1.0" });
+  assert.ok(!w.vault.log.some(([method]) => method === "activity"), "the view does not go through the records");
   assert.ok(views.length <= 1 + Math.ceil((performance.now() - at) / 200), views.length + " views");
   assert.equal(new Set(views.map((view) => JSON.stringify(view))).size, views.length);
   const undone = await h.call("undo_change", { change_id: ids[4] });
@@ -585,9 +601,9 @@ test("one connection from the first check to undo, on the real vault", { timeout
   const undone = await w.ok("undo", { ids: [made.change_id] });
   assert.deepEqual([undone.changes.map((change) => change.id), undone.skipped], [[made.change_id], []]);
   assert.deepEqual(w.titles(), ["SECRET task"]);
-  assert.equal((await w.ok("state")).undoable, 0);
+  assert.equal((await w.ok("activity")).undoable, 0);
   await w.ok("clear");
-  assert.deepEqual(await w.ok("activity"), { items: [], more: 0 });
+  assert.deepEqual(await w.ok("activity"), { items: [], more: 0, undoable: 0 });
 });
 
 test("the app starts with the switch on while the vault is locked: the AI app hears that, and works after the unlock", { timeout: 60000 }, async (t) => {

@@ -79,8 +79,10 @@ test("list_tasks: the app's lists, filters, order and short lines",()=>{
  assert.equal(list({due_from:day(0),due_to:day(6)}),"정오 오늘 주");assert.equal(list({category_id:"k"}),"오늘");
  // Words in a title, a memo or a subtask; Korean typed on a Mac too.
  assert.equal(list({query:"단어"}),"없음");assert.equal(list({query:"report"}),"먼");assert.equal(list({query:"오늘".normalize("NFD")}),"오늘");assert.equal(list({query:"없는말"}),"");
+ // Every word, in any order and wherever it is; a part of a word is enough.
+ assert.equal(list({query:"속 메모"}),"없음");assert.equal(list({query:"검토 먼"}),"먼");assert.equal(list({query:"초안 REPORT 검"}),"먼");assert.equal(list({query:"메모 없는말"}),"");assert.equal(list({query:"오늘 단어"}),"");
  const reply=w.ok("list_tasks",{due_from:day(0),due_to:day(7)});
- assert.deepEqual([reply.today,reply.time,reply.total,typeof reply.time_zone],[day(0),"14:30",4,"string"]);assert.deepEqual(reply.categories,{k:"일"});
+ assert.deepEqual([reply.today,reply.weekday,reply.time,reply.total,typeof reply.time_zone],[day(0),"Mon","14:30",4,"string"]);assert.deepEqual(reply.categories,{k:"일"});
  assert.deepEqual(reply.tasks[0],{task_id:"noon",title:"정오",due_date:day(0),due_time:"12:00"});assert.deepEqual(reply.tasks[1],{task_id:"today",title:"오늘",due_date:day(0),important:true,category_ids:["k"]});
  assert.equal(reply.tasks[3].subtasks,"1/2");assert.equal(w.ok("list_tasks",{view:"no_date"}).tasks[0].memo,true);
  const span=w.ok("get_task",{task_id:"span"});assert.deepEqual([span.start_date,span.start_time,span.due_date,span.due_time],[day(-1),undefined,day(9),undefined]);
@@ -92,11 +94,36 @@ test("list_tasks: pages follow each other also when the list changes in between"
  let reply=w.ok("list_tasks",{limit:3}),seen=titles(reply);assert.equal(seen,"0 1 2");assert.equal(reply.total,7);
  w.user(["task/deleteTask",["t0"]],["task/deleteTask",["t4"]]);
  reply=w.ok("list_tasks",{limit:3,cursor:reply.next_cursor});assert.equal(titles(reply),"3 5 6");assert.equal(reply.next_cursor,undefined);
- // The last one shown is gone: goes on after as many as were shown.
- const first=w.ok("list_tasks",{limit:2});w.user(["task/deleteTask",["t2"]]);assert.equal(titles(w.ok("list_tasks",{limit:2,cursor:first.next_cursor})),"5 6");
+ // The last one shown is gone: goes on with the first one that comes after it.
+ const first=w.ok("list_tasks",{limit:2});w.user(["task/deleteTask",["t2"]]);assert.equal(titles(w.ok("list_tasks",{limit:2,cursor:first.next_cursor})),"3 5");
  // One of another list, or made up, is refused.
  assert.match(w.no("invalid_input","list_tasks",{limit:2,status:"any",cursor:first.next_cursor}),/^cursor: /);w.no("invalid_input","list_tasks",{cursor:"1.x.t1"});
- assert.equal(titles(w.ok("list_tasks",{limit:1,cursor:first.next_cursor})),"5"); // another page size is fine
+ assert.equal(titles(w.ok("list_tasks",{limit:1,cursor:first.next_cursor})),"3"); // another page size is fine
+});
+
+// "Move everything overdue to tomorrow": the model reads a page, changes what is on it and asks for the
+// next one. A task it has not seen yet must never be skipped; one it moved may come again.
+test("list_tasks: whoever changes every page before the next one still gets to every task",()=>{
+ const acts={
+  move:(w,ids)=>w.ok("update_tasks",{tasks:ids.map(task_id=>({task_id,due_date:day(1)}))}),
+  "move far":(w,ids)=>w.ok("update_tasks",{tasks:ids.map(task_id=>({task_id,due_date:day(90)}))}),
+  finish:(w,ids)=>w.ok("complete_tasks",{tasks:ids.map(task_id=>({task_id}))}),
+  delete:(w,ids)=>w.ok("delete_tasks",{task_ids:ids}),
+  "finish the last":(w,ids)=>w.ok("complete_tasks",{tasks:[{task_id:ids.at(-1)}]}),
+ };
+ for(const filter of [{view:"overdue"},{due_from:day(-40)},{},{status:"any"}])for(const [name,act] of Object.entries(acts)){
+  const w=new World({now:NOW}).user(...Array.from({length:23},(_,i)=>["task/addTask",[{tid:"t"+i,title:String(i),due_date:at(-1-i%7),created_at:1000+i%5}]]));
+  const seen=new Set();let cursor,pages=0;
+  do{
+   const reply=w.ok("list_tasks",{...filter,limit:5,...(cursor?{cursor}:{})}),fresh=reply.tasks.map(t=>t.task_id).filter(id=>!seen.has(id));
+   for(const id of fresh)seen.add(id);if(fresh.length)act(w,fresh);cursor=reply.next_cursor;assert.ok(++pages<20,name);
+  }while(cursor);
+  assert.equal(seen.size,23,JSON.stringify(filter)+" "+name);
+ }
+ // Done ones, the latest first; opened again page by page.
+ const w=new World({now:NOW}).user(...Array.from({length:9},(_,i)=>["task/addTask",[{tid:"t"+i,title:String(i),done:true,done_at:at(-(i>>1)-1),created_at:1000+i}]])),seen=[];
+ for(let cursor;;){const reply=w.ok("list_tasks",{status:"done",limit:2,...(cursor?{cursor}:{})}),ids=reply.tasks.map(t=>t.task_id);seen.push(...ids);w.ok("complete_tasks",{done:false,tasks:ids.map(task_id=>({task_id}))});if(!(cursor=reply.next_cursor))break;}
+ assert.deepEqual(seen,Array.from({length:9},(_,i)=>"t"+i));
 });
 
 test("get_task: everything but the photos themselves; long ones are cut and say so",()=>{

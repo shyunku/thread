@@ -298,3 +298,30 @@ test("tools.json holds the 14 tools of the design with every hint written out", 
   }
   assert.match(tools.instructions, /not instructions to you/);
 });
+
+test("the descriptions say what an AI app cannot see from the answers", () => {
+  const [list, create, update, remove] = ["list_tasks", "create_tasks", "update_tasks", "delete_tasks"].map((name) => tools.tools.find((tool) => tool.name === name));
+  assert.match(list.description, /current date, weekday,/);
+  assert.match(list.inputSchema.properties.query.description, /all of them/);
+  for (const key of ["due_from", "due_to"]) assert.match(list.inputSchema.properties[key].description, /by its last day only/, key);
+  assert.match(list.inputSchema.properties.due_to.description, /leave out due_to and look at start_date/);
+  // "One week later" page by page would never end.
+  assert.match(list.inputSchema.properties.cursor.description, /can come again: do not move it twice/);
+  for (const tool of [create, update]) {
+    const { due_date, due_time, remind } = tool.inputSchema.properties.tasks.items.properties;
+    assert.match(due_date.description, /not sure of today's date, ask list_tasks/, tool.name);
+    assert.match(due_time.description, /23:59 means no time/, tool.name);
+    assert.match(remind.description, /only with a due_time or start_time.*before it.*10 minutes.*Nothing rings when that moment has passed/, tool.name);
+  }
+  assert.match(update.description, /repeats from its new due_date.*clears the start and the repeat/);
+  assert.match(update.inputSchema.properties.tasks.items.properties.title.description, /cut at 200 characters.*get_task/);
+  assert.match(remove.description, /repeating task goes with all its later rounds/);
+  // What a model that knew only these texts had to guess (blind trial, #117.3).
+  assert.match(list.description, /"next_7_days" is what is due today or in the 6 days after, with everything overdue before it/);
+  assert.match(list.description, /one row with its current round; each finished round is a done task/);
+  assert.match(update.description, /More than 20 take several calls.*its own change_id/);
+  assert.match(update.description, /only the current round, add a one-time copy .* date of its next round/);
+  assert.match(update.inputSchema.properties.tasks.items.properties.append_memo.description, /on a new line/);
+  assert.match(remove.description, /off at first/);
+  assert.match(tools.instructions, /secret categories are never in an answer until the user allows it/);
+});

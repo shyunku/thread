@@ -9,6 +9,8 @@ const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 const NOW=new Date(2026,11,28,14,30).getTime(),DAY=86400000,ID="A".repeat(22),OTHER="b".repeat(22);
 const row=(more={})=>({id:ID,name:"Claude Code",app:"claude",read:true,write:true,delete:true,grants:[],ask:true,createdAt:NOW,lastUsedAt:null,client:null,...more});
 const code=message=>error=>error.message===message,refusal=wanted=>error=>error.agent?.error===wanted;
+// How many changes the user can still take back, however short the list is.
+const undoable=(vault,now)=>vault.activity({now,limit:1}).undoable;
 
 // An open vault of the account "fixture". edit: what the user does in the window; ask: a checked
 // call of an AI app that reads; change: one that changes something.
@@ -176,7 +178,7 @@ test("a call that was given up, or whose vault locks, signs out or closes while 
  // Locked: at once, and not after the next unlock either.
  s.busy=true;const locked=assert.rejects(call(),code("VAULT_LOCKED"));s.lock();await locked;assert.equal(s.mutationQueue.length,0);s.busy=false;
  for(const use of [()=>vault.connections(),()=>vault.connection(ID),()=>vault.putConnection(row()),()=>vault.removeConnection(ID),()=>vault.touch(ID,{now:NOW}),()=>vault.keepGrants(),()=>vault.read(ID,"list_tasks",{},NOW),()=>vault.applied(ID,"r"),
-  ()=>vault.activity({now:NOW}),()=>vault.addGrant(ID,["S"],NOW),()=>vault.clear(),()=>vault.used(ID),()=>vault.full(ID),()=>vault.expire(NOW),()=>vault.canUndoCount(NOW)])assert.throws(use,code("VAULT_LOCKED"),String(use));
+  ()=>vault.activity({now:NOW}),()=>vault.addGrant(ID,["S"],NOW),()=>vault.clear(),()=>vault.used(ID),()=>vault.full(ID),()=>vault.expire(NOW)])assert.throws(use,code("VAULT_LOCKED"),String(use));
  await assert.rejects(call(),code("VAULT_LOCKED"));await assert.rejects(vault.undo(["x"],{now:NOW}),code("VAULT_LOCKED"));
  await s.unlock("os");assert.deepEqual(await s.bootstrap("fixture"),{mode:"E2EE"});await s.syncEncrypted();await w.settle();assert.equal(w.lists().tasks.length,1);
  // Quitting: the user's change that waits is saved, the AI app's is not, and its caller hears it.
@@ -206,7 +208,7 @@ test("undo of several: the newest first, all of them or none, with what was skip
  const make=await w.change("create_tasks",{tasks:[{title:"A",subtasks:["a"]},{title:"B"}]});await w.settle();const [a,b]=make.reply.tasks.map(x=>x.task_id);
  const name=await w.change("update_tasks",{tasks:[{task_id:a,title:"A2"}]},{id:OTHER});await w.settle();
  const gone=await w.change("delete_tasks",{task_ids:[a]});await w.settle();const memo=await w.change("update_tasks",{tasks:[{task_id:b,memo:"m"}]});await w.settle();
- assert.equal(vault.canUndoCount(w.clock),4);
+ assert.equal(undoable(vault,w.clock),4);
  // Locked by the later ones: the first to take back is named.
  let done=await vault.undo([make.change,"no-such-change"],{now:w.clock+=1000});
  assert.deepEqual(done,{changes:[],skipped:[{id:make.change,code:"CHANGE_LOCKED",first:[memo.change,gone.change]},{id:"no-such-change",code:"CHANGE_NOT_FOUND"}]});
@@ -217,7 +219,7 @@ test("undo of several: the newest first, all of them or none, with what was skip
  assert.equal(w.runs.length,runs+1);await w.settle();assert.deepEqual([w.lists().tasks.length,w.lists().subtasks.length,w.pending()],[0,0,0]);
  // The task that was only there in between was never queued: every object of the server is known here.
  assert.equal(w.accepted.flatMap(({record})=>p.decode(Buffer.from(record,"base64")).body.operations).filter(op=>op.deleted&&op.baseVersion==="0").length,0);
- assert.equal(vault.canUndoCount(w.clock),0);
+ assert.equal(undoable(vault,w.clock),0);
  assert.deepEqual((await vault.undo([make.change],{now:w.clock})).skipped,[{id:make.change,code:"CHANGE_UNDONE"}]);
  // What the user wrote over is left alone and says so.
  const third=await w.change("create_category",{name:"일"});await w.edit("category/updateCategoryTitle",third.reply.category.category_id,"내 것");
@@ -288,6 +290,55 @@ test("grants: a category another device made normal and secret again within one 
  vault.putConnection(row({grants:[]}));assert.throws(()=>vault.read(ID,"get_task",{task_id:"late"},NOW),refusal("not_found"));
 });
 
+// A sync as syncEncrypted runs it, with what the window hears before and after.
+const syncOf=(device,s,entry)=>async()=>{routing.publishStatus(s,entry);try{return await device.sync();}finally{routing.publish(s,entry);}};
+test("grants: the same while an edit of that category waits here to be sent, but not for this device's own edits",async t=>{
+ const {a,b,settle}=await twoDevices(t);
+ a.edit("category/createCategory",{cid:"S",title:"Diary",secret:true,locked:true});a.edit("task/addTask",{tid:"s",title:"In S",categories:["S"]});await settle();
+ const {s,entry,vault}=around(a),run=syncOf(a,s,entry);vault.putConnection(row({grants:["S"]}));await run();
+ // Another device's edits that keep it secret change nothing.
+ a.edit("category/updateCategoryTitle","S","Diary 2");routing.publish(s,entry);b.edit("category/updateCategoryTitle","S","Theirs");await b.sync();await run();await settle();
+ assert.deepEqual(vault.connection(ID).grants,["S"]);
+ // Both changes arrive in one sync, and the rename that waits keeps them from the visible row.
+ a.edit("category/updateCategoryTitle","S","Diary 3");routing.publish(s,entry);
+ b.edit("category/updateCategorySecret","S",false);b.edit("category/updateCategorySecret","S",true);await b.sync();await run();
+ assert.deepEqual(a.lists().categories.map(x=>[x.title,x.secret]),[["Diary 3",true]]);
+ assert.deepEqual(vault.connection(ID).grants,[]);assert.throws(()=>vault.read(ID,"get_task",{task_id:"s"},NOW),refusal("not_found"));
+ // Made normal, secret again and only then allowed, all of it here and not sent: the drafts coming back
+ // from the server are no news.
+ a.edit("category/updateCategorySecret","S",false);a.edit("category/updateCategorySecret","S",true);vault.putConnection(row({grants:["S"]}));
+ await run();await settle();assert.deepEqual(vault.connection(ID).grants,["S"]);assert.equal(vault.read(ID,"get_task",{task_id:"s"},NOW).reply.title,"In S");
+});
+
+test("a category another device has made secret is hidden at once, also while an edit of it waits here to be sent",async t=>{
+ const {server,a,b,settle}=await twoDevices(t);
+ a.edit("category/createCategory",{cid:"N",title:"Plans"});a.edit("task/addTask",{tid:"n",title:"In N",categories:["N"]});a.edit("task/addTask",{tid:"free",title:"Free"});await settle();
+ const {s,entry,vault}=around(a),run=syncOf(a,s,entry),titles=()=>vault.read(ID,"list_tasks",{},NOW).reply.tasks.map(x=>x.title);vault.putConnection(row());await run();
+ a.edit("task/updateTaskMemo","free","first");a.edit("category/updateCategoryTitle","N","Plans 2");assert.deepEqual(titles(),["Free","In N"]);
+ // The pull gets through, sending does not, and the rename has another edit in front of it.
+ b.edit("category/updateCategorySecret","N",true);await b.sync();server.onPush=()=>{throw Error("NETWORK_ERROR");};await assert.rejects(run(),/NETWORK_ERROR/);
+ assert.equal(a.lists().categories[0].secret,false,"the visible row is still this device's own");
+ assert.deepEqual(titles(),["Free"]);assert.deepEqual(vault.read(ID,"list_categories",{},NOW).reply.categories,[]);assert.throws(()=>vault.read(ID,"get_task",{task_id:"n"},NOW),refusal("not_found"));
+ const edit=(task_id,memo)=>vault.change(ID,"update_tasks",{tasks:[{task_id,memo}]},{now:NOW});
+ await assert.rejects(edit("n","x"),refusal("not_found"));const waiting=a.replica.status().pending;assert.ok((await edit("free","by the AI app")).change);
+ assert.equal(a.replica.status().pending,waiting+1);assert.equal(a.replica.pending().at(-1).value.changes.length,1,"the category is not queued along");
+ server.onPush=null;await run();await settle();
+ assert.deepEqual(b.lists().categories.map(x=>[x.title,x.secret]),[["Plans 2",true]]);assert.deepEqual(titles(),["Free"]);
+ // The other way round it waits until that is through, and what was allowed is gone at once.
+ vault.putConnection(row({grants:["N"]}));assert.deepEqual(titles(),["Free","In N"]);
+ a.edit("category/updateCategorySecret","N",false);assert.deepEqual(vault.connection(ID).grants,[]);assert.deepEqual(titles(),["Free"]);await run();assert.deepEqual(titles(),["Free","In N"]);
+});
+
+test("a category made normal here and not sent stays normal when the first new category ranks the old ones",async t=>{
+ const {a,b,settle}=await twoDevices(t);for(const cid of ["S","T"])a.edit("category/createCategory",{cid,title:cid,secret:true});await settle();
+ // As a version before #102 left them.
+ for(const {objectId,row} of a.confirmed()){const {sort_rank,...fields}=row.fields;a.replica.enqueue([{objectId,baseVersion:a.store.get("confirmed",objectId).version,deleted:false,fields:[{slot:0,value:{...row,fields}}]}]);}await settle();
+ const {vault}=around(a),secret=device=>device.lists().categories.map(x=>[x.title,x.secret]);vault.putConnection(row());
+ a.edit("category/updateCategorySecret","S",false);assert.deepEqual(vault.read(ID,"list_categories",{},NOW).reply.categories,[]);
+ await vault.change(ID,"create_category",{name:"New"},{now:NOW});assert.ok(a.lists().categories.every(x=>x.sort_rank));
+ assert.deepEqual(secret(a),[["S",false],["T",true],["New",false]]);await settle();assert.deepEqual(secret(b),secret(a));
+});
+
 test("a device that may only read changes nothing, with a sync session, offline and right after the start",async t=>{
  const {a}=await twoDevices(t),{entry,vault}=around(a),engine={deviceId:"a",history:{current:{devices:new Map([["a",{role:"read"}]])}}};
  vault.putConnection(row());const add=v=>v.change(ID,"create_tasks",{tasks:[{title:"X"}]},{now:NOW});
@@ -320,7 +371,7 @@ test("the activity list: changes, a day's reading and grants, with names only fo
  const {id:grantId,...grant}=closed.items[2];assert.match(grantId,/^grant\/\d{13}-[0-9a-f]{8}$/);assert.deepEqual(grant,{kind:"grant",at:NOW+1000,by,count:1,categories:[{id:"S",title:null,hidden:true}]});
  assert.deepEqual(open.items[2].categories,[{id:"S",title:"Diary"}]);assert.deepEqual([closed.items[1].id,closed.items[1].by,closed.items[1].items[0].title],[made.change,by,"By AI"]);
  assert.ok(!/Private|Diary/.test(JSON.stringify(closed)));assert.ok(!/Private|Diary|Open|By AI/.test(JSON.stringify(w.agentRows().filter(x=>/^(read|grant)\//.test(x.id)))),"no titles in the records");
- assert.deepEqual(vault.activity({now:w.clock,limit:1}),{items:closed.items.slice(0,1),more:2});assert.deepEqual(vault.activity({now:w.clock,ids:[made.change,"x"]}),{items:[closed.items[1]],more:0});
+ assert.equal(closed.undoable,1);assert.deepEqual(vault.activity({now:w.clock,limit:1}),{items:closed.items.slice(0,1),more:2,undoable:1});assert.deepEqual(vault.activity({now:w.clock,ids:[made.change,"x"]}),{items:[closed.items[1]],more:0});
  // Not secret any more: what was read as a secret stays hidden while the lock is closed. A deleted task has no name.
  await w.edit("category/updateCategorySecret","S",false);await w.edit("task/deleteTask","n");
  assert.deepEqual(vault.activity({now:w.clock}).items[0].items.slice(0,2),[{id:"s",title:null,memo:true,hidden:true},{id:"n",title:null,memo:true,gone:true}]);
@@ -328,7 +379,7 @@ test("the activity list: changes, a day's reading and grants, with names only fo
  const rows=()=>w.agentRows().filter(x=>x.id.startsWith("read/"));let count=w.use(store=>store.revision("agent"));w.ask("list_tasks",{query:"By"});assert.equal(w.use(store=>store.revision("agent")),count);
  w.clock+=DAY;w.ask("list_tasks",{query:"By"});assert.deepEqual(rows().map(x=>[x.id.slice(5,15),x.value.tasks.length]),[["2026-12-28",3],["2026-12-29",1]]);
  vault.removeConnection(ID);assert.equal(vault.activity({now:w.clock}).items[0].by.name,"My AI");
- assert.equal(vault.canUndoCount(w.clock),1);vault.clear();assert.deepEqual([vault.activity({now:w.clock}),w.agentRows(),vault.used(ID),vault.canUndoCount(w.clock)],[{items:[],more:0},[],0,0]);
+ assert.equal(undoable(vault,w.clock),1);vault.clear();assert.deepEqual([vault.activity({now:w.clock}),w.agentRows(),vault.used(ID)],[{items:[],more:0,undoable:0},[],0]);
  assert.throws(()=>vault.addGrant(ID,["S"],w.clock),code("AGENT_NOT_FOUND"));
 });
 
@@ -347,7 +398,7 @@ test("records go after 14 days, a full connection says so, and heads read before
  assert.deepEqual(ids(NOW+3*DAY),days);
  vault.expire(NOW+13*DAY);assert.equal(kinds().length,2+4*2+4+4);
  // Not listed any more even before they are dropped.
- const later=NOW+15*DAY;assert.deepEqual(ids(later),days.slice(2));assert.equal(vault.activity({now:later}).items.length,2+3+2);assert.equal(vault.canUndoCount(later),2);
+ const later=NOW+15*DAY;assert.deepEqual(ids(later),days.slice(2));assert.equal(vault.activity({now:later}).items.length,2+3+2);assert.equal(undoable(vault,later),2);
  vault.expire(later);assert.deepEqual(kinds().filter(kind=>kind==="change").length,2*2);assert.equal(kinds().filter(kind=>kind==="read").length,3);assert.equal(kinds().filter(kind=>kind==="grant").length,2);assert.deepEqual(ids(later),days.slice(2));
  const next=await add(later);assert.deepEqual(ids(later),[...days.slice(2),next]);
  // Another one writes in between, and a transaction that fails: the next number is still new.
@@ -360,34 +411,23 @@ test("records go after 14 days, a full connection says so, and heads read before
  assert.deepEqual(vault.connections().length,2);
 });
 
-test("a history too large to keep in memory gives the same list and the same count, and an undo has the whole texts",async t=>{
+test("a history too large to keep in memory gives the same list, and an undo has the whole texts",async t=>{
  const {a}=await twoDevices(t),{vault}=around(a),long="아주 긴 메모 ".repeat(40),title="긴 제목 ".repeat(20);vault.putConnection(row());let now=NOW;
  const change=(tool,args)=>vault.change(ID,tool,agent.check(tool,args),{now:now+=1000});
  const made=await change("create_tasks",{tasks:[{title,memo:long+"1"},{title:"B",memo:long+"1",subtasks:["b"]},{title:"C"}]}),[x,y,z]=made.reply.tasks.map(task=>task.task_id);
  const {category}=(await change("create_category",{name:"일"})).reply;
  const memo=await change("update_tasks",{tasks:[{task_id:x,memo:long+"2",title:title+"2"},{task_id:y,memo:long+"2"}]});await change("update_tasks",{tasks:[{task_id:z,memo:long+"3",add_category_ids:[category.category_id]}]});
  await change("delete_tasks",{task_ids:[z]});a.edit("task/updateTaskMemo",y,long+"mine");
- const seen=()=>{const list=vault.activity({now,secretOpen:true});return JSON.stringify([list,vault.canUndoCount(now)]);},before=seen();assert.equal(JSON.parse(before)[1],5);
+ const seen=()=>JSON.stringify(vault.activity({now,secretOpen:true})),before=seen();assert.equal(JSON.parse(before).undoable,5);
  // The first one grows to 17 MB by its own count.
  const [first]=a.store.entries("agent","change/",1),reads=[],{entries}=a.store;a.store.put("agent",first.id,{...first.value,bytes:17*1048576});
  assert.equal(seen(),before);
- // Kept: another edit of the user reads no record again, and the count still follows it.
+ // Kept: another edit of the user reads no record again, and the list still follows it.
  a.store.entries=function(bucket,...rest){if(bucket==="agent"&&String(rest[0]).startsWith("change/"))reads.push(rest[0]);return entries.call(this,bucket,...rest);};
  a.edit("task/updateTaskMemo",x,long+"mine");a.edit("task/updateTaskTitle",x,"mine");const after=JSON.parse(seen());assert.deepEqual(reads,[]);delete a.store.entries;
- assert.deepEqual([after[1],after[0].items.map(item=>item.state)],[4,["open","locked","finished","locked","locked"]]);
- a.edit("task/updateTaskMemo",x,long+"2");assert.equal(vault.canUndoCount(now),5);
+ assert.deepEqual([after.undoable,after.items.map(item=>item.state)],[4,["open","locked","finished","locked","locked"]]);
+ a.edit("task/updateTaskMemo",x,long+"2");assert.equal(undoable(vault,now),5);
  assert.equal((await vault.undo([memo.change],{now})).changes[0].state,"undone");assert.equal(a.lists().tasks.find(task=>task.tid===x).memo,long+"1");assert.equal(a.lists().tasks.find(task=>task.tid===y).memo,long+"mine");
-});
-
-test("more records than can be counted after every edit are counted again with the next record",async t=>{
- const {a}=await twoDevices(t),{vault}=around(a);vault.putConnection(row());for(const tid of ["x","y"])a.edit("task/addTask",{tid,title:"new"});
- // x is as the change left it, the other tasks of the record are gone.
- const part=id=>({type:"task",id,secret:[],rows:[{type:"task",id,kind:"changed",cells:{title:["old","new"]}}]});
- const record=agent.toRows({id:"big",seq:1,at:NOW,by:{id:ID,name:"x"},tool:"update_tasks",request:"r",bytes:1000,undone:null,parts:["x",...Array.from({length:20000},(_,i)=>"gone"+i)].map(part)});
- a.store.transaction(db=>{for(const {id,value} of record)db.put("agent",id,value);});
- assert.equal(vault.canUndoCount(NOW),1);a.edit("task/updateTaskTitle","x","mine");assert.equal(vault.canUndoCount(NOW),1);
- await vault.change(ID,"update_tasks",{tasks:[{task_id:"y",title:"y2"}]},{now:NOW});assert.equal(vault.canUndoCount(NOW),1,"the new one only");
- vault.clear();assert.equal(vault.canUndoCount(NOW),0);
 });
 
 test("6,000 tasks and 2,000 records: a list, a change and the activity stay quick",{timeout:120000},async t=>{
@@ -408,7 +448,7 @@ test("6,000 tasks and 2,000 records: a list, a change and the activity stay quic
  const times={},measure=async(name,work)=>{let best=Infinity;for(let i=0;i<4;i++){const at=performance.now();await work(i);best=Math.min(best,performance.now()-at);}times[name]=Math.round(best);};
  await measure("list_tasks",i=>vault.read(ID,"list_tasks",{limit:100},NOW+i));await measure("change",i=>vault.change(ID,"update_tasks",{tasks:[{task_id:uuid(i+1),title:"x"+i}]},{now:NOW+i}));
  await measure("refused",i=>vault.change(ID,"update_tasks",{tasks:[{task_id:"no",title:"x"}]},{now:NOW+i}).catch(()=>{}));await measure("activity",()=>vault.activity({now:NOW}));
- await measure("undoable",()=>vault.canUndoCount(NOW));await measure("applied",()=>vault.applied(ID,"none"));
+ await measure("applied",()=>vault.applied(ID,"none"));
  t.diagnostic(JSON.stringify(times)+" ms");
- for(const [name,most] of [["list_tasks",500],["change",1500],["refused",500],["activity",1500],["undoable",50],["applied",50]])assert.ok(times[name]<most,name+" "+times[name]);
+ for(const [name,most] of [["list_tasks",500],["change",1500],["refused",500],["activity",1500],["applied",50]])assert.ok(times[name]<most,name+" "+times[name]);
 });

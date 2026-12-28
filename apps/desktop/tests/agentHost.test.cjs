@@ -172,7 +172,8 @@ test("the state decides after the input: the same words for a wrong input whatev
   const h = await w.join(), stranger = await w.join({ id: "Z".repeat(22) });
   const bad = async () => [refused(await h.call("list_tasks", { nonsense: 1 }), "invalid_input"), refused(await h.call("no_such_tool"), "unknown_tool")];
   const open = await bad();
-  assert.match(refused(await stranger.call("list_tasks"), "unknown_connection"), /앱 연결/);
+  // The new command only works once the registration of the cut one is gone from the AI app.
+  assert.match(refused(await stranger.call("list_tasks"), "unknown_connection"), /앱 연결.*old registration/);
   w.vault.lock();
   assert.deepEqual(await bad(), open);
   assert.match(refused(await h.call("list_tasks"), "locked"), /unlock Thread/);
@@ -559,6 +560,14 @@ test("a request for the secret categories is passed on once it is allowed to ask
   assert.equal(w.events.filter(([name]) => name === "asked").length, 2);
 });
 
+test("a request is answered before the app does anything with it, so the time to the answer tells nothing", async (t) => {
+  const order = [], w = world(t), host = w.make({ events: { asked: () => order.push("asked") } }), { send } = host;
+  host.send = function (session, message, ...rest) { send.call(this, session, message, ...rest); order.push(message.t); };
+  await host.start();
+  fine(await (await w.join()).call("request_secret_access"));
+  assert.deepEqual(order, ["result", "asked"]);
+});
+
 /* ------------------------------ The helper in the installer ------------------------------ */
 
 test("packing builds both helpers and puts them where the app looks; one that does not build stops it", { skip: process.platform !== "win32" }, async (t) => {
@@ -578,6 +587,18 @@ test("packing builds both helpers and puts them where the app looks; one that do
   await assert.rejects(pack(context), /MCP helper compilation failed/);
   await pack({ ...context, electronPlatformName: "darwin" });
   assert.match(require("../package.json").scripts["build:agent-helper"], /-File scripts\/build-agent-helper\.ps1$/);
+});
+
+test("the installer carries each helper once: in the resources, where the app looks, not in app.asar as well", () => {
+  // The packager's own rules for the "files" and "extraResources" of package.json.
+  const { getFileMatchers, getMainFileMatchers } = require("app-builder-lib/out/fileMatcher");
+  const root = path.join(__dirname, ".."), out = path.join(root, "dist"), config = require("../package.json").build, same = (text) => text;
+  const info = { projectDir: root, buildResourcesDir: "build", isPrepackedAppAsar: false, config, debugLogger: { isEnabled: false } };
+  const taken = (matchers, name) => matchers.some((matcher) => !path.relative(matcher.from, path.join(root, name)).startsWith("..") && matcher.createFilter()(path.join(root, name), { isDirectory: () => false }));
+  const asar = getMainFileMatchers(root, "app", same, config.win, { info }, out, false);
+  const resources = getFileMatchers(config, "extraResources", "resources", { macroExpander: same, customBuildOptions: config.win, globalOutDir: out, defaultSrc: root });
+  for (const exe of ["thread-auth.exe", HELPER]) assert.deepEqual([taken(asar, "build/resources/native/" + exe), taken(resources, "build/resources/native/" + exe)], [false, true], exe);
+  for (const name of ["package.json", "build/index.html", "build/electron/core/main.js", "build/resources/update-trust/root.json", "build/tray/icon.png"]) assert.ok(taken(asar, name), name);
 });
 
 /* ------------------------------ The real helper ------------------------------ */

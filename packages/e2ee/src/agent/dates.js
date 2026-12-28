@@ -16,6 +16,7 @@ const dayDifference = (a, b) => Math.round((dayStart(a).getTime() - dayStart(b).
 
 const dateText = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
 const timeText = (ms) => { const d = new Date(ms); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; };
+const weekday = (ms) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][new Date(ms).getDay()];
 // Where a day has no 00:00 (the clocks go forward at midnight) its first moment is 01:00.
 const timed = { due: hasChosenTime, start: (ms) => hasStartTime(ms) && ms !== dayStart(ms).getTime() };
 const minutesOf = (side, ms) => { const d = new Date(ms); return timed[side](ms) ? d.getHours() * 60 + d.getMinutes() : null; };
@@ -78,4 +79,4 @@ function schedule(current, ask, at) {
   return { due, start };
 }
 
-module.exports = { MIN_YEAR, MAX_YEAR, dayStart, addDays, dayDifference, dateText, timeText, parts, readDay, readTime, schedule, taskStart };
+module.exports = { MIN_YEAR, MAX_YEAR, dayStart, addDays, dayDifference, dateText, timeText, weekday, parts, readDay, readTime, schedule, taskStart };

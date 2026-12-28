@@ -121,10 +121,17 @@ function fromRows(stored) {
   return out.map(({ stored: _, ...change }) => change);
 }
 
-// Records past 14 days, always the oldest ones: everything up to the newest that is too old goes,
-// whatever the clock said in between, so a record never outlives the one that locks it.
+// Records past 14 days, always the oldest ones: everything up to the newest that is too old goes, so
+// a record never outlives the one that locks it. A record is as old as the newest time up to it: one
+// made while the clock was behind takes no newer one with it. A time still to come says nothing, or
+// one made while the clock was ahead would hold everything after it. While the clock itself is 14
+// days ahead all of them are too old, and a cleaning then drops them for good; that is accepted.
 function expired(history, now) {
-  const last = history.reduce((n, c) => (now - c.at >= KEEP_DAYS * DAY ? Math.max(n, c.seq) : n), 0);
+  let last = 0, latest = 0;
+  for (const c of [...history].sort((a, b) => a.seq - b.seq)) if (c.at <= now) {
+    latest = Math.max(latest, c.at);
+    if (now - latest >= KEEP_DAYS * DAY) last = c.seq;
+  }
   return history.filter((c) => c.seq <= last);
 }
 const current = (history, now) => { const old = new Set(expired(history, now)); return old.size ? history.filter((c) => !old.has(c)) : history; };

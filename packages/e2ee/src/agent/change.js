@@ -102,7 +102,7 @@ const CHANGES = {
       if (t.expected_due_date !== undefined && t.expected_due_date !== due)
         throw fail("changed_since", `${at}: ${due ? `its due date is ${due} now` : "it has no due date now"}, not ${t.expected_due_date}. Read it again before you go on. Nothing was changed.`);
       if (!!f.done === done) return;
-      if (done && f.repeat_period) {
+      if (done && f.repeat_period && f.due_date) {
         // Without it a second try, or an old list, would finish the next round too.
         if (t.expected_due_date === undefined) throw badInput(`${at}.expected_due_date`, "is required, this task repeats.");
         rounds.add(t.task_id);

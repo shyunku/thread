@@ -2,8 +2,8 @@
 // adds to a row (or a photo key) never goes out by itself. Empty ones are left out.
 const { rowPhotos } = require("../model/photos");
 const { oneLine, lines, cut, fold, utf8Length } = require("./text");
-const { parts, taskStart, dayStart, addDays, dayDifference, dateText, timeText, readDay } = require("./dates");
-const { badInput, notFound } = require("./errors");
+const { parts, taskStart, dayStart, addDays, dayDifference, dateText, timeText, weekday, readDay } = require("./dates");
+const { PLACE, badInput, notFound } = require("./errors");
 const { isSecret, byAge } = require("./view");
 const { PAGE } = require("./input");
 
@@ -28,7 +28,7 @@ function fieldsOf(view, row, title) {
     title,
     ...when("due", f.due_date),
     ...when("start", taskStart(f)),
-    ...(REPEATS.includes(f.repeat_period) ? { repeat: f.repeat_period } : {}),
+    ...(f.due_date && REPEATS.includes(f.repeat_period) ? { repeat: f.repeat_period } : {}),
     ...(remind !== "default" ? { remind } : {}),
     ...(f.important === true ? { important: true } : {}),
     ...(f.done ? { done: true, ...(f.done_at ? { done_at: `${dateText(f.done_at)} ${timeText(f.done_at)}` } : {}) } : {}),
@@ -77,9 +77,18 @@ const IN_VIEW = {
 const inDays = (ms, from, to) =>
   (!from && !to) || (!!ms && (!from || ms >= dayStart(readDay(from)).getTime()) && (!to || ms < addDays(readDay(to), 1).getTime()));
 
-// A next_cursor says how many lines this connection was given and the last of them, and which
-// filters they were for. Both it already has, so it tells nothing new, not even that a rank or a
-// number was skipped. Lines go on after that task, or after that many when it left the list.
+// The place of a task in a list: open ones by due (none last), done ones by the latest first; then
+// the oldest.
+const NO_DUE = 9e15;
+const placeOf = ({ entityId, fields: f }) => [f.done ? 1 : 0, (f.done ? -f.done_at : f.due_date || NO_DUE) || 0, f.created_at || 0, entityId];
+function comparePlaces(a, b) {
+  const i = a.findIndex((v, n) => v !== b[n]);
+  return i < 0 ? 0 : a[i] < b[i] ? -1 : 1;
+}
+// A next_cursor holds the place of the last line this connection was given and which filters it was
+// for. All of it is about that one task, which it has seen, so it tells nothing of any other. Lines go
+// on with the first task that comes after that place now: the AI app may have moved, finished or
+// deleted every task of a page before it asks for the next one, and none may be skipped then.
 function filterMark(filters) {
   let h = 2166136261;
   for (const c of JSON.stringify(filters)) h = Math.imul(h ^ c.codePointAt(0), 16777619);
@@ -87,10 +96,14 @@ function filterMark(filters) {
 }
 function pageStart(cursor, mark, found) {
   if (cursor === undefined) return 0;
-  const m = /^(\d{1,6})\.([0-9a-z]+)\.([A-Za-z0-9_-]+)$/.exec(cursor);
-  if (!m || m[2] !== mark) throw badInput("cursor", "does not belong to these filters. Start again without it.");
-  const at = found.findIndex((row) => row.entityId === m[3]);
-  return at >= 0 ? at + 1 : Math.min(+m[1], found.length);
+  const m = /^([01])\.(-?\d{1,16})\.(\d{1,16})\.([0-9a-z]+)\.([A-Za-z0-9_-]+)$/.exec(cursor);
+  if (!m || m[4] !== mark) throw badInput("cursor", "does not belong to these filters. Start again without it.");
+  const last = [+m[1], +m[2], +m[3], m[5]], at = found.findIndex((row) => comparePlaces(placeOf(row), last) > 0);
+  return at < 0 ? found.length : at;
+}
+function cursorAfter(row, mark) {
+  const [done, day, made, id] = placeOf(row);
+  return [done, day, made, mark, id].join(".");
 }
 
 function zone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined; } catch { return undefined; } }
@@ -98,28 +111,28 @@ function zone() { try { return Intl.DateTimeFormat().resolvedOptions().timeZone 
 function listTasks(view, input, now) {
   const { limit = PAGE, cursor, ...filters } = input;
   const { view: menu = "all", category_id: cid, query = "", due_from, due_to, done_from, done_to } = input;
-  const status = input.status ?? (done_from || done_to ? "done" : "open"), words = fold(query);
+  const status = input.status ?? (done_from || done_to ? "done" : "open"), words = fold(query).split(/\s+/).filter(Boolean);
   if (cid !== undefined && !view.categories.has(cid)) throw notFound("category", "category_id");
+  // Every word somewhere in the task: "milk eggs" is meant for one that says "eggs and milk".
+  const says = (tid, f) => {
+    const texts = [f.title, f.memo, ...(view.subtasks.get(tid) ?? []).map((s) => s.fields.title)].map(fold);
+    return words.every((word) => texts.some((text) => text.includes(word)));
+  };
   const found = [...view.tasks.values()].filter(({ entityId: tid, fields: f }) =>
     (status === "any" || !!f.done === (status === "done")) &&
     IN_VIEW[menu](f, now) && inDays(f.due_date, due_from, due_to) &&
     ((!done_from && !done_to) || (!!f.done && inDays(f.done_at, done_from, done_to))) &&
     (cid === undefined || !!view.find("taskCategory", cid, tid)) &&
-    (!words || [f.title, f.memo, ...(view.subtasks.get(tid) ?? []).map((s) => s.fields.title)].some((t) => fold(t).includes(words))));
-  // Open tasks by due (none last), done ones by the latest first; then the oldest.
-  found.sort((a, b) => {
-    const x = a.fields, y = b.fields;
-    if (!!x.done !== !!y.done) return x.done ? 1 : -1;
-    return (x.done ? (y.done_at || 0) - (x.done_at || 0) : (x.due_date || Infinity) - (y.due_date || Infinity) || 0) || byAge(a, b);
-  });
+    (!words.length || says(tid, f)));
+  found.sort((a, b) => comparePlaces(placeOf(a), placeOf(b)));
   const mark = filterMark(filters), start = pageStart(cursor, mark, found), page = found.slice(start, start + limit);
   const used = new Set(page.flatMap((row) => view.categoriesOf(row.entityId))), next = start + page.length;
   return {
     reply: {
-      today: dateText(now), time: timeText(now), time_zone: zone(), total: found.length,
+      today: dateText(now), weekday: weekday(now), time: timeText(now), time_zone: zone(), total: found.length,
       tasks: page.map((row) => line(view, row)),
       ...(used.size ? { categories: Object.fromEntries([...used].sort(byAge).map((c) => [c.entityId, cut(oneLine(c.fields.title), LINE)])) } : {}),
-      ...(next < found.length && page.length ? { next_cursor: `${next}.${mark}.${page[page.length - 1].entityId}` } : {}),
+      ...(next < found.length && page.length ? { next_cursor: cursorAfter(page[page.length - 1], mark) } : {}),
     },
     seen: { tasks: page.map((row) => row.entityId), memos: [] },
   };
@@ -152,7 +165,7 @@ function listCategories(view) {
 
 // Always the same words, whether there is a secret category, a request waiting or a refusal.
 const requestSecret = () => ({
-  reply: { message: "Thread passed the request on to the user. If they allow something it is in the lists from then on, so read them again after they say so." },
+  reply: { message: `Thread passed the request on. The user sees it unless an earlier one still waits, they refused one in the last hour or they turned requests off; this answer does not tell which. If they see none, they can allow a category themselves in ${PLACE}. What they allow is in the lists from then on, so read them again after they say so.` },
   seen: { tasks: [], memos: [] },
 });
 

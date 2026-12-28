@@ -254,7 +254,7 @@ test("lock, unlock, sign out, another account and back: one running AI app hears
   const locked = await waiting;
   assert.deepEqual([locked.data.error, locked.data.message], ["locked", await ai.no("locked", "list_tasks")]);
   assert.match(locked.text, /unlock Thread/);
-  assert.deepEqual(await w.ok("state"), { ...(await w.ok("state")), locked: true, connections: [], requests: [], undoable: 0 });
+  assert.deepEqual(await w.ok("state"), { ...(await w.ok("state")), locked: true, connections: [], requests: [] });
   release();
   await w.settle();
   await w.come("first");
@@ -328,7 +328,7 @@ function breaker() {
 }
 
 test("the pipe is cut after a change was sent: the helper asks what became of it, and nothing happens twice", real, async (t) => {
-  const cut = breaker(), w = await app(t, { wire: cut.wire }), id = await w.connect(), ai = await w.ai(id), count = async () => (await w.ok("state")).undoable;
+  const cut = breaker(), w = await app(t, { wire: cut.wire }), id = await w.connect(), ai = await w.ai(id), count = async () => (await w.ok("activity")).undoable;
   cut.when = "made";
   assert.match((await ai.ok(...create("A")), ai.heard.at(-1)), /was applied \(change_id/);
   assert.deepEqual([w.titles(), await count()], [["A"], 1]);

@@ -153,13 +153,12 @@ class StandInVault {
     return this.world.history.find((change) => change.by.id === id && change.request === request)?.id ?? null;
   }
   async undo(ids, options) { this.open("undo"); this.log.push(["undo", ids, options]); return { changes: ids.map((id) => ({ kind: "change", id })), skipped: [] }; }
-  activity(options) { this.open("activity"); this.log.push(["activity", options]); return { items: [], more: 0 }; }
+  activity(options) { this.open("activity"); this.log.push(["activity", options]); return { items: [], more: 0, ...(options.ids ? {} : { undoable: this.world.history.length }) }; }
   addGrant(id, categories, now) { this.open("addGrant"); this.grants.push([id, categories, now]); }
   clear() { this.open("clear"); this.world.history = []; }
   used() { return 0; }
   full(id) { this.open("full"); return this.fullOnes.has(id); }
   expire(now) { this.open("expire"); this.log.push(["expire", now]); }
-  canUndoCount() { this.open("canUndoCount"); return this.world.history.length; }
   titles() { return [...this.world.rows.values()].filter((one) => one.entityType === "task").map((one) => one.fields.title); }
 }
 

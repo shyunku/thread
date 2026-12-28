@@ -43,7 +43,7 @@ const REMEMBERED = 1000;
 const SAY = {
   locked: "Thread is locked. Nothing was changed. Ask the user to unlock Thread, then try again.",
   signed_out: "No account is signed in to Thread. Nothing was changed. Ask the user to sign in to Thread, then try again.",
-  unknown_connection: `Thread does not know this connection. The user cut it, or it belongs to another account. Nothing was changed. The user can make a new one in ${PLACE}.`,
+  unknown_connection: `Thread does not know this connection. The user cut it, or it belongs to another account. Nothing was changed. The user can make a new one in ${PLACE}. The old registration of Thread has to be removed from this AI app before the new command is used.`,
   busy: "Thread is busy. Nothing was changed. Try again in a moment.",
   read_only_device: "This PC may only look at the tasks in Thread, not change them. Nothing was changed.",
   turned_off: `The user turned app connections off. Nothing was changed. They can turn them on again in ${PLACE}.`,
@@ -68,7 +68,7 @@ class AgentHost {
   //   changed({ change, undone })     an AI app changed something, or took that change back
   //   limited(until)                  a connection reached a limit that lasts until then (ms)
   //   full()                          a change found no room for its record
-  //   asked(connection row, reason)   request_secret_access of a connection that may read
+  //   asked(connection row, reason)   request_secret_access of a connection that may read, once it is answered
   constructor({ folder, source, vault, whyClosed, events = {}, wire = pipeProtocol, now = Date.now, wait = WAIT_MS, gone = GONE_MS }) {
     Object.assign(this, { folder, source, vault, whyClosed, events, wire, now, wait, gone });
     this.helper = path.join(folder, HELPER);
@@ -268,8 +268,10 @@ class AgentHost {
   runRead(lane, job) {
     try {
       const { reply } = this.vault.read(lane.id, job.tool, job.input, this.now());
-      if (job.tool === "request_secret_access") this.events.asked?.(job.row, job.input.reason ?? "");
       this.end(lane, job, { data: reply });
+      // Behind the answer: a card and a Windows notification take time, and how long the answer took would
+      // tell whether the user got to see them.
+      if (job.tool === "request_secret_access") this.events.asked?.(job.row, job.input.reason ?? "");
     } catch (error) { this.refusalOf(error).then((answer) => this.end(lane, job, answer)); }
   }
 

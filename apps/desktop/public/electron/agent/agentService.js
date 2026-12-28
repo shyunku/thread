@@ -50,11 +50,16 @@ function newId() {
     if (/^[A-Za-z0-9]/.test(id)) return id;
   }
 }
-// 이 after a Korean name that ends in a consonant; Latin names end in a vowel when spoken here.
-function subject(name) {
-  const code = name.replace(/[^가-힣A-Za-z0-9]+$/, "").slice(-1).charCodeAt(0);
-  return name + (code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 ? "이" : "가");
+// A name with 이 or 가, as the window says it: a copy of endsClosed and subjectParticle in
+// src/molecules/pickers/deleteConfirm.js, which main cannot load. A test compares the two.
+function endsClosed(name) {
+  const tail = name.replace(/[^가-힣A-Za-z0-9]+$/, ""), last = tail.slice(-1), code = last.charCodeAt(0);
+  if (code >= 0xac00 && code <= 0xd7a3) return (code - 0xac00) % 28 > 0;
+  if (/[0-9]/.test(last)) return "013678".includes(last);
+  if (/(^|[^A-Za-z]|[A-Z])[A-Z]$/.test(tail)) return /[LMNR]/.test(last);
+  return /([lmn]|ng|(^|[^aeiou])([aeiou]|oo)(pp|ck|tt|[pkt]))$/i.test(tail);
 }
+const subject = (name) => name + (endsClosed(name) ? "이" : "가");
 
 // Where the helper lives. The folder does not change with the version: AI apps keep the path. The
 // development app has its own folder and name, so both can be registered next to each other.
@@ -180,14 +185,14 @@ class AgentService {
     const { folder, server, home } = this.places(), on = this.on();
     const view = {
       on, problem: on ? this.pipe?.problem ?? null : null, locked: true, visible: this.seen(),
-      server, helper: path.join(folder, HELPER), home, connections: [], requests: [], undoable: 0,
+      server, helper: path.join(folder, HELPER), home, connections: [], requests: [],
     };
     if (!this.opened()) return view;
     const vault = this.vault();
     try {
       const connections = vault.connections().map((row) => ({ ...row, limited: this.pipe?.limitedUntil(row.id) ?? null, full: vault.full(row.id) }));
       const requests = [...this.requests].map(([id, { reason, at }]) => ({ id, reason, at }));
-      return { ...view, locked: false, connections, requests, undoable: vault.canUndoCount(this.now()) };
+      return { ...view, locked: false, connections, requests };
     } catch (error) {
       if (error?.message === "VAULT_LOCKED" || GONE.has(error?.message)) return view;
       throw error;
@@ -354,6 +359,7 @@ class AgentService {
       const rights = rightsOf(patch);
       if (RIGHTS.some((right) => rights[right] && !row[right])) this.need(input.ticket, ["rights"], row.id);
       vault.putConnection({ ...row, ...rights });
+      if (!rights.read) this.dropRequest(row.id); // nothing it could be shown any more
     } else if (keys === "grants") {
       const grants = this.secretOf(entry, patch.grants);
       if (grants.some((id) => !row.grants.includes(id))) this.need(input.ticket, ["secret"], row.id);
@@ -466,4 +472,4 @@ class AgentService {
   }
 }
 
-module.exports = { AgentService, ACTIONS, CODES };
+module.exports = { AgentService, ACTIONS, CODES, subject };
