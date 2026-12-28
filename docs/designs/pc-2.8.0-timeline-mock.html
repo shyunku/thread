@@ -6,7 +6,7 @@
 <title>Thread PC 2.8.0 타임라인 시안</title>
 <meta name="doc-kind" content="mock">
 <meta name="doc-task" content="118">
-<meta name="doc-state" content="open">
+<meta name="doc-state" content="fixed">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -734,7 +734,7 @@ function applySize() {
   .wf-grid .gt { top:${AX.h}px; ${T.grid}; }
   .wf-nowline { top:${AX.h - 2}px; }
   .wf-todayedge { top:${AX.h + 1}px; ${T.over}; }${T.css || ''}
-  .wf .dim { opacity:${DIMS[s.done]}; }${s.seldone === 'full' ? ' .wf .dim.sel { opacity:1; }' : s.seldone === 'ring' ? ' .wf .dim.sel.wf-bar { outline:none; }' : ''}`;
+  .wf .dim { opacity:${DIMS[s.done]}; } .wf .dim.sel.wf-bar { outline:none; }`;
 }
 const MIN_PPH = 0.75, MAX_PPH = 400; // 6 weeks … under 2 hours in the 765px plot
 const v = { t0: TODAY - DAY, pph: 4.5, y: 0 };
@@ -871,8 +871,8 @@ const ends = (c, l, r) => [l && `inset 1px 0 0 ${c}`, r && `inset -1px 0 0 ${c}`
 // all inside that day). A due: a 1px line at the due, the top and bottom lines fading out to the left.
 // One colour on all four sides (2.8.0): a 1px ring inside the bar, [period and due, date-only day].
 // A side the plot cuts lies 1px outside the plot, so its line does not show.
-const LINES = { l40: ['66', '40'], l60: ['99', '66'], l85: ['d9', '8c'] };
-const DIMS = { d38: .38, d28: .28, d20: .2, d14: .14 };
+const LINES = { l60: ['99', '66'] };
+const DIMS = { d20: .2 };
 function paint(t, kind, donly, w, l, r) {
   const one = LINES[s.line];
   if (one) { const k = (CATS[t.cat] || PLAIN).color; return `background:${k}${donly ? '14' : '38'};box-shadow:inset 0 0 0 1px ${k}${one[donly ? 1 : 0]}`; }
@@ -1302,35 +1302,13 @@ function lanesAt(key, lanes = s.lanes) {
   return lanesCap(Math.max(6, Math.floor((plotH - ax - 8) / SIZES[key].row)), lanes);
 }
 const sizeTxt = key => { const z = SIZES[key]; return `줄 ${z.row} · 막대 ${z.bar} · 이름 ${z.font}px · "하루" ${z.chipH}px/${z.chipFs}px · 반복 아이콘 ${z.ic} · 바깥 이름 간격 ${z.gap} · 둥글기 ${z.rb}/${z.rt} · 기한 막대 최소 ${z.tailMin}. 이 창에서 계단 ${lanesAt(key)}줄`; };
-const OPTS = [
-  { key: 'line', title: '막대 테두리 색', at: '.wf-bar', show: () => closePops(),
-    items: [['old', '그라데이션', '양 끝은 진하고 위아래 선은 가운데로 갈수록 옅음', 'old'],
-      ['l40', '옅게 40%', '가장 차분함, 회색은 흐릿함 ("하루" 막대는 25%)'],
-      ['l60', '중간 60%', '어떤 카테고리 색이든 잘 보임 ("하루" 막대는 40%)', 'rec'],
-      ['l85', '진하게 85%', '가장 또렷함, 짧은 막대는 튐 ("하루" 막대는 55%)']] },
-  { key: 'done', title: '완료한 할 일 흐리게', at: '.wf-done', show: () => closePops(),
-    items: [['d38', '불투명도 38%', '이름이 잘 읽혀 남은 할 일과 섞여 보임', 'old'],
-      ['d28', '28%', '지금보다 조금 흐림, 이름은 바로 읽힘'],
-      ['d20', '20%', '확실히 뒤로 물러남, 찾아보면 이름이 읽힘', 'rec'],
-      ['d14', '14%', '거의 안 보임, 자리만 알 수 있음']] },
-  { key: 'seldone', title: '완료한 할 일을 선택했을 때', at: '.wf-done.sel', show: showSelDone,
-    items: [['old', '선택 테두리도 같이 흐려짐', '더 흐리게 할수록 무엇을 골랐는지 안 보임', 'old'],
-      ['ring', '테두리만 또렷하게', '막대와 이름은 흐린 채로, 파란 선택 테두리만 그대로', 'rec'],
-      ['full', '흐리게 하지 않음', '고른 동안은 남은 할 일처럼 또렷해짐']] },
-];
-// Opens a done task, so that the item has something to show.
-function showSelDone() {
-  closePops();
-  if (task(s.sel) && task(s.sel).done) return;
-  if (s.view !== 'sparse') useView('sparse');
-  s.sel = TASKS.find(t => t.t === '부산 여행').id;
-}
+const OPTS = [];
 const simRow = () => `<div class="n-sim">화면 보기:${Object.entries(VIEWS).map(([k, w]) => `<button data-sim="${k}" class="${s.view === k ? 'on' : ''}">${w.name}</button>`).join('')}<button data-sim="tall" class="${s.winW === 1440 && s.winH0 === 1290 ? 'on' : ''}">창 1440 × 1290</button><button data-sim="small" class="${s.winW === 1280 && s.winH0 === 880 ? 'on' : ''}">1280 × 880</button></div>`;
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>+마우스로 파란 점선의 후보 보기 · 그래프는 끌어서 이동, 휠로 확대</p></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. 확정된 모습이에요.</p></div>
     <div class="n-scroll">${simRow()}${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? simRow() : ''}${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc((o.desc && o.desc(val)) || dsc)}</span>${s[o.key] === val && o.extra ? o.extra(val) : ''}${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
@@ -1477,7 +1455,7 @@ function choose(o, val) {
 }
 let shiftOn = false;
 // The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
-const PRIO = ['seldone', 'done', 'line'];
+const PRIO = [];
 function markOpts(root) {
   for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
@@ -1543,7 +1521,8 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.8.0 타임라인 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${o.copyExtra ? o.copyExtra(it[0]) : ''}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  if (!OPTS.length) return 'PC 2.8.0 타임라인 시안 (확정)\n정할 것은 모두 정했어요.';
+  return 'PC 2.7.0 타임라인 크기 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${o.copyExtra ? o.copyExtra(it[0]) : ''}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
