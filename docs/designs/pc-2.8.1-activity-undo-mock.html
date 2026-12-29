@@ -1,0 +1,659 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thread PC 2.8.1 활동 되돌리기 아이콘 시안</title>
+<meta name="doc-kind" content="mock">
+<meta name="doc-task" content="121">
+<meta name="doc-state" content="open">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" rel="stylesheet">
+<style>
+  @font-face { font-family: 'Oxanium'; font-style: normal; font-weight: 300 700; font-display: swap;
+    ascent-override: 95%; descent-override: 5%; line-gap-override: 0%;
+    src: url(https://fonts.gstatic.com/s/oxanium/v21/RrQQboN_4yJ0JmiMe2LE0Q.woff2) format('woff2');
+    unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; overflow: hidden; background: #0b0d10; color: #edf1f7; font: 14px/1.5 Pretendard, "Malgun Gothic", "Segoe UI", sans-serif; word-break: keep-all; overflow-wrap: break-word; }
+  button, textarea { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  svg { display: block; flex: none; }
+  .stage { display: flex; gap: 20px; align-items: flex-start; height: 100%; padding: 16px; }
+  .pieces { flex: none; }
+
+  /* ---------- Notes at the side ---------- */
+  .notes { display: flex; flex-direction: column; width: 380px; height: 100%; min-height: 0; flex: none; padding: 14px 0 0; border: 1px solid #2b303b; border-radius: 12px; background: #12151b; color: #a0aaba; font-size: 13px; }
+  .n-top { display: flex; align-items: center; gap: 10px; padding: 0 16px 10px; border-bottom: 1px solid #242a35; }
+  .n-copy { flex: none; padding: 6px 12px; border: 0; border-radius: 8px; background: #3d6fe0; color: #fff; font-size: 12.5px; font-weight: 600; }
+  .n-copy.done { background: #2f9e6a; }
+  .n-hint { margin: 0; color: #8b95a7; font-size: 12px; line-height: 1.45; }
+  .n-hint kbd { padding: 0 4px; border: 1px solid #3a4252; border-radius: 4px; font: inherit; font-size: 11px; color: #cfd6e2; }
+  .n-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 10px; scrollbar-width: thin; scrollbar-color: #2b303b transparent; }
+  .n-item { padding: 8px 0 6px; }
+  .n-item + .n-item, .n-items + .n-item { border-top: 1px solid #2a303c; }
+  .n-item h4 { margin: 2px 6px 3px; color: #edf1f7; font-size: 13px; font-weight: 600; }
+  .n-first { margin: 0 8px 4px; color: #7d8799; font-size: 12px; }
+  .n-row { display: grid; gap: 1px; margin: 1px 0; padding: 5px 8px 6px; border-radius: 8px; color: #cfd6e2; font-size: 12.5px; cursor: pointer; }
+  .n-row:hover { background: #1c222c; }
+  .n-row.on { background: #22324f; color: #fff; }
+  .n-nm { font-weight: 600; }
+  .n-ic { display: inline-block; margin-left: 5px; color: #8792a4; vertical-align: -3px; }
+  .n-ic.go { color: #a9c3ff; }
+  .n-ds { color: #8b95a7; font-size: 12px; text-wrap: pretty; }
+  .n-row.on .n-ds { color: #b9c6dc; }
+  .n-item.quiet h4 { color: #a0aaba; }
+  .n-item.quiet .n-row { color: #8b95a7; }
+  .n-item.quiet .n-row.on { background: #1b2230; color: #b4bfd1; }
+  .n-cm { display: block; width: 100%; min-height: 30px; margin-top: 5px; padding: 5px 8px; border: 1px solid #3a4a66; border-radius: 6px; background: #151b26; color: #edf1f7; font-size: 12.5px; line-height: 1.5; outline: none; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .n-cm:focus { border-color: #6fa0ff; }
+  .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; font-weight: 600; line-height: 17px; vertical-align: 1px; white-space: nowrap; }
+  .badge.old { background: #2c323d; color: #aab4c4; }
+  .badge.rec { background: #1d4a35; color: #7fe0ae; }
+  .on .badge.old { background: #41506e; color: #dbe4f3; }
+  .n-sit { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 6px; font-size: 12px; }
+  .n-sit span { margin-right: 5px; }
+  .n-sit button { padding: 3px 8px; border: 1px solid #2f3846; border-radius: 6px; background: #171c24; color: #cfd6e2; font-size: 11.5px; line-height: 17px; }
+  .n-sit button:hover { background: #232b3d; }
+  .n-sit button.on { background: #22324f; border-color: #3a5486; color: #fff; }
+  .n-new { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid #242a35; cursor: pointer; user-select: none; }
+  .n-new input { accent-color: #3ddc84; }
+
+  /* ---------- Shift, new parts, tooltips, the line under the window ---------- */
+  body.show-new .is-new { outline: 2px solid #3ddc84; outline-offset: 2px; border-radius: 6px; }
+  body.show-new .ag-act__h.is-new { outline-offset: -3px; }
+  body.show-new .thread-tooltip.res { outline: 2px solid #3ddc84; outline-offset: 2px; }
+  body.shift-on .win .hot { outline: 1px dashed #9aa4b699; outline-offset: -1px; }
+  body.shift-on .win [data-opts] { outline: 2px dashed #6fa0ff; outline-offset: 2px; border-radius: 6px; }
+  body.shift-on .win .ag-act__h[data-opts] { outline-offset: -3px; }
+  body.shift-on .win { user-select: none; }
+  .opt-pop { position: fixed; z-index: 500; display: none; min-width: 190px; max-width: 420px; padding: 8px; border: 1px solid #3a5486; border-radius: 10px; background: #161b24f5; box-shadow: 0 12px 32px #000b; color: #cfd6e2; font-size: 12.5px; }
+  .opt-pop.on { display: block; }
+  .opt-pop b { display: block; margin: 0 4px 6px; color: #8b95a7; font-size: 11.5px; font-weight: 600; }
+  .opt-pop button + b { margin-top: 10px; padding-top: 9px; border-top: 1px solid #2a303c; }
+  .opt-pop button { display: block; width: 100%; margin: 2px 0; padding: 6px 10px; border: 0; border-radius: 7px; background: none; text-align: left; }
+  .opt-pop button:hover { background: #232a37; }
+  .opt-pop button.on { background: #253858; color: #fff; }
+  /* Tooltip.scss of the app. */
+  .thread-tooltip { position: fixed; top: 0; left: 0; z-index: 400; padding: 6px 9px; border: 1px solid #46536a; border-radius: 6px; background: #101720; color: #edf1f7; font: 12px/1.4 "Oxanium", "Noto Sans KR", sans-serif; white-space: nowrap; pointer-events: none; opacity: 0; transform: translateY(-4px); transition: opacity .16s ease, transform .16s ease; }
+  .thread-tooltip.up { transform: translateY(4px); }
+  .thread-tooltip.on { opacity: 1; transform: translateY(0); }
+  .win-cap { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: var(--w); height: 22px; padding: 0 2px; color: #8fb0f0; font-size: 12px; }
+  .win-cap .cap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .win-cap .grip { flex: none; padding: 0 8px; border-radius: 6px; color: #6b7587; font-size: 11.5px; cursor: ew-resize; user-select: none; }
+  .win-cap .grip:hover { background: #1a1e25; color: #a0aaba; }
+
+  /* ---------- The main window, seen blurred behind the settings ---------- */
+  .win { position: relative; width: var(--w); height: var(--h); border-radius: 10px; overflow: hidden; background: #101216; box-shadow: 0 0 0 1px #2b303b; font-family: "Oxanium", "Noto Sans KR", sans-serif; }
+  .win button { font-family: inherit; }
+  .bk { position: absolute; inset: 0; display: flex; flex-direction: column; color: #edf1f7; font-size: 13.5px; }
+  .bk-top { position: relative; display: flex; align-items: center; gap: 9px; height: 42px; flex: none; padding: 0 12px; border-bottom: 1px solid #2b303b; background: #13161b; color: #7f8a9c; font-size: 12px; }
+  .bk-top img { width: 26px; height: 26px; }
+  .bk-top i { position: absolute; left: 50%; width: min(470px, 40%); height: 28px; translate: -50% 0; border: 1px solid #2b303b; border-radius: 8px; background: #1a1e25; }
+  .bk-body { flex: 1; min-height: 0; display: flex; }
+  .bk-side { width: 232px; flex: none; padding: 12px 10px; background: #14171d; color: #a3acbb; }
+  .bk-side b { display: block; margin-bottom: 14px; padding: 30px 14px 9px; border-radius: 10px; background: #1a1e25; color: #edf1f7; font-size: 24px; line-height: 30px; }
+  .bk-side span { display: flex; align-items: center; gap: 10px; height: 34px; padding: 0 10px; border-radius: 8px; }
+  .bk-side span:first-of-type { background: #222731; }
+  .bk i.dot { width: 8px; height: 8px; border-radius: 50%; }
+  .bk-list { flex: 1; min-width: 0; padding: 40px 40px 0; }
+  .bk-list h1 { margin: 0 0 40px; font-size: 22px; }
+  .bk-list div { height: 64px; padding: 12px 22px 12px 54px; border-bottom: 1px solid #232831; background: #1a1e25; }
+  .bk-pane { width: 360px; flex: none; padding: 64px 20px 0; border-left: 1px solid #232831; background: #14171d; }
+  .bk-pane div { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 14px; padding: 46px 8px 16px; border-radius: 10px; background: #1a1e25; color: #a3acbb; font-size: 12px; text-align: center; }
+  .rail .bk-side { width: 56px; } .rail .bk-side b { height: 48px; padding: 0; } .rail .bk-side b, .rail .bk-side em { font-size: 0; } .rail .bk-pane { width: 320px; }
+  .bk-side em { font-style: normal; }
+  .nopane .bk-pane, .noside .bk-side { display: none; }
+
+  /* ---------- The settings window (Settings.modal.scss, SettingsUI.scss) ---------- */
+  .set-wrap { position: absolute; inset: 0; display: grid; place-items: center; background: #0000004d; backdrop-filter: blur(5px); }
+  .set-modal { --surface: #1c2028; --hover: #252b36; --border: #2b303b; --text: #edf1f7; --secondary: #a0aaba; --muted: #8792a4; --accent: #6294ff; --selected: #253858; --success: #70d5a0; --danger: #f0838b; --radius: 10px;
+    position: relative; display: flex; width: min(1080px, calc(100% - 80px)); height: calc(100% - 160px); overflow: hidden; border: 1px solid #354051; border-radius: 14px; background: #151a23; box-shadow: 0 0 50px 5px #00000080; color: var(--text); }
+  :where(.set-modal) :where(button) { appearance: none; margin: 0; padding: 0; border: 0; background: none; text-align: left; }
+  .set-modal :focus-visible { outline: 2px solid #83aaff; outline-offset: 1px; }
+  .set-modal .na { cursor: default; }
+  .set-close { position: absolute; top: 14px; right: 14px; z-index: 2; display: grid; place-items: center; width: 30px; height: 30px; color: var(--secondary); }
+  .settings-sidebar { flex: 0 0 196px; padding: 18px 10px; border-right: 1px solid #262d39; background: #12161d; }
+  .settings-sidebar b { display: block; padding: 2px 10px 14px; font-size: 15px; font-weight: 700; }
+  .set-mi { display: flex; align-items: center; gap: 10px; height: 34px; margin-bottom: 2px; padding: 0 10px; border-radius: 8px; color: var(--secondary); font-size: 14px; }
+  .set-mi.on { background: var(--selected); color: var(--text); font-weight: 600; }
+  .menu-content { flex: 1; min-width: 0; padding: 22px 28px 32px; overflow-x: hidden; overflow-y: auto; scrollbar-gutter: stable; }
+  .win ::-webkit-scrollbar { width: 5px; }
+  .win :hover::-webkit-scrollbar-thumb { background: #60a0ff32; }
+  .set-narrow .settings-sidebar { flex-basis: 56px; padding: 18px 8px; } .set-narrow .settings-sidebar b, .set-narrow .set-mi span { display: none; } .set-narrow .set-mi { justify-content: center; padding: 0; } .set-narrow .menu-content { padding: 20px 20px 28px; }
+  .settings-page__head { margin: 0 44px 18px 0; }
+  .settings-page__head h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.35; }
+  .settings-page__head p { margin: 2px 0 0; color: var(--secondary); font-size: 13px; }
+  .settings-section { margin-top: 20px; }
+  .settings-section__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; margin-bottom: 8px; }
+  .settings-section__head h3 { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+  .settings-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+  .settings-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 10px 14px; }
+  .settings-row + .settings-row { border-top: 1px solid var(--border); }
+  .settings-row__icon { display: grid; place-items: center; width: 30px; height: 30px; flex: 0 0 30px; border-radius: 8px; background: var(--hover); color: var(--secondary); }
+  .settings-row__text { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .settings-row__text small { display: block; color: var(--secondary); font-size: 12.5px; font-weight: 400; line-height: 1.5; }
+  .settings-toggle { position: relative; width: 38px; height: 22px; flex: 0 0 38px; border-radius: 11px; background: #39414f; }
+  .settings-toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #c9d1dd; transition: left .15s ease; }
+  .settings-toggle[aria-checked="true"] { background: var(--accent); }
+  .settings-toggle[aria-checked="true"]::after { left: 19px; background: #fff; }
+  .settings-button { height: 32px; padding: 0 12px; border: 1px solid #39414f; border-radius: 8px; background: #232a35; color: var(--text); font-size: 13px; white-space: nowrap; }
+  .settings-button:hover { background: #2b3441; }
+  .settings-button.sm { height: 28px; padding: 0 10px; font-size: 12.5px; }
+  .settings-button.na:hover { background: #232a35; }
+  .settings-button.ghost { border-color: transparent; background: none; color: var(--secondary); }
+  .settings-button.ghost:hover { background: var(--hover); color: var(--text); }
+  .settings-button.danger { border-color: #5a3238; background: none; color: var(--danger); }
+  .settings-button.danger:hover { background: #2a1c20; }
+  .settings-button.primary { border-color: var(--accent); background: var(--accent); color: #0b1222; font-weight: 600; }
+  .settings-button.primary:hover { background: #79a5ff; }
+  .settings-note { margin: 8px 2px 0; color: var(--muted); font-size: 12px; }
+  .settings-empty { padding: 14px 16px; border: 1px dashed #3b4557; border-radius: var(--radius); color: var(--secondary); font-size: 13px; }
+  .ag-sec { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 9px; border-radius: 7px; background: #2a2438; color: #d9c4ff; font-size: 12px; white-space: nowrap; }
+  .rail .ag-sec .wide { display: none; }
+  .more { display: grid; place-items: center; width: 32px; height: 32px; color: var(--secondary); }
+
+  /* ---------- 최근 활동 (Agent.settings.scss) ---------- */
+  .ag-acts { overflow: hidden; }
+  .ag-day { display: flex; justify-content: space-between; padding: 11px 14px 5px; color: var(--muted); font-size: 12px; font-weight: 600; }
+  .ag-act + .ag-day, .ag-day + .ag-day { border-top: 1px solid var(--border); }
+  .ag-act { position: relative; }
+  .ag-act + .ag-act { border-top: 1px solid #232933; }
+  .ag-act__h { display: flex; align-items: center; gap: 10px; min-height: 42px; padding: 4px 10px 4px 14px; cursor: pointer; }
+  .ag-act__h:hover { background: var(--hover); }
+  .ag-act__c { flex: none; width: 56px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ag-act__i { display: grid; place-items: center; width: 18px; flex: none; color: var(--muted); }
+  .ag-act__i.add { color: #8fb0f0; } .ag-act__i.del { color: #e0949a; } .ag-act__i.done { color: var(--success); } .ag-act__i.sec { color: #c9b0f7; }
+  .ag-act__t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+  .ag-act__w { flex: 1 1000 auto; width: 0; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
+  .ag-act__r { display: flex; align-items: center; justify-content: flex-end; width: 128px; flex: none; }
+  .ag-act__s { padding-right: 10px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+  .ag-act__s.part { padding-right: 0; }
+  .ag-undo { height: 28px; padding: 0 10px; border-radius: 7px; color: #a9c3ff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .ag-undo:hover, .ag-link:hover { background: #6294ff24; }
+  .ag-undo.part { margin-left: -4px; padding: 0 10px 0 8px; }
+  .ag-act__x { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; color: var(--muted); }
+  .ag-act__x[aria-expanded="true"] svg { rotate: 180deg; }
+  .ag-act__b { padding: 0 14px 12px 108px; }
+  .ag-act__b .why { margin: 0 0 6px; color: var(--secondary); font-size: 12.5px; }
+  .ag-act__b .why:last-child { margin-bottom: 0; }
+  .ag-act__b ul { margin: 0; padding: 0; list-style: none; }
+  .ag-act__b ul.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }
+  .ag-act__b .wide { grid-column: 1 / -1; }
+  .ag-act__b li { display: flex; align-items: center; gap: 8px; min-height: 26px; color: var(--secondary); font-size: 13px; }
+  .ag-act__b .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); }
+  .ag-act__b .hid { color: var(--muted); }
+  .ag-act__b .sh { display: grid; flex: none; color: #c9b0f7; }
+  .ag-act__b .m { flex: none; padding: 1px 7px; border-radius: 5px; background: #262d3a; color: #a9b4c6; font-size: 11.5px; line-height: 17px; }
+  .ag-act__b .k { flex: none; width: 44px; color: var(--muted); font-size: 12px; }
+  .ag-act__b li small { flex: 0 1 auto; min-width: 72px; margin-left: auto; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; text-align: right; }
+  .ag-link { flex: none; padding: 2px 4px; border-radius: 5px; color: #a9c3ff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .ag-act__b .wide > .ag-link:first-child { margin-left: -4px; }
+  .ag-more { display: block; width: 100%; height: 38px; border-top: 1px solid var(--border); color: var(--secondary); font-size: 12.5px; text-align: center; }
+  .ag-more:hover { background: var(--hover); color: var(--text); }
+
+  .ag-act.fresh { background: #1b2740; }
+  .ag-undo.held { color: var(--muted); font-weight: 500; opacity: .55; cursor: default; }
+  .ag-undo.held:hover { background: none; }
+
+  /* ---------- 수정만 표시 (chosen in the first mock) ---------- */
+  .settings-section__head .r { display: flex; align-items: center; gap: 6px; }
+  .rd-switch { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 4px; color: var(--secondary); font-size: 12.5px; cursor: pointer; user-select: none; }
+  .rd-switch:hover { color: var(--text); }
+  /* A shorter list must not pull the head away from the mouse: the section keeps the height of the page. */
+  .sec-act.held { min-height: calc(var(--pane) - 32px); }
+
+  /* ---------- New: icons in the right cell. Blue can be pressed, grey only tells. ---------- */
+  .ag-act__r { width: var(--cell); }
+  .ag-ic { display: grid; place-items: center; width: 28px; height: 28px; flex: none; padding: 0; border-radius: 7px; color: var(--muted); }
+  button.ag-ic { color: #a9c3ff; }
+  button.ag-ic:hover { background: #6294ff24; }
+  button.ag-ic.held { color: #667184; opacity: 1; }
+  button.ag-ic.held:hover { background: none; }
+  /* Words beside icons end where the icons end. */
+  .icons .ag-act__s:not(.part) { padding-right: 6px; }
+  .icons .ag-undo:not(.ag-ic) { margin-right: -4px; }
+  .on-hover .ag-undo.ag-ic { opacity: 0; }
+  .on-hover .ag-act__h:hover .ag-undo.ag-ic, .on-hover .ag-act__h:has(:focus-visible) .ag-undo.ag-ic, body.shift-on .on-hover .ag-undo.ag-ic { opacity: 1; }
+  /* A line that was taken back steps behind the others. */
+  .ag-act.past .ag-act__t { color: #8792a4; }
+  .ag-act.past .ag-act__c, .ag-act.past .ag-act__w, .ag-act.past .ag-act__i { color: #748093; }
+  .ag-act.strike .ag-act__t { text-decoration: line-through; text-decoration-color: #8792a4; }
+
+  /* ---------- New: the tooltip of the i ---------- */
+  .thread-tooltip.res { width: max-content; min-width: 170px; max-width: 260px; padding: 8px 11px 9px; }
+  .tr-h { display: flex; align-items: center; gap: 6px; color: #a0aaba; font-weight: 600; line-height: 18px; }
+  .tr-h.ok { color: #70d5a0; }
+  .tr-h svg, .tr-l svg { width: 12px; height: 12px; }
+  .tr-l { margin: 1px 0 0; padding: 0 0 0 18px; list-style: none; }
+  .tr-g + .tr-g { margin-top: 7px; padding-top: 6px; border-top: 1px solid #2b3648; }
+  .tr-l li { display: flex; align-items: center; gap: 12px; line-height: 19px; }
+  .tr-l .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tr-l .hid, .tr-l small { color: #8792a4; }
+  .tr-l small { flex: none; margin-left: auto; font-size: 11.5px; }
+  .tr-l.flat { margin: 0; padding: 0; }
+  .tr-l.flat li { gap: 6px; }
+  .tr-l.flat li small { padding-left: 6px; }
+  .tr-l.flat svg { color: #70d5a0; }
+  .tr-l.flat .left svg { color: #8792a4; }
+  .tr-l.flat .left .nm { color: #b4bdca; }
+
+  /* ---------- Dialogs (StepDialog.scss) ---------- */
+  .step-dialog__scrim { position: absolute; inset: 0; z-index: 20; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; background: #05070acc; }
+  .step-dialog { display: flex; flex-direction: column; width: min(440px, calc(100% - 40px)); max-height: calc(100% - 40px); border: 1px solid #3a4456; border-radius: 14px; background: #181d26; box-shadow: 0 24px 70px #000a; }
+  .step-dialog h3 { margin: 0; padding: 18px 56px 0 22px; font-size: 17px; font-weight: 700; }
+  .step-dialog__close { position: absolute; top: 12px; right: 12px; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; color: var(--secondary); }
+  .step-dialog__close:hover { background: var(--hover); color: var(--text); }
+  .step-dialog > header { position: relative; }
+  .step-dialog__body { min-height: 0; padding: 16px 22px; overflow: auto; font-size: 14px; line-height: 1.6; }
+  .step-dialog__body p { margin: 0; color: var(--secondary); }
+  .step-dialog__callout { margin-top: 12px; padding: 10px 12px; border: 1px solid #4a3c22; border-radius: 9px; background: #2a2418; color: #f2d7a6; font-size: 12.5px; line-height: 1.55; }
+  .step-dialog__foot { display: flex; justify-content: flex-end; gap: 8px; padding: 14px 22px; border-top: 1px solid var(--border); }
+  .res-h { display: flex; align-items: center; gap: 7px; margin: 14px 0 6px; color: var(--secondary); font-size: 13px; font-weight: 600; }
+  .res-h.ok { margin-top: 0; color: var(--success); }
+  .res-l { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 13px; }
+  .res-l div { padding: 8px 13px; }
+  .res-l div + div { border-top: 1px solid var(--border); }
+  .res-l small { display: block; color: var(--muted); font-size: 12px; }
+  .res-l .hid { color: var(--muted); }
+  .step-dialog__body p.ag-hint { margin: 8px 2px 0; color: var(--muted); font-size: 12.5px; }
+</style>
+</head>
+<body>
+<div class="stage" id="stage"></div>
+<div class="opt-pop" id="optpop"></div>
+<div class="thread-tooltip" id="tip"></div>
+<script>
+const LOGO = 'data:image/png;base64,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';
+const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
+const esc = t => String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// ---------- Icons (molecules/pickers/icons.js; the settings menu and the AI apps use Ionicons) ----------
+const sv = (d, z = 16, w = 1.8) => `<svg width="${z}" height="${z}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const io = (d, z = 16) => `<svg width="${z}" height="${z}" viewBox="0 0 512 512" fill="none" stroke="currentColor" stroke-width="32" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  close: '<svg width="18" height="18" viewBox="0 0 16 16" fill="currentColor"><path d="M8 8.707l3.646 3.647.708-.707L8.707 8l3.647-3.646-.707-.708L8 7.293 4.354 3.646l-.707.708L7.293 8l-3.646 3.646.707.708L8 8.707z"/></svg>',
+  add: sv('<path d="M12 5v14M5 12h14"/>', 15, 2.2), edit: sv('<path d="M4 20h4L19 9l-4-4L4 16z"/>', 14),
+  done: sv('<path d="M20 6 9 17l-5-5"/>', 15, 2), tick: sv('<path d="M20 6 9 17l-5-5"/>', 14, 2.4), del: sv('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', 14),
+  eye: sv('<path d="M2 12s3.6-6.8 10-6.8S22 12 22 12s-3.6 6.8-10 6.8S2 12 2 12z"/><circle cx="12" cy="12" r="2.9"/>', 15),
+  shield: sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/><path d="M9.2 12.2l2 2 3.8-4"/>', 13, 2),
+  lock: sv('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 13), chev: sv('<path d="M6 9l6 6 6-6"/>', 14),
+  // UndoIcon and AlertIcon of icons.js are drawn at 16px; undone and noUndo are new.
+  undo: sv('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', 16, 1.9), info: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.6v.01"/>', 16, 1.9),
+  undone: sv('<path d="M3.5 4.5v5h5"/><path d="M4 9.3A8.8 8.8 0 1 1 3.4 14"/><path d="M8.4 12.6l2.6 2.6 4.8-5"/>', 16, 1.9),
+  noUndo: sv('<path d="M8 13L4 9l4-4"/><path d="M4 9h9.5M19.1 11.9A6 6 0 0 1 14 21h-2"/><path d="M21.5 5.5L6.5 20.5"/>', 16, 1.9),
+  plug: sv('<path d="M9 2.5v5M15 2.5v5M6 7.5h12V11a6 6 0 0 1-12 0zM12 17v4.5"/>'),
+  spark: sv('<path d="M11 3.5l1.9 4.9 4.9 1.9-4.9 1.9L11 17.1l-1.9-4.9-4.9-1.9 4.9-1.9z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>', 16, 1.7),
+  more: '<svg width="18" height="18" viewBox="0 0 512 512" fill="currentColor"><circle cx="256" cy="256" r="48"/><circle cx="416" cy="256" r="48"/><circle cx="96" cy="256" r="48"/></svg>',
+  general: io('<path d="M262.29 192.31a64 64 0 1057.4 57.4 64.13 64.13 0 00-57.4-57.4zM416.39 256a154.34 154.34 0 01-1.53 20.79l45.21 35.46a10.81 10.81 0 012.45 13.75l-42.77 74a10.81 10.81 0 01-13.14 4.59l-44.9-18.08a16.11 16.11 0 00-15.17 1.75A164.48 164.48 0 01325 400.8a15.94 15.94 0 00-8.82 12.14l-6.73 47.89a11.08 11.08 0 01-10.68 9.17h-85.54a11.11 11.11 0 01-10.69-8.87l-6.72-47.82a16.07 16.07 0 00-9-12.22 155.3 155.3 0 01-21.46-12.57 16 16 0 00-15.11-1.71l-44.89 18.07a10.81 10.81 0 01-13.14-4.58l-42.77-74a10.8 10.8 0 012.45-13.75l38.21-30a16.05 16.05 0 006-14.08c-.36-4.17-.58-8.33-.58-12.5s.21-8.27.58-12.35a16 16 0 00-6.07-13.94l-38.19-30A10.81 10.81 0 0149.48 186l42.77-74a10.81 10.81 0 0113.14-4.59l44.9 18.08a16.11 16.11 0 0015.17-1.75A164.48 164.48 0 01187 111.2a15.94 15.94 0 008.82-12.14l6.73-47.89A11.08 11.08 0 01213.23 42h85.54a11.11 11.11 0 0110.69 8.87l6.72 47.82a16.07 16.07 0 009 12.22 155.3 155.3 0 0121.46 12.57 16 16 0 0015.11 1.71l44.89-18.07a10.81 10.81 0 0113.14 4.58l42.77 74a10.8 10.8 0 01-2.45 13.75l-38.21 30a16.05 16.05 0 00-6.05 14.08c.33 4.14.55 8.3.55 12.47z"/>'),
+  data: io('<path d="M463.1 112.37C373.68 96.33 336.71 84.45 256 48c-80.71 36.45-117.68 48.33-207.1 64.37C32.7 369.13 240.58 457.79 256 464c15.42-6.21 223.3-94.87 207.1-351.63z"/>'),
+  photo: io('<rect width="416" height="352" x="48" y="80" rx="48"/><circle cx="336" cy="176" r="32"/><path d="M304 335.79l-90.66-90.49a32 32 0 00-43.87-1.3L48 352m176 80l123.34-123.34a32 32 0 0143.11-2L464 368"/>'),
+  system: io('<rect width="448" height="320" x="32" y="64" rx="32"/><path fill="currentColor" d="M304 448l-8-64h-80l-8 64h96z"/><path d="M368 448H144"/>'),
+  account: io('<path d="M344 144c-3.92 52.87-44 96-88 96s-84.15-43.12-88-96c-4-55 35-96 88-96s92 42 88 96z"/><path d="M256 304c-87 0-175.3 48-191.64 138.6C62.39 453.52 68.57 464 80 464h352c11.44 0 17.62-10.48 15.65-21.4C431.3 352 343 304 256 304z"/>'),
+  about: io('<path d="M248 64C146.39 64 64 146.39 64 248s82.39 184 184 184 184-82.39 184-184S349.61 64 248 64z"/><path d="M220 220h32v116M208 340h88"/><circle cx="248" cy="156" r="10" fill="currentColor"/>'),
+  term: io('<rect width="448" height="416" x="32" y="48" rx="48"/><path d="M96 112l80 64-80 64m96 0h64"/>'), code: io('<path d="M160 368L32 256l128-112m192 224l128-112-128-112m-48-48l-96 320"/>'),
+  chat: io('<path d="M87.48 380c1.2-4.38-1.43-10.47-3.94-14.86a42.63 42.63 0 00-2.54-3.8 199.81 199.81 0 01-33-110C47.64 139.09 140.72 48 255.82 48 356.2 48 440 117.54 459.57 209.85a199 199 0 014.43 41.64c0 112.41-89.49 204.93-204.59 204.93-18.31 0-43-4.6-56.47-8.37s-26.92-8.77-30.39-10.11a31.14 31.14 0 00-11.13-2.07 30.7 30.7 0 00-12.08 2.43L81.5 462.78a15.92 15.92 0 01-4.66 1.22 9.61 9.61 0 01-9.58-9.74 15.85 15.85 0 01.6-3.29z"/><g fill="currentColor" stroke="none"><circle cx="160" cy="256" r="32"/><circle cx="256" cy="256" r="32"/><circle cx="352" cy="256" r="32"/></g>'),
+};
+
+// ---------- What the user decides ----------
+const OPTS = [
+  { key: 'undo', title: '되돌리기 버튼', items: [
+    ['word', '글자 “되돌리기”', '지금처럼 글자로 보여요.', 'old'],
+    ['icon', '아이콘만', '화살표가 늘 보여요. 올리면 “되돌리기”라고 알려 줘요.', 'rec', 'undo go'],
+    ['hover', '올린 줄에만 아이콘', '마우스를 올리거나 키보드로 고른 줄에만 보여요.', '', 'undo go'],
+  ] },
+  { key: 'undone', title: '되돌린 줄', items: [
+    ['word', '글자 “되돌렸어요”', '지금처럼 글자로 보여요.', 'old'],
+    ['icon', '아이콘만', '올리면 “되돌렸어요”라고 알려 줘요.', '', 'undone'],
+    ['fade', '줄을 흐리게 + 아이콘', '줄 전체가 흐려지고 같은 아이콘이 붙어요.', 'rec', 'undone'],
+    ['strike', '줄을 흐리게 + 취소선', '줄 전체가 흐려지고 제목에 취소선이 그어져요. 아이콘은 없어요.'],
+  ] },
+  { key: 'no', title: '되돌릴 수 없는 줄', items: [
+    ['word', '글자 “되돌릴 수 없어요”', '지금처럼 글자로 보여요.', 'old'],
+    ['icon', '아이콘만', '올리면 되돌릴 수 없는 이유를 알려 줘요.', 'rec', 'noUndo'],
+    ['none', '표시 없음', '칸을 비워 둬요. 줄을 펼치면 이유가 보여요.'],
+  ] },
+  { key: 'part', title: '일부만 되돌린 줄', items: [
+    ['word', '글자 “일부 되돌림 · 결과”', '지금처럼 글자로 보여요.', 'old'],
+    ['mix', '글자 “일부 되돌림”과 아이콘', '“결과”만 아이콘으로 바꿔요.', '', 'info go'],
+    ['icon', '아이콘만', '누르면 지금처럼 결과 창이 열려요.', 'rec', 'info go'],
+  ] },
+  { key: 'tip', title: 'i 아이콘에 올렸을 때 툴팁', items: [
+    ['line', '한 문장', '“3개를 되돌리고 2개는 그대로 뒀어요”만 보여요.', 'old'],
+    ['groups', '두 묶음', '되돌린 할 일과 그대로 둔 할 일을 나눠서 보여요.', 'rec'],
+    ['list', '한 목록', '나누지 않고 이어서 보여요. 이름 앞의 표시로 구분해요.'],
+  ] },
+];
+const SITS = [['normal', '처음 모습'], ['reads', '읽기만 있을 때']];
+const FIRST = '4번에서 i 아이콘을 골랐을 때만 보여요';
+const quietAt = i => OPTS[i].key === 'tip' && s.part === 'word';
+
+// ---------- Synthetic data (now: 2026-12-28 14:30) ----------
+const POOL = ['주간 회의 자료 정리', '거래처 견적서 회신', '연말 정산 서류 모으기', '디자인 시안 검토', '올해 업무 돌아보기', '송년 모임 장소 예약', '영어 단어 50개 외우기', '세탁소에서 코트 찾기', '관리비 이체하기', '새해 운동 계획 세우기', '읽고 싶은 책 목록 만들기', '우유와 달걀 사기', '회의록 공유하기', '도서관 책 반납하기', '분기 보고서 초안 쓰기', '명함 새로 주문하기', '프린터 용지 사 두기', '창고 선반 정리하기', '전기 요금 확인하기', '화분 물 주기', '자동차 보험 갱신하기', '이불 빨래하기', '냉장고 정리하기', '분리수거 내놓기', '영어 발표 연습하기', '온라인 강의 3강 듣기', '독서 모임 책 읽기', '단어장 새로 만들기', '팀 점심 장소 정하기', '신입 안내 자료 고치기', '거래처 연락처 정리하기', '회의실 모니터 신청하기', '출장비 정산하기', '휴가 계획 제출하기', '친구 생일 선물 고르기', '동창 모임 날짜 정하기', '사진 인화 맡기기', '우산 고치기', '주말 장보기 목록 쓰기'];
+const CC = 'Claude Code', CX = 'Codex', CD = 'Claude Desktop';
+const read = (id, day, at, who, count, memos = 0, secrets = []) => ({ kind: 'read', id, day, at, who, count, memos, secrets, icon: 'eye',
+  head: `할 일 ${count}개를 읽었어요${memos || secrets.length ? ` (${[memos && `메모 ${memos}개`, secrets.length && `비밀 ${secrets.length}개`].filter(Boolean).join(', ')})` : ''}` });
+// items: [label, name, note, secret]; state: can | held | undone | part | no, as undoState in activityText.js.
+// first: the later change that has to be undone before a held one. by: the AI app that took it back.
+const change = (id, day, at, who, icon, head, items, more = {}) => ({ kind: 'change', state: 'can', id, day, at, who, icon, head, items, ...more });
+const rows = (label, names, note) => names.map(name => [label, name, note]);
+// back: names; kept: [name, why, secret]
+const WHY = { changed: ['그 뒤에 바뀜', '그 뒤에 내용이 바뀌었어요'], gone: ['이미 지워짐', '그 뒤에 지워졌어요'], done: ['그 뒤에 완료', '그 뒤에 완료됐어요'] };
+const FEW = { back: ['재고 표 갱신하기', '배송 주소 확인하기', '사진 폴더 정리하기'], kept: [['회식 비용 정산하기', 'changed'], ['프린터 잉크 주문하기', 'gone']] };
+const MANY = { back: ['거래처 견적서 회신', '신입 안내 자료에 보안 교육 일정 넣고 다시 정리하기', '회의실 모니터 신청하기', '출장비 정산하기', '휴가 계획 제출하기', '명함 새로 주문하기', '분기 보고서 초안 쓰기', '회의록 공유하기', '팀 점심 장소 정하기', '거래처 연락처 정리하기', '온라인 강의 3강 듣기', '전기 요금 확인하기'],
+  kept: [['연말 정산 서류 모으기', 'changed'], ['영어 발표 연습하기', 'done'], ['송년 모임에서 쓸 영상 자막 고치기', 'changed'], ['우유와 달걀 사기', 'done'], ['프린터 용지 사 두기', 'gone'], ['건강 검진 예약하기', 'changed', true]] };
+const firstPage = () => [
+  change('a1', '오늘', '오후 1:52', CC, 'edit', '“주간 회의 자료 정리”를 바꿨어요', [['수정', '주간 회의 자료 정리', '어제 오후 6시 → 오늘 오후 5시']]),
+  read('a2', '오늘', '오후 1:50', CC, 42, 2, ['혈압약 다시 처방받기', '건강 검진 예약하기', '병원비 영수증 챙기기']),
+  change('a3', '오늘', '오전 11:40', CX, 'done', '할 일 5개를 완료했어요', rows('완료', [...FEW.back, ...FEW.kept.map(([n]) => n)]), { state: 'part', ...FEW }),
+  change('a4', '오늘', '오전 11:31', CX, 'add', '할 일 3개를 추가했어요', rows('추가', ['회의실 예약하기', '발표 자료 목차 잡기', '참석자에게 일정 보내기']), { state: 'undone' }),
+  change('a5', '오늘', '오전 10:24', CC, 'edit', '할 일 3개를 바꿨어요', [['수정', '주간 회의 자료 정리', '중요 바꿈'], ['수정', '관리비 이체하기', '내일 → 수요일'], ['수정', '세탁소에서 코트 찾기', '메모 바꿈']],
+    { state: 'held', first: 'a1', why: '이 뒤 오후 1:52에 또 바뀌었어요(수정). 나중에 바뀐 것부터 되돌릴 수 있어요.' }),
+  { kind: 'grant', id: 'a6', day: '오늘', at: '오전 10:05', who: CC, icon: 'eye', head: '비밀 카테고리 1개를 허용했어요', secrets: ['건강'], why: '끄려면 위 연결 목록에서 “허용 중”을 누르세요.' },
+  change('a7', '오늘', '오전 9:12', CC, 'edit', '할 일 18개를 바꿨어요', [...rows('수정', MANY.back, '카테고리 바꿈'), ...MANY.kept.map(([n, , secret]) => ['수정', n, '카테고리 바꿈', secret])], { state: 'part', ...MANY }),
+  change('b1', '어제', '오후 9:05', CX, 'edit', '“디자인 시안 검토”를 바꿨어요', [['수정', '디자인 시안 검토', '내일 → 수 오후 3시']], { state: 'no', why: '그 뒤에 내용이 바뀐 할 일이라 되돌리지 않아요.' }),
+  change('b2', '어제', '오후 6:48', CC, 'del', '“여행 짐 목록 만들기”를 지웠어요', [['삭제', '여행 짐 목록 만들기']], { state: 'undone', by: CC }),
+  read('b3', '어제', '오후 6:20', CD, 18),
+  change('b4', '어제', '오후 3:40', CX, 'del', '카테고리 “모임”을 지웠어요 · 할 일 3개에서 빠졌어요', rows('빠짐', ['동창 모임 날짜 정하기', '독서 모임 책 읽기', '팀 점심 장소 정하기']), { why: '할 일은 그대로 있고 카테고리만 빠졌어요.' }),
+  change('b5', '어제', '오전 9:30', CC, 'add', '하위 할 일 4개를 추가했어요', [], { why: '“연말 정산 서류 모으기”에 추가했어요.' }),
+  read('b6', '어제', '오전 9:28', CC, 31, 5),
+  change('c1', '12월 26일', '오전 10:15', CC, 'add', '할 일 4개를 추가했어요', rows('추가', ['숙소 예약 확인하기', '기차표 알아보기', '여행자 보험 비교하기', '환전할 곳 알아보기'])),
+  read('c2', '12월 26일', '오전 10:12', CC, 27),
+];
+const older = () => [
+  read('d1', '12월 23일', '오후 7:44', CX, 22),
+  change('e1', '12월 21일', '오전 9:30', CC, 'done', '“도서관 책 반납하기”를 완료했어요', [['완료', '도서관 책 반납하기']], { state: 'undone' }),
+  read('e2', '12월 21일', '오전 9:28', CC, 12, 1),
+];
+const CONNS = [[CC, 'term', '읽기, 추가·수정 · 마지막 사용 38분 전', 1], [CX, 'code', '읽기, 추가·수정, 삭제 · 마지막 사용 2시간 전'], [CD, 'chat', '읽기만 · 마지막 사용 어제']];
+
+// ---------- State ----------
+const s = { undo: 'icon', undone: 'fade', no: 'icon', part: 'icon', tip: 'groups', only: false, sit: 'normal', items: firstPage(), more: true, open: new Set(), all: new Set(), names: false, fresh: null, dialog: null, wantW: 1440 };
+const comments = {};
+const load = sit => Object.assign(s, { sit, more: sit === 'normal', only: sit === 'reads', open: new Set(), all: new Set(), names: false, fresh: null, dialog: null, items: firstPage().filter(e => sit === 'normal' || e.kind === 'read') });
+const one = id => s.items.find(e => e.id === id);
+const stateOf = e => e.kind !== 'change' ? null : e.state === 'held' && one(e.first)?.state === 'undone' ? 'can' : e.state;
+
+// ---------- The window ----------
+const MENU = [['general', '일반'], ['data', '데이터 및 보안'], ['photo', '사진'], ['spark', 'AI'], ['plug', 'MCP'], ['system', '시스템'], ['account', '계정'], ['about', '정보']];
+const behind = () => `<div class="bk" aria-hidden="true"><div class="bk-top"><img src="${LOGO}" alt="">Thread 2.8.1<i></i></div><div class="bk-body">
+  <div class="bk-side"><b>오후 2:30</b>${['모든 할 일', '오늘', '다음 7일', '중요'].map(t => `<span><em>${t}</em></span>`).join('')}${[['업무', '#6294ff'], ['집안일', '#70d5a0'], ['공부', '#edbc72'], ['약속', '#f08bb4']].map(([t, c]) => `<span><i class="dot" style="background:${c}"></i><em>${t}</em></span>`).join('')}</div>
+  <div class="bk-list"><h1>모든 할 일</h1>${POOL.slice(0, 13).map(t => `<div>${t}</div>`).join('')}</div>
+  <div class="bk-pane"><div>${Array.from({ length: 31 }, (_, i) => `<span>${i + 1}</span>`).join('')}</div></div></div></div>`;
+const settings = () => `<div class="set-wrap"><div class="set-modal" role="dialog" aria-label="설정"><span class="set-close">${I.close}</span>
+  <aside class="settings-sidebar"><b>설정</b>${MENU.map(([icon, name]) => `<div class="set-mi ${name === 'MCP' ? 'on' : ''}">${I[icon]}<span>${name}</span></div>`).join('')}</aside>
+  <main class="menu-content"><header class="settings-page__head"><h2>MCP</h2><p>이 PC의 AI 앱이 Thread의 할 일을 읽고 바꿀 수 있게 해요.</p></header>
+    <div class="settings-card"><div class="settings-row"><div class="settings-row__icon">${I.plug}</div><div class="settings-row__text">AI 앱이 할 일을 읽고 바꾸게 하기<small>Thread가 켜져 있고 Thread 잠금이 풀려 있을 때만 동작해요. PC 화면을 잠그면 함께 멈춰요.</small></div><span class="settings-toggle" aria-checked="true"></span></div></div>
+    <p class="settings-note">연결한 AI 앱이 읽은 할 일은 그 앱을 만든 회사로 전송돼요.</p>
+    <section class="settings-section"><div class="settings-section__head"><h3>연결 ${CONNS.length}개</h3><button class="settings-button sm na" tabindex="-1">+ 연결 추가</button></div><div class="settings-card">${CONNS.map(([name, icon, desc, secrets]) =>
+      `<div class="settings-row"><div class="settings-row__icon">${I[icon]}</div><div class="settings-row__text">${name}<small>${desc}</small></div>${secrets ? `<span class="ag-sec">${I.eye}<span>비밀 <span class="wide">카테고리 </span>${secrets}개 허용 중</span></span>` : ''}<span class="more">${I.more}</span></div>`).join('')}</div></section>
+    <section class="settings-section sec-act"><div class="settings-section__head"><h3>최근 활동</h3><span class="r"></span></div><div class="act-body"></div></section>
+  </main><div class="dlg"></div></div></div>`;
+
+// ---------- 최근 활동 ----------
+// Drawn once and then only told its state, so that the switch slides as in the app.
+let drawn = null;
+function paintControl() {
+  const has = s.items.length > 0, box = $('.sec-act .r');
+  if (drawn !== has) { box.innerHTML = has ? '<span class="rd-switch is-new" data-act="only">수정만 표시<button class="settings-toggle" role="switch" aria-label="수정만 표시"></button></span><button class="settings-button sm ghost" data-act="ask">기록 지우기</button>' : ''; drawn = has; }
+  $('.sec-act').classList.toggle('held', has);
+  box.querySelectorAll('.settings-toggle').forEach(b => b.setAttribute('aria-checked', s.only));
+}
+const showNames = () => '<button class="ag-link" data-act="names">이름 보기</button>';
+const secretRows = (names, what) => s.names ? names.map(n => `<li><span class="sh">${I.shield}</span><span class="nm">${n}</span></li>`).join('') : `<li class="wide"><span class="sh">${I.shield}</span><span class="hid">비밀 ${what} ${names.length}개</span>${showNames()}</li>`;
+function details(e) {
+  if (e.kind === 'grant') return `<p class="why">${e.why}</p><ul>${secretRows(e.secrets, '카테고리')}</ul>`;
+  if (e.kind === 'read') {
+    const plain = POOL.slice(0, e.count - e.secrets.length), shown = s.all.has(e.id) ? plain : plain.slice(0, 4), rest = plain.length - shown.length;
+    return `<p class="why">하루 동안 읽은 것을 모아 보여 줘요.</p><ul class="cols">${shown.map((n, i) => `<li><span class="nm">${n}</span>${i < e.memos ? '<span class="m">메모도 읽음</span>' : ''}</li>`).join('')}${e.secrets.length ? secretRows(e.secrets, '할 일') : ''}${rest ? `<li class="wide"><button class="ag-link" data-act="all" data-id="${e.id}">외 ${rest}개 더 보기</button></li>` : ''}</ul>`;
+  }
+  const state = stateOf(e), why = state === 'part' ? `${resultLine(e)}.` : e.state === 'held' && state === 'can' ? '' : e.why;
+  return `${why ? `<p class="why">${why}</p>` : ''}${e.items.length ? `<ul>${e.items.map(([label, name, note, secret]) => `<li><span class="k">${label}</span>${secret && !s.names ? `<span class="hid">비밀 할 일</span>${showNames()}` : `${secret ? `<span class="sh">${I.shield}</span>` : ''}<span class="nm">${name}</span>${note ? `<small>${note}</small>` : ''}`}</li>`).join('')}</ul>` : ''}`;
+}
+// ---------- The right cell ----------
+const HELD = '이 뒤에 같은 할 일을 또 바꿨어요. 그것부터 되돌리면 켜져요', NO = '그 뒤에 내용이 바뀌어서 되돌릴 수 없어요';
+const resultLine = e => `${e.back.length}개를 되돌리고 ${e.kept.length}개는 그대로 뒀어요`;
+const doneTip = e => e.by ? `${e.by}가 되돌렸어요` : '되돌렸어요';
+const word = (text, tip) => `<span class="ag-act__s" ${tip ? `data-tip="${tip}"` : ''}>${text}</span>`;
+const sign = (icon, tip) => `<span class="ag-ic is-new" role="img" aria-label="${tip}" data-tip="${tip}">${I[icon]}</span>`;
+const infoButton = e => `<button class="ag-ic is-new" data-act="result" data-id="${e.id}" data-res="${e.id}" aria-label="${resultLine(e)}. 결과 보기">${I.info}</button>`;
+const CELL = {
+  can: e => s.undo === 'word' ? `<button class="ag-undo" data-act="undo" data-id="${e.id}">되돌리기</button>` : `<button class="ag-undo ag-ic is-new" data-act="undo" data-id="${e.id}" data-tip="되돌리기" aria-label="되돌리기">${I.undo}</button>`,
+  held: e => `<button class="ag-undo held ${s.undo === 'word' ? '' : 'ag-ic is-new'}" aria-disabled="true" aria-label="되돌리기" data-act="later" data-id="${e.id}" data-tip="${HELD}">${s.undo === 'word' ? '되돌리기' : I.undo}</button>`,
+  undone: e => s.undone === 'word' ? word('되돌렸어요', e.by && doneTip(e)) : s.undone === 'strike' ? '' : sign('undone', doneTip(e)),
+  no: () => s.no === 'word' ? word('되돌릴 수 없어요', NO) : s.no === 'icon' ? sign('noUndo', NO) : '',
+  part: e => s.part === 'word' ? `<span class="ag-act__s part">일부 되돌림 ·</span><button class="ag-undo part" data-act="result" data-id="${e.id}" data-tip="${resultLine(e)}">결과</button>` : `${s.part === 'mix' ? word('일부 되돌림') : ''}${infoButton(e)}`,
+};
+// As wide as the widest thing that can stand in it, the same for every line: 128px today, 28px with icons only.
+const WIDE = { undo: { word: 68 }, undone: { word: 74 }, no: { word: 104 }, part: { word: 128, mix: 100 } };
+const cellWidth = () => Math.max(28, ...Object.entries(WIDE).map(([k, w]) => w[s[k]] ?? 0));
+function line(e) {
+  const open = s.open.has(e.id), state = stateOf(e), past = state === 'undone' && (s.undone === 'fade' || s.undone === 'strike'), strike = past && s.undone === 'strike';
+  return `<div class="ag-act ${past ? 'past' : ''} ${strike ? 'strike' : ''} ${s.fresh === e.id ? 'fresh' : ''}" data-st="${state ?? ''}"><div class="ag-act__h ${past ? 'is-new' : ''}" data-act="open" data-id="${e.id}"><span class="ag-act__c" ${e.kind === 'read' ? 'data-tip="마지막으로 읽은 시각"' : ''}>${e.at}</span><span class="ag-act__i ${e.kind === 'grant' ? 'sec' : e.icon}">${I[e.icon]}</span><span class="ag-act__t" ${strike ? `data-tip="${doneTip(e)}"` : ''}>${e.head}</span><span class="ag-act__w" data-tip="${e.who}">${e.who}</span>
+    <span class="ag-act__r">${state ? CELL[state](e) : ''}</span><button class="ag-act__x" data-act="open" data-id="${e.id}" aria-expanded="${open}" aria-label="${e.head} 자세히">${I.chev}</button></div>${open ? `<div class="ag-act__b">${details(e)}</div>` : ''}</div>`;
+}
+function list() {
+  if (!s.items.length) return '<div class="settings-empty">아직 활동이 없어요. AI 앱이 할 일을 읽거나 바꾸면 여기에 남아요.</div>';
+  const kept = s.items.filter(e => !s.only || e.kind !== 'read');
+  if (!kept.length) return '<div class="settings-empty is-new">바꾼 활동이 없어요. 수정만 표시를 끄면 AI 앱이 읽은 기록이 보여요.</div>';
+  const days = [...new Set(kept.map(e => e.day))].map(day => `<div class="ag-day">${day}</div>${kept.filter(e => e.day === day).map(line).join('')}`).join('');
+  const old = s.undo === 'word' && s.undone === 'word' && s.no === 'word' && s.part === 'word';
+  return `<div class="settings-card ag-acts ${old ? '' : 'icons'} ${s.undo === 'hover' ? 'on-hover' : ''}" style="--cell:${cellWidth()}px">${days}${s.more ? '<button class="ag-more" data-act="more">이전 기록 더 보기</button>' : ''}</div>
+    <p class="settings-note">바꾸기 전 내용은 이 PC에만 암호화해서 14일 동안 둬요. 그동안 되돌릴 수 있어요.</p>`;
+}
+// ---------- The tooltip of the i: names with a short reason. Up to six of each kind, or five and how many more. ----------
+const FIVE = 5;
+function resultRows(items, mark = '') {
+  const named = items.filter(([, , secret]) => !secret || s.names), hidden = items.filter(x => !named.includes(x)), shown = named.length > FIVE + 1 ? FIVE : named.length, more = named.length - shown;
+  const row = (name, why, cls) => `<li ${why ? 'class="left"' : ''}>${mark}<span class="${cls}">${name}</span>${why ? `<small>${WHY[why][0]}</small>` : ''}</li>`;
+  return named.slice(0, shown).map(([name, why]) => row(name, why, 'nm')).join('') + (hidden.length ? row(`비밀 할 일 ${hidden.length}개`, hidden[0][1], 'hid') : '') + (more > 0 ? row(`외 ${more}개`, '', 'hid') : '');
+}
+const backOf = e => e.back.map(name => [name]);
+const RESULT = {
+  groups: e => `<div class="tr-g"><div class="tr-h ok">${I.tick}되돌림 ${e.back.length}</div><ul class="tr-l">${resultRows(backOf(e))}</ul></div><div class="tr-g"><div class="tr-h">${I.lock}그대로 둠 ${e.kept.length}</div><ul class="tr-l">${resultRows(e.kept)}</ul></div>`,
+  list: e => `<ul class="tr-l flat">${resultRows(backOf(e), I.tick)}${resultRows(e.kept, I.lock)}</ul>`,
+};
+const DIALOG = {
+  clear: () => { const n = s.items.filter(e => ['can', 'held'].includes(stateOf(e))).length; return ['최근 활동을 모두 지울까요?', `<p>기록과 바꾸기 전 내용을 이 PC에서 지워요. 할 일은 지금 모습 그대로 남아요.</p>${n ? `<div class="step-dialog__callout">아직 되돌릴 수 있는 기록이 ${n}개 있어요. 지우면 더는 되돌릴 수 없어요.</div>` : ''}`,
+    '<button class="settings-button" data-act="shut">취소</button><button class="settings-button danger" data-act="clear">모두 지우기</button>']; },
+  result: () => { const e = one(s.about), hid = e.kept.some(k => k[2]) && !s.names; return [resultLine(e), `<div class="res-h ok">${I.tick}되돌린 할 일</div><div class="res-l">${e.back.map(n => `<div>${n}</div>`).join('')}</div><div class="res-h">${I.lock}그대로 둔 할 일</div><div class="res-l">${e.kept.map(([n, why, secret]) => `<div>${secret && !s.names ? '<span class="hid">비밀 할 일</span>' : n}<small>${WHY[why][1]}</small></div>`).join('')}</div>${hid ? `<p class="ag-hint">비밀 할 일이라 이름을 가렸어요. ${showNames()}</p>` : ''}<p class="ag-hint">AI가 바꾼 뒤에 다시 바뀐 할 일은 그대로 둬요.</p>`,
+    '<button class="settings-button primary" data-act="shut">확인</button>']; },
+};
+function dialog() {
+  if (!s.dialog) return '';
+  const [title, body, foot] = DIALOG[s.dialog]();
+  return `<div class="step-dialog__scrim"><div class="step-dialog" role="dialog" aria-modal="true" aria-label="${title}"><header><h3>${title}</h3><button class="step-dialog__close" data-act="shut" aria-label="닫기">${I.close}</button></header><div class="step-dialog__body">${body}</div><footer class="step-dialog__foot">${foot}</footer></div></div>`;
+}
+
+// ---------- Drawing ----------
+let opener = null;
+const focusOn = d => d?.act && $$('.win button[data-act]').find(b => b.dataset.act === d.act && b.dataset.id === d.id)?.focus({ preventScroll: true });
+function paint() {
+  const was = document.activeElement?.closest('.act-body') && document.activeElement.dataset, had = $('.step-dialog');
+  if (s.dialog && !had) opener = document.activeElement?.dataset;
+  paintControl();
+  $('.act-body').innerHTML = list();
+  $('.dlg').innerHTML = dialog();
+  $('.cap').textContent = s.names ? '이름을 볼 때 본인 확인을 하는 것은 지금과 같아요. 시안에서는 건너뛰었어요.' : '';
+  if (s.dialog && !had) $('.step-dialog__foot button').focus({ preventScroll: true });
+  else focusOn(had && !s.dialog ? opener : was);
+  if (was?.act === 'undo' && document.activeElement === document.body) $(`.ag-act__x[data-id="${was.id}"]`)?.focus({ preventScroll: true });
+  const touched = s.sit === 'normal' && (s.only || s.items.some(e => firstPage().some(f => f.id === e.id && f.state !== e.state)));
+  $$('[data-sit]').forEach(b => b.classList.toggle('on', b.dataset.sit === s.sit && !touched));
+  marks();
+}
+// The section near the top of the page, its head clear of the close button.
+function place() {
+  const pane = $('.menu-content'), box = pane.getBoundingClientRect();
+  pane.scrollTop += ($('.sec-act').getBoundingClientRect().top - box.top) / zoom - 52;
+}
+// Real size. Only a browser too small for the smallest window and the notes shows it smaller.
+let zoom = 1;
+function layout() {
+  zoom = Math.min(1, (innerWidth - 332) / 760, (innerHeight - 54) / 600);
+  const w = clamp(innerWidth - 432, 760, s.wantW), h = clamp(innerHeight - 54, 600, 960), win = $('.win');
+  $('.pieces').style.cssText = `--w:${w}px;--h:${h}px;${zoom < 1 ? `zoom:${zoom}` : ''}`;
+  // The widths where the app changes (homeLayoutContext.js, Settings.modal.scss).
+  for (const [name, under] of [['rail', 1280], ['nopane', 1000], ['set-narrow', 1001], ['noside', 800]]) win.classList.toggle(name, w < under);
+  $('.menu-content').style.setProperty('--pane', $('.menu-content').clientHeight + 'px');
+  $('.notes').style.width = clamp(innerWidth - Math.ceil(w * zoom) - 52, 280, 380) + 'px';
+  $('.grip').textContent = zoom < 1 ? `실제 크기의 ${Math.round(zoom * 100)}% · 더 큰 창에서 열면 실제 크기로 보여요` : `⟷ 창 ${w} × ${h} · 끌어서 너비 바꾸기`;
+  $$('.n-cm').forEach(grow);
+  return w;
+}
+const badges = tag => (tag || '').split(' ').filter(Boolean).map(k => `<span class="badge ${k}">${{ old: '기존', rec: '추천' }[k]}</span>`).join('');
+const glyph = icon => { const [name, go = ''] = (icon || '').split(' '); return name ? `<i class="n-ic ${go}">${I[name]}</i>` : ''; };
+const grow = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };
+function paintNotes() {
+  $('.n-items').innerHTML = OPTS.map((o, i) => {
+    const quiet = quietAt(i);
+    return `<section class="n-item ${quiet ? 'quiet' : ''}"><h4>${i + 1}. ${o.title}</h4>${quiet ? `<p class="n-first">${FIRST}</p>` : ''}${o.items.map(([v, name, desc, tag, icon]) => { const on = s[o.key] === v;
+      return `<div class="n-row ${on ? 'on' : ''}" role="button" tabindex="0" data-key="${o.key}" data-v="${v}"><span class="n-nm">${name}${glyph(icon)}${badges(tag)}</span>${quiet ? '' : `<span class="n-ds">${desc}</span>`}${on ? `<textarea class="n-cm" rows="1" data-cm="${o.key}:${v}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[`${o.key}:${v}`] || '')}</textarea>` : ''}</div>`; }).join('')}</section>`;
+  }).join('');
+  $$('.n-cm').forEach(grow);
+}
+function choose(key, v, atLine) {
+  s[key] = v; s.dialog = null; s.fresh = null;
+  if (s.sit !== 'normal' || !s.items.length) load('normal');
+  paint(); paintNotes();
+  if (!atLine) place();
+  // Another tooltip is seen at once, on the line whose candidates are open or on the first one.
+  hideTip();
+  if (key === 'tip' && s.part !== 'word') pinTip($(`[data-res="${atLine || 'a3'}"]`));
+}
+function situation(sit) { load(sit); hideTip(); paint(); place(); }
+
+// ---------- Pressing things in the window ----------
+const flip = (set, id) => set.delete(id) || set.add(id);
+const ACT = {
+  only: () => { s.only = !s.only; }, later: id => { s.fresh = one(id).first; },
+  open: id => flip(s.open, id), all: id => s.all.add(id), names: () => { s.names = true; },
+  more: () => { s.items.push(...older()); s.more = false; },
+  undo: id => { Object.assign(one(id), { state: 'undone', why: '' }); },
+  result: id => { s.about = id; s.dialog = 'result'; }, ask: () => { s.dialog = 'clear'; }, shut: () => { s.dialog = null; },
+  clear: () => { load('normal'); s.items = []; s.more = false; },
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest('.win [data-act]');
+  if (!el) return;
+  hideTip(); s.fresh = null;
+  ACT[el.dataset.act](el.dataset.id);
+  paint();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && s.dialog && !optPop.classList.contains('on')) { s.dialog = null; paint(); } });
+
+// ---------- Notes ----------
+let copied = 0;
+document.addEventListener('click', e => {
+  const row = e.target.closest('.n-row'), sit = e.target.closest('[data-sit]'), copy = e.target.closest('.n-copy');
+  if (sit) situation(sit.dataset.sit);
+  if (copy) copyText(resultText(), () => { clearTimeout(copied); copy.textContent = '복사됨'; copy.classList.add('done'); copied = setTimeout(() => { copy.textContent = '결과 복사'; copy.classList.remove('done'); }, 1400); });
+  if (!row || e.target.matches('.n-cm')) return;
+  choose(row.dataset.key, row.dataset.v);
+  const field = $(`[data-cm="${row.dataset.key}:${row.dataset.v}"]`);
+  field.focus({ preventScroll: true }); field.setSelectionRange(field.value.length, field.value.length);
+  field.closest('.n-row').scrollIntoView({ block: 'nearest' });
+});
+document.addEventListener('keydown', e => { if (e.target.matches?.('.n-row') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); } });
+document.addEventListener('input', e => { if (e.target.matches('.n-cm')) { comments[e.target.dataset.cm] = e.target.value; grow(e.target); e.target.closest('.n-row').scrollIntoView({ block: 'nearest' }); } });
+document.addEventListener('change', e => { if (e.target.matches('.n-new input')) document.body.classList.toggle('show-new', e.target.checked); });
+const resultText = () => 'PC 2.8.1 활동 되돌리기 아이콘 시안 선택\n' + OPTS.map((o, i) => {
+  const [v, name] = o.items.find(([x]) => x === s[o.key]), said = (comments[`${o.key}:${v}`] || '').trim();
+  return `${i + 1}. ${o.title}: ${quietAt(i) ? '해당 없음' : name}${said ? ` (의견: ${said})` : ''}`;
+}).join('\n');
+function copyText(text, done) {
+  const fallback = () => { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); done(); };
+  if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, fallback); else fallback();
+}
+
+// ---------- Tooltips (components/Tooltip.js): 250ms, 8px under the element, over it when the app window ends ----------
+const tip = $('#tip'), TIPPED = '.win [data-tip], .win [data-res]';
+let tipTimer = 0, tipAt = null, pinned = false;
+function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); tipAt = null; pinned = false; }
+function showTip(el, clear) {
+  if (!el?.isConnected) return;
+  const make = el.dataset.res && RESULT[s.tip];
+  tip.classList.toggle('res', !!make);
+  if (make) tip.innerHTML = make(one(el.dataset.res)); else tip.textContent = el.dataset.tip || resultLine(one(el.dataset.res));
+  tip.style.zoom = zoom;
+  const r = el.getBoundingClientRect(), w = $('.win').getBoundingClientRect(), [tw, th] = [tip.offsetWidth * zoom, tip.offsetHeight * zoom];
+  const under = r.bottom + 8, over = r.top - 8 - th;
+  let left = clamp(r.left + r.width / 2 - tw / 2, w.left + 4, w.right - tw - 4), up = under + th > w.bottom - 4;
+  // Only while the candidates are open: over the element, or else at the left of them.
+  const hit = top => clear && top + th >= clear.top && top <= clear.bottom && left <= clear.right && left + tw >= clear.left;
+  if (hit(up ? over : under)) {
+    if (over > w.top + 4 && !hit(over)) up = true; else left = Math.max(w.left + 4, clear.left - tw - 8);
+  }
+  tip.classList.toggle('up', up);
+  tip.style.left = left / zoom + 'px';
+  tip.style.top = clamp(up ? over : under, w.top + 4, w.bottom - th - 4) / zoom + 'px';
+  tip.classList.add('on');
+}
+function pinTip(el) { hideTip(); tipAt = el; pinned = true; showTip(el, optPop.classList.contains('on') ? optPop.getBoundingClientRect() : null); }
+function schedule(el) { hideTip(); if (!el || shiftOn) return; tipAt = el; tipTimer = setTimeout(() => showTip(el), 250); }
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest(TIPPED);
+  if (el === tipAt || (pinned && !e.target.closest('.win'))) return;
+  schedule(el);
+});
+document.addEventListener('focusin', e => { const el = e.target.closest(TIPPED); if (el && el !== tipAt && e.target.matches(':focus-visible')) schedule(el); });
+document.addEventListener('focusout', e => { if (!pinned && tipAt?.contains(e.target)) hideTip(); });
+document.addEventListener('scroll', e => { if (e.target.matches?.('.menu-content') && !pinned) hideTip(); }, true);
+document.addEventListener('wheel', e => { if (e.target.closest('.win')) hideTip(); }, { capture: true, passive: true });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
+
+// ---------- Shift: what can be pressed, and where there are candidates ----------
+let shiftOn = false;
+function marks() {
+  $$('.win .hot').forEach(el => el.classList.remove('hot'));
+  $$('.win [data-opts]').forEach(el => delete el.dataset.opts);
+  if (!shiftOn) return;
+  if (!s.dialog) for (const [q, which] of [['[data-st="can"] .ag-act__r, [data-st="held"] .ag-act__r', '0'], ['[data-st="undone"] .ag-act__h', '1'], ['[data-st="no"] .ag-act__r', '2'], ['[data-st="part"] .ag-act__r', s.part === 'word' ? '3' : '3 4']]) $$(q).forEach(el => { el.dataset.opts = which; });
+  $$(s.dialog ? '.step-dialog [data-act]' : '.win [data-act]').forEach(el => { if (!el.closest('[data-opts]') && !el.matches('.ag-act__x')) el.classList.add('hot'); }); // the arrow does what its line does
+}
+const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); if (on) hideTip(); marks(); };
+// Shift + hover opens the candidates where the mouse is. They stay when the mouse moves onto them or
+// Shift is released; a press elsewhere, Esc or another area closes them.
+const optPop = $('#optpop');
+const hideOpt = () => { optPop.classList.remove('on'); optAt = null; };
+let optAt = null; // the line the candidates were opened on
+const fillOpt = () => { optPop.innerHTML = optPop.dataset.which.split(' ').map(i => `<b>${+i + 1}. ${OPTS[i].title}</b>${OPTS[i].items.map(([v, name, , tag, icon]) => `<button class="${s[OPTS[i].key] === v ? 'on' : ''}" data-key="${OPTS[i].key}" data-v="${v}">${name}${glyph(icon)}${badges(tag)}</button>`).join('')}`).join(''); };
+const placeOpt = (x, y) => { optPop.style.left = clamp(x, 8, innerWidth - optPop.offsetWidth - 8) + 'px'; optPop.style.top = clamp(y, 8, innerHeight - optPop.offsetHeight - 8) + 'px'; };
+document.addEventListener('keydown', e => { if (e.key === 'Shift' && !e.target.matches?.('.n-cm')) setShift(true); if (e.key === 'Escape') hideOpt(); });
+document.addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); });
+addEventListener('blur', () => setShift(false));
+document.addEventListener('mousemove', e => {
+  if (!e.shiftKey || optPop.contains(e.target)) return;
+  setShift(true);
+  const area = e.target.closest('.win [data-opts]');
+  const at = area?.closest('.ag-act__h').dataset.id;
+  if (!area || at === optAt) return;
+  optAt = at; optPop.dataset.which = area.dataset.opts; fillOpt(); optPop.classList.add('on');
+  placeOpt(e.clientX - 12, e.clientY - 12);
+});
+document.addEventListener('pointerdown', e => { if (!optPop.contains(e.target)) hideOpt(); }, true);
+optPop.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { choose(b.dataset.key, b.dataset.v, optAt); if (b.dataset.key === 'part') optPop.dataset.which = s.part === 'word' ? '3' : '3 4'; fillOpt(); placeOpt(optPop.offsetLeft, optPop.offsetTop); } });
+
+// ---------- The width of the window: the grip under it, from the app's smallest 760px ----------
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest('.grip') || zoom < 1) return;
+  e.preventDefault();
+  const from = e.clientX, w = layout(), move = ev => { s.wantW = clamp(w + ev.clientX - from, 760, 1440); layout(); };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', () => removeEventListener('pointermove', move), { once: true });
+});
+addEventListener('resize', layout);
+
+$('#stage').innerHTML = `<div class="pieces"><div class="win">${behind()}${settings()}</div><div class="win-cap"><span class="cap"></span><span class="grip"></span></div></div>
+  <aside class="notes"><div class="n-top"><button class="n-copy">결과 복사</button><p class="n-hint"><kbd>Shift</kbd>를 누르면 고를 수 있는 곳이 보여요.</p></div>
+    <div class="n-scroll"><div class="n-items"></div><div class="n-item"><div class="n-sit"><span>이런 때는</span>${SITS.map(([k, name]) => `<button data-sit="${k}">${name}</button>`).join('')}</div></div></div>
+    <label class="n-new"><input type="checkbox">새로 생기는 부분 표시</label></aside>`;
+paintNotes(); layout(); paint(); place();
+document.fonts?.ready.then(() => { layout(); place(); });
+</script>
+</body>
+</html>
