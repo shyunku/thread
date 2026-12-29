@@ -8,7 +8,7 @@ const { readDay, readTime, MIN_YEAR, MAX_YEAR } = require("./dates");
 // Titles and memos as the app limits them (DetailPanel.js, SubtaskList.js, CategoryPopups.js),
 // counted the way a text field counts, in UTF-16 units.
 const TITLE = 500, MEMO = 10000, NAME = 40, QUERY = 200, REASON = 200, TOTAL = 60000;
-const TASKS = 20, SUBTASKS = 30, CATEGORIES = 8, PAGE = 50, PAGE_MAX = 100, CHANGES = 20, CHANGES_MAX = 50;
+const TASKS = 20, SUBTASKS = 30, CATEGORIES = 8, ORDER = 300, PAGE = 50, PAGE_MAX = 100, CHANGES = 20, CHANGES_MAX = 50;
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 const text = (max, { min = 1, read = oneLine } = {}) => (v, at) => {
@@ -102,11 +102,13 @@ const TOOLS = {
     change: once(list(shape({ subtask_id: id, title: text(TITLE), done: flag }, ["subtask_id"], (v, name) => {
       if (Object.keys(v).length < 2) throw badInput(name("subtask_id"), "comes with nothing to change.");
     }), SUBTASKS, 0), (s) => s.subtask_id),
-  }, ["task_id"], (v, name) => { if (!v.add?.length && !v.change?.length) throw badInput(name("add"), "or change is required."); }) },
+    order: once(list(id, ORDER, 0)),
+  }, ["task_id"], (v, name) => { if (!v.add?.length && !v.change?.length && !v.order?.length) throw badInput(name("add"), "or change or order is required."); }) },
   create_category: { needs: ADD, input: shape({ name: text(NAME), color }, ["name"]) },
   update_category: { needs: EDIT, input: shape({ category_id: id, name: text(NAME), color }, ["category_id"], (v, name) => {
     if (Object.keys(v).length < 2) throw badInput(name("name"), "or color is required.");
   }) },
+  reorder_categories: { needs: EDIT, input: shape({ category_ids: once(list(id, ORDER)) }, ["category_ids"]) },
   undo_change: { needs: EDIT, input: shape({ change_id: id }, ["change_id"]) },
   delete_tasks: { needs: DELETE, input: shape({ task_ids: once(list(id, TASKS)) }, ["task_ids"]) },
   delete_subtasks: { needs: DELETE, input: shape({ task_id: id, subtask_ids: once(list(id, SUBTASKS)) }, ["task_id", "subtask_ids"]) },
@@ -133,4 +135,4 @@ function check(name, args) {
   return tool.input(input, "");
 }
 
-module.exports = { TOOLS, check, toolOf, PAGE, CHANGES, MEMO };
+module.exports = { ORDER, TOOLS, check, toolOf, PAGE, CHANGES, MEMO };

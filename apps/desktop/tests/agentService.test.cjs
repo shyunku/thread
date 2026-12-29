@@ -141,7 +141,7 @@ test("whatever goes wrong inside is one code, and the rest of the codes are the 
   await w.no("VAULT_LOCKED", "activity");
   await w.no("INVALID_AGENT_INPUT", "nothing");
   for (const [action, input] of [["verify", {}], ["verify", { purpose: "toString", method: "os" }], ["verify", { purpose: "on", method: "sms" }], ["switch", {}], ["switch", { on: 1 }], ["connect", { app: "cursor", ...RIGHTS }],
-    ["connect", { app: "claude", read: true }], ["update", { id: ID }], ["cut", undefined], ["cut", "../x"], ["activity", { limit: 0 }], ["activity", { limit: 501 }], ["activity", { ids: "x" }], ["activity", []], ["undo", { ids: [] }], ["undo", {}], ["answer", { id: ID, answer: "deny" }], ["ask-answer", undefined], ["ask-answer", []]])
+    ["connect", { app: "claude", read: true }], ["update", { id: ID }], ["cut", undefined], ["cut", "../x"], ["activity", { limit: 0 }], ["activity", { limit: 501 }], ["activity", { ids: "x" }], ["activity", { changesOnly: 1 }], ["activity", []], ["undo", { ids: [] }], ["undo", {}], ["answer", { id: ID, answer: "deny" }], ["ask-answer", undefined], ["ask-answer", []]])
     await w.no("INVALID_AGENT_INPUT", action, input);
   w.lock();
   for (const [action, input] of [["verify", { purpose: "on", method: "os" }], ["switch", { on: true, ticket: "x" }], ["connect", { app: "claude", ...RIGHTS, ticket: "x" }], ["update", { id: ID, patch: { name: "x" } }], ["cut", ID], ["activity", undefined], ["undo", { ids: ["a"] }], ["clear", undefined], ["ask-answer", { id: ID, answer: "deny" }]])
@@ -349,8 +349,8 @@ test("activity, undo and clear: whether secret names may go out is main's own kn
   await w.ok("activity");
   await w.ok("activity", { ids: ["a", "a", "b"], limit: 500, secretOpen: true });
   w.secretOpen = true;
-  await w.ok("activity", { limit: 3 });
-  assert.deepEqual(w.vault.log.map(([, options]) => options), [{ limit: 20, secretOpen: false, now: NOW }, { ids: ["a", "b"], limit: 500, secretOpen: false, now: NOW }, { limit: 3, secretOpen: true, now: NOW }]);
+  await w.ok("activity", { limit: 3, changesOnly: true });
+  assert.deepEqual(w.vault.log.map(([, options]) => options), [{ limit: 20, changesOnly: false, secretOpen: false, now: NOW }, { ids: ["a", "b"], limit: 500, changesOnly: false, secretOpen: false, now: NOW }, { limit: 3, changesOnly: true, secretOpen: true, now: NOW }]);
   assert.deepEqual(await w.ok("undo", { ids: ["a"] }), { changes: [{ kind: "change", id: "a" }], skipped: [] });
   assert.deepEqual(w.vault.log.at(-1), ["undo", ["a"], { reveal: false, secretOpen: true, now: NOW }]);
   w.vault.fails.undo = () => { throw Object.assign(Error("CHANGE_REVEALS"), { count: 3 }); };

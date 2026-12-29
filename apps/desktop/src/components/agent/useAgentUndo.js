@@ -37,7 +37,7 @@ export default function useAgentUndo() {
         // Taken back a moment before, here or by the AI app: the list on its way says so.
         if (codes.length && codes.every((code) => code === "CHANGE_UNDONE")) return null;
         Toast.warn(codes.includes("CHANGE_LOCKED")
-          ? "이 뒤에 같은 할 일을 또 바꿨어요. 그것부터 되돌려 주세요."
+          ? "이 뒤에 또 바뀌었어요. 나중에 바뀐 것부터 되돌려 주세요."
           : "그 뒤에 내용이 바뀌어서 되돌리지 못했어요.");
         return null;
       }

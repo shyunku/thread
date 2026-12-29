@@ -406,10 +406,10 @@ class AgentService {
   /* ------------------------------ What the AI apps did ------------------------------ */
   activity(input = {}) {
     if (input !== null && !plain(input)) throw invalid();
-    const { ids: only, limit = ACTIVITY } = input ?? {}, entry = this.current();
-    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY) throw invalid();
+    const { ids: only, limit = ACTIVITY, changesOnly = false } = input ?? {}, entry = this.current();
+    if (!Number.isInteger(limit) || limit < 1 || limit > MAX_ACTIVITY || typeof changesOnly !== "boolean") throw invalid();
     // Whether names of secret tasks may go out is main's own knowledge, not the window's word.
-    return this.vault().activity({ ...(only == null ? {} : { ids: ids(only, MAX_ACTIVITY) }), limit, secretOpen: this.workspace.photoService().secretUnlocked(entry), now: this.now() });
+    return this.vault().activity({ ...(only == null ? {} : { ids: ids(only, MAX_ACTIVITY) }), limit, changesOnly, secretOpen: this.workspace.photoService().secretUnlocked(entry), now: this.now() });
   }
   async undo(input) {
     if (!plain(input) || !Array.isArray(input.ids) || !input.ids.length) throw invalid();

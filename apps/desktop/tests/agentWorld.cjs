@@ -3,16 +3,18 @@
 const assert=require("node:assert/strict");
 require("../public/electron/e2ee/platform");
 const agent=require("@thread/e2ee/src/agent"),{command,expand,compositeTopics}=require("@thread/e2ee/src/model/entities");
-const {optimistic,identity}=require("@thread/e2ee/src/model/optimistic"),{completeRecurring}=require("@thread/e2ee/src/recurrence");
+const {arrange}=require("@thread/e2ee/src/agent/order"),{optimistic,identity}=require("@thread/e2ee/src/model/optimistic"),{completeRecurring}=require("@thread/e2ee/src/recurrence");
 const READS=["list_tasks","get_task","list_categories","request_secret_access","list_changes"],DAY=86400000;
 const clone=value=>JSON.parse(JSON.stringify(value));
 // The app shares its rows with every reader, so nothing may write into them.
 const freeze=value=>{if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.freeze(value);Object.values(value).forEach(freeze);}return value;};
 function rng(seed){return n=>{seed=(seed+0x6D2B79F5)|0;let x=Math.imul(seed^(seed>>>15),1|seed);x=(x+Math.imul(x^(x>>>7),61|x))^x;return ((x^(x>>>14))>>>0)%n;};}
-// Model topics on a row map, all of them in one go, as ApplicationAdapter.mutate does.
+// Model topics on a row map, all of them in one go, as ApplicationAdapter.mutate does. ["order", [ids, tid]]
+// is a new order of the categories or of a task's subtasks, as the tools give it.
 function edit(rows,steps,now,accountId="acct"){
  const next=new Map([...rows].map(([key,row])=>[key,clone(row)]));
- for(const [topic,args] of steps.flatMap(([topic,args])=>compositeTopics.has(topic)?expand(topic,args,{rows:[...next.values()]},now,{accountId}):[[topic,args]])){
+ for(const [topic,args] of steps.flatMap(([topic,args])=>topic==="order"?[[topic,args]]:compositeTopics.has(topic)?expand(topic,args,{rows:[...next.values()]},now,{accountId}):[[topic,args]])){
+  if(topic==="order"){arrange(next,...args,now);continue;}
   const m=command(topic,args,{rows:[...next.values()]});
   if(m.operation==="completeRecurringTask")completeRecurring(next,m,accountId,now);else optimistic(next,{...m,localTime:now});
  }

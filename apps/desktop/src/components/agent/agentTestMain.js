@@ -2,6 +2,7 @@ import { configureStore } from "@reduxjs/toolkit";
 import { act } from "@testing-library/react";
 import { Provider } from "react-redux";
 import accountReducer from "../../store/accountSlice";
+import prefsReducer from "../../store/prefsSlice";
 import IpcSender from "../../utils/IpcSender";
 import { resetAgentStore } from "./agentStore";
 
@@ -67,7 +68,10 @@ export function installAgentMain({ connections = [], activity = [], os = true, p
       return main.view;
     },
     cut: (id) => { of(id); main.view.connections = main.view.connections.filter((item) => item.id !== id); return main.view; },
-    activity: ({ limit = 20, ids }) => ({ items: ids ? ids.map((id) => main.activity.find((entry) => entry.id === id)).filter(Boolean) : main.activity.slice(0, limit), more: !ids && main.activity.length > limit, ...(ids ? {} : { undoable: main.activity.filter((entry) => entry.state === "open" || entry.state === "locked").length }) }),
+    activity: ({ limit = 20, ids, changesOnly }) => {
+      const list = changesOnly ? main.activity.filter((entry) => entry.kind !== "read") : main.activity;
+      return { items: ids ? ids.map((id) => main.activity.find((entry) => entry.id === id)).filter(Boolean) : list.slice(0, limit), more: !ids && list.length > limit, ...(changesOnly ? { hidden: main.activity.length - list.length } : {}), ...(ids ? {} : { undoable: main.activity.filter((entry) => entry.state === "open" || entry.state === "locked").length }) };
+    },
     undo: ({ ids }) => {
       const changes = ids.map((id) => back(main.activity.find((entry) => entry.id === id)));
       main.activity = main.activity.map((entry) => changes.find((item) => item.id === entry.id) ?? entry);
@@ -97,5 +101,5 @@ export const CATEGORIES = Object.fromEntries([
   { id: "work", title: "업무", color: "#5588ff", secret: false }, { id: "health", title: "건강", color: "#ff8888", secret: true }, { id: "money", title: "재무", color: "#55cccc", secret: true },
 ].map((category, i) => [category.id, { ...category, created_at: i + 1 }]));
 
-const store = configureStore({ reducer: { account: accountReducer } });
+export const store = configureStore({ reducer: { account: accountReducer, prefs: prefsReducer } });
 export const WithStore = ({ children }) => <Provider store={store}>{children}</Provider>;

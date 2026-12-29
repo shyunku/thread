@@ -15,7 +15,8 @@ function kindOf(change, part) {
   if (own && own.kind !== "changed") return { kind: own.kind };
   if (part.type === "task" && change.tool === "delete_category") return { kind: "category_off" };
   const of = (kind) => part.rows.filter((e) => e.type === "subtask" && e.kind === kind).length;
-  if (!own && of("created") + of("deleted") + of("changed")) return { kind: "subtasks", created: of("created"), deleted: of("deleted"), changed: of("changed") };
+  const moved = part.rows.some((e) => e.type === "order");
+  if (!own && (moved || of("created") + of("deleted") + of("changed"))) return { kind: "subtasks", created: of("created"), deleted: of("deleted"), changed: of("changed"), ...(moved ? { moved } : {}) };
   const names = Object.keys(cells).filter((n) => JSON.stringify(cells[n][0]) !== JSON.stringify(cells[n][1])), at = (i) => Object.fromEntries([...SCHEDULE].map((n) => [n, cells[n]?.[i] ?? 0]));
   if (change.tool === "complete_tasks") return { kind: names.includes("done") && !cells.done[1] ? "reopened" : "completed" };
   return {
@@ -41,6 +42,7 @@ function nameBook(history, index, names, secret, secretOpen) {
     last.set(key, { title, end, closed: closed || !!was?.closed });
   }
   return (type, id) => {
+    if (type === "order") return { title: null }; // of the categories: it has no name
     const row = index.find(type, names.now(id)), was = last.get(type + names.first(id));
     const closed = row ? (type === "category" ? isSecret(row) : index.categoriesOf(row.entityId).some(isSecret)) : !was || was.closed || (!was.end && anySecret);
     if (closed && !secretOpen) return { title: null, hidden: true };
@@ -51,7 +53,8 @@ function nameBook(history, index, names, secret, secretOpen) {
 
 // The newest change first: [{ id, at, by, tool, state, first?, undone?, items, more }].
 // state, first: undo.js states, over every connection's changes; "open" or "locked" with undone when
-// its AI app took back only what it could see and the rest still stands. items: { type, id, kind, title,
+// its AI app took back only what it could see and the rest still stands. items: one for each task or
+// category, or { type: "order", id: "category", kind: "order" }: { type, id, kind, title,
 // hidden?, quiet?, ... }; a hidden one has no title and no detail, one that was secret then only its
 // title of today, a quiet one the AI app was not told of. undone: { at, by, items: [{ type, id, title, result, why? }] }.
 function activity(history, rows, { now, secretOpen = false, limit = SHOWN } = {}) {

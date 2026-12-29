@@ -49,6 +49,7 @@ const ACTS = {
   update_subtasks: () => ["하위 할 일을", "바꿀까요?", "바꾸려고 해요", "edit"],
   create_category: () => ["카테고리를", "추가할까요?", "추가하려고 해요", "add"],
   update_category: () => ["카테고리를", "고칠까요?", "고치려고 해요", "edit"],
+  reorder_categories: () => ["카테고리 순서를", "바꿀까요?", "바꾸려고 해요", "edit"],
   undo_change: () => ["전에 바꾼 것을", "되돌릴까요?", "되돌리려고 해요", "undo"],
   delete_tasks: (n) => [`할 일 ${n}개를`, "지울까요?", "지우려고 해요", "delete"],
   delete_subtasks: (n) => [`하위 할 일 ${n}개를`, "지울까요?", "지우려고 해요", "delete"],
@@ -279,7 +280,7 @@ class AgentAsk {
     return {
       ...base, icon, title: `${subject(row.name)} ${object} ${plan}`, note: sentences(offLine(ask.lacks), laterLine(ask.tool, ask.lacks)),
       // Of a task that Thread's own secret lock hides, neither the title nor the date.
-      items: items.map(({ title, due, secret }) => (secret && !open ? { title: null } : { title, ...(due === undefined ? {} : { due }) })), more: items.length ? ask.what.count - items.length : 0,
+      items: items.map(({ title, due, secret, category }) => (secret && !open ? { title: null, ...(category ? { category } : {}) } : { title, ...(due === undefined ? {} : { due }) })), more: items.length ? ask.what.count - items.length : 0,
       always: sentences(`이 연결의 ${namesOf(ask.lacks)} 권한을 켜요.`, again && `전에 허용한 비밀 카테고리 ${again}개도 다시 보여요.`, "설정에서 끌 수 있어요"),
     };
   }

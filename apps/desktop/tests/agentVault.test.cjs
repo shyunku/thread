@@ -372,6 +372,8 @@ test("the activity list: changes, a day's reading and grants, with names only fo
  assert.deepEqual(open.items[2].categories,[{id:"S",title:"Diary"}]);assert.deepEqual([closed.items[1].id,closed.items[1].by,closed.items[1].items[0].title],[made.change,by,"By AI"]);
  assert.ok(!/Private|Diary/.test(JSON.stringify(closed)));assert.ok(!/Private|Diary|Open|By AI/.test(JSON.stringify(w.agentRows().filter(x=>/^(read|grant)\//.test(x.id)))),"no titles in the records");
  assert.equal(closed.undoable,1);assert.deepEqual(vault.activity({now:w.clock,limit:1}),{items:closed.items.slice(0,1),more:2,undoable:1});assert.deepEqual(vault.activity({now:w.clock,ids:[made.change,"x"]}),{items:[closed.items[1]],more:0});
+ // Without the lines of reading (#121), which are left out before the cut.
+ assert.deepEqual(vault.activity({now:w.clock,changesOnly:true,limit:1}),{items:[closed.items[1]],more:1,undoable:1,hidden:1});assert.deepEqual(vault.activity({now:w.clock,changesOnly:true}).items,closed.items.slice(1));
  // Not secret any more: what was read as a secret stays hidden while the lock is closed. A deleted task has no name.
  await w.edit("category/updateCategorySecret","S",false);await w.edit("task/deleteTask","n");
  assert.deepEqual(vault.activity({now:w.clock}).items[0].items.slice(0,2),[{id:"s",title:null,memo:true,hidden:true},{id:"n",title:null,memo:true,gone:true}]);

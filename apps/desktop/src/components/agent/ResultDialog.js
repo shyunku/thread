@@ -14,7 +14,7 @@ export function RevealNames() {
 }
 
 const heading = (items, verb) => {
-  const tasks = items.some((item) => item.type === "task"), categories = items.some((item) => item.type === "category");
+  const tasks = items.some((item) => item.type === "task"), categories = items.some((item) => item.type !== "task");
   return `${verb} ${tasks && categories ? "것" : categories ? "카테고리" : "할 일"}`;
 };
 function Items({ items }) {

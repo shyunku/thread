@@ -200,14 +200,15 @@ function reloadSoon() {
 }
 export const ACTIVITY_STEP = 20;
 export const ACTIVITY_MAX = 500;
-const NOTHING = Object.freeze({ items: Object.freeze([]), more: false, undoable: 0, loaded: false, failed: false, open: false, key: null, limit: 0 });
+const NOTHING = Object.freeze({ items: Object.freeze([]), more: false, undoable: 0, hidden: 0, loaded: false, failed: false, open: false, key: null, limit: 0 });
 
-// The newest `limit` entries, or the changes `ids`: { items, more, undoable, loaded, failed, key, limit };
-// undoable counts every change that can still be undone, also those past the limit (0 with ids), key
-// (the ids, joined) and limit are what the items were asked with. Asked again when an AI app changed
+// The newest `limit` entries, or the changes `ids`: { items, more, undoable, hidden, loaded, failed, key,
+// limit }; undoable counts every change that can still be undone, also those past the limit (0 with ids),
+// hidden the lines of reading that changesOnly leaves out, key (the ids, joined) and limit are what the
+// items were asked with. Asked again when an AI app changed
 // something, when the tasks changed and when the lock of the secret categories opened or closed.
 // Closing it takes away at once what was loaded while it was open: names of secret tasks may be in it.
-export function useAgentActivity({ ids = null, limit = ACTIVITY_STEP, active = true } = {}) {
+export function useAgentActivity({ ids = null, limit = ACTIVITY_STEP, changesOnly = false, active = true } = {}) {
   const { locked } = useAgentView();
   const open = !!useAgentHome()?.secretOpen;
   const secretVersion = usePhotoSecretVersion();
@@ -219,13 +220,13 @@ export function useAgentActivity({ ids = null, limit = ACTIVITY_STEP, active = t
     if (off) { setList(NOTHING); return undefined; }
     let live = true;
     const asked = generation;
-    const input = key === null ? { limit } : { ids: key.split(","), limit: Math.min(ACTIVITY_MAX, key.split(",").length) };
+    const input = key === null ? { limit, ...(changesOnly ? { changesOnly } : {}) } : { ids: key.split(","), limit: Math.min(ACTIVITY_MAX, key.split(",").length) };
     agentCall("activity", input).then(
-      (data) => { if (live && asked === generation) setList({ items: data?.items ?? [], more: !!data?.more, undoable: data?.undoable ?? 0, loaded: true, failed: false, open, key, limit }); },
+      (data) => { if (live && asked === generation) setList({ items: data?.items ?? [], more: !!data?.more, undoable: data?.undoable ?? 0, hidden: data?.hidden ?? 0, loaded: true, failed: false, open, key, limit }); },
       () => { if (live && asked === generation) setList((was) => ({ ...(was.open && !open ? NOTHING : was), loaded: true, failed: true, key, limit })); },
     );
     return () => { live = false; };
-  }, [key, limit, off, open, secretVersion, version]);
+  }, [key, limit, changesOnly, off, open, secretVersion, version]);
   return off || (list.open && !open) ? NOTHING : list;
 }
 

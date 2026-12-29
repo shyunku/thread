@@ -31,10 +31,10 @@ function Items({ view, prefs }) {
   if (!view.items.length) return null;
   return (
     <div className={`aw-list ${view.icon}`}>
-      {view.items.map(({ title, due }, i) => (
+      {view.items.map(({ title, due, category }, i) => (
         <div key={i}>
           <Icon size={14} />
-          <span className={`nm${title === null ? " hid" : ""}`} data-tip={title || undefined}>{title === null ? "비밀 할 일" : title}</span>
+          <span className={`nm${title === null ? " hid" : ""}`} data-tip={title || undefined}>{title === null ? `비밀 ${category ? "카테고리" : "할 일"}` : title}</span>
           {due !== undefined && <small>{due ? shortDate(due, Date.now(), prefs) : "날짜 없음"}</small>}
         </div>
       ))}

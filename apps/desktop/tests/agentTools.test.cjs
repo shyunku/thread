@@ -226,10 +226,64 @@ test("categories: a free color, a new name, and deleting one keeps its tasks",()
  assert.equal(w.ok("list_tasks",{status:"any"}).total,2);assert.equal(w.row("category","k"),undefined);
 });
 
+test("the order of the categories: every one of the list once, and hidden ones keep their place without a word",()=>{
+ const w=new World().user(...[["a"],["S",true],["b"],["c"],["Z",true],["d"]].map(([cid,secret])=>["category/createCategory",[{cid,title:cid,secret:!!secret}]])),conn=connection({grants:["Z"]});
+ const all=()=>[...w.rows.values()].filter(r=>r.entityType==="category").sort((x,y)=>BigInt(x.fields.sort_rank)<BigInt(y.fields.sort_rank)?-1:1).map(r=>r.entityId).join(""),listed=(c)=>w.ok("list_categories",{},c).categories.map(x=>x.category_id).join("");
+ assert.equal(all(),"aSbcZd");assert.equal(listed(),"abcd");
+ const reply=w.ok("reorder_categories",{category_ids:["d","a","b","c"]});
+ assert.deepEqual([reply.categories.map(c=>c.category_id).join(""),all(),listed()],["dabc","dSabZc","dabc"]);
+ // Nothing to do is no change, and one that is not complete changes nothing.
+ assert.equal(w.ok("reorder_categories",{category_ids:["d","a","b","c"]}).change_id,null);
+ assert.match(w.no("invalid_input","reorder_categories",{category_ids:["a","b","c"]}),/^category_ids: must name every category of list_categories once, in the new order\. Missing: d\./);
+ for(const other of ["S","nope"])assert.match(w.no("not_found","reorder_categories",{category_ids:["d","a","b","c",other]}),/^category_ids\[4\]: /);
+ bad("reorder_categories",{category_ids:["a","a"]},"category_ids[1]");bad("reorder_categories",{category_ids:[]},"category_ids");
+ // An allowed secret one is moved like any other.
+ assert.match(w.no("invalid_input","reorder_categories",{category_ids:["a","b","c","d"]},conn),/Missing: Z\./);
+ w.ok("reorder_categories",{category_ids:["Z","a","b","c","d"]},conn);assert.equal(all(),"ZSabcd");
+ const [mine,wide]=w.history;assert.deepEqual(wide.parts.map(p=>[p.type,p.rows[0].ids]),[["order",[["d","a","b","Z","c"],["Z","a","b","c","d"]]]]);
+ // In the list of changes, and back again: the later one first.
+ assert.equal(w.no("locked","undo_change",{change_id:mine.id}).includes(wide.id),true);
+ const own=w.ok("list_changes",{}).changes.find(c=>c.change_id===mine.id);assert.deepEqual([own.undo,own.undo_first,own.items],["locked",wide.id,[{did:"changed",changed:["category_order"]}]]);
+ assert.deepEqual(w.activity().map(c=>[c.state,c.items]),[["open",[{type:"order",id:"category",kind:"order",title:null}]],["locked",[{type:"order",id:"category",kind:"order",title:null}]]]);
+ assert.deepEqual(w.ok("undo_change",{change_id:wide.id},conn).items,[{category_order:true,result:"back"}]);assert.equal(all(),"dSabZc");
+ w.undo(mine.id);assert.equal(all(),"aSbcZd");
+ // The user's own order since then stands.
+ const {change_id}=w.ok("reorder_categories",{category_ids:["b","a","c","d"]});w.user(["category/updateCategoryOrder",["d","b",false]]);
+ assert.equal(w.states()[change_id],"finished");w.no("nothing_left","undo_change",{change_id});assert.equal(listed(),"dbac");
+ // Categories of old versions have no rank, and two can have the same.
+ for(const rank of [undefined,"5"]){
+  const v=new World().user(...["x","y","z"].map((cid,i)=>["category/createCategory",[{cid,title:cid,created_at:i+1}]]));
+  v.rows=new Map([...v.rows].map(([key,r])=>[key,{...r,fields:{...r.fields,sort_rank:rank}}]));
+  const id=v.ok("reorder_categories",{category_ids:["z","x","y"]}).change_id,order=()=>v.ok("list_categories").categories.map(c=>c.name).join("");
+  assert.equal(order(),"zxy");v.undo(id);assert.equal(order(),"xyz");
+ }
+ // More than one call can name: only the user can order them, and hidden ones do not count.
+ const many=new World();for(let i=0;i<301;i++)many.user(["category/createCategory",[{cid:"m"+i,title:"m",secret:i===300}]]);
+ const ids=Array.from({length:300},(_,i)=>"m"+(299-i));many.ok("reorder_categories",{category_ids:ids});many.user(["category/updateCategorySecret",["m300",false]]);
+ many.no("user_only","reorder_categories",{category_ids:ids});
+});
+
+test("the order of subtasks: the whole list, with new ones after it",()=>{
+ const w=new World().user(["task/addTask",[{tid:"t",title:"T"}]],["task/addTask",[{tid:"u",title:"U"}]],...["a","b","c"].map((sid,i)=>["task/createSubtask",[{sid,title:sid,created_at:i+1},"t"]]),["task/createSubtask",[{sid:"o",title:"o"},"u"]]);
+ const titles=()=>w.ok("get_task",{task_id:"t"}).subtasks.map(s=>s.title).join("");
+ const first=w.ok("update_subtasks",{task_id:"t",order:["c","a","b"]});assert.deepEqual([first.subtasks.map(s=>s.title).join(""),titles()],["cab","cab"]);
+ const both=w.ok("update_subtasks",{task_id:"t",order:["b","c","a"],add:["d"],change:[{subtask_id:"a",title:"A"}]});assert.equal(titles(),"bcAd");
+ assert.match(w.no("invalid_input","update_subtasks",{task_id:"t",order:["b","c","a"]}),/^order: must name every subtask of get_task once.*Missing: /);
+ assert.match(w.no("not_found","update_subtasks",{task_id:"t",order:["b","c","a","o"]}),/^order\[3\]: /);bad("update_subtasks",{task_id:"t"},"add");
+ assert.equal(w.ok("update_subtasks",{task_id:"t",order:["b","c","a",both.subtasks.at(-1).subtask_id]}).change_id,null);
+ const seen=w.ok("list_changes",{}).changes;assert.deepEqual(seen.map(c=>c.items[0].subtasks),[{added:1,deleted:0,changed:1,reordered:true},{added:0,deleted:0,changed:0,reordered:true}]);
+ w.ok("undo_change",{change_id:both.change_id});assert.equal(titles(),"cab");w.ok("undo_change",{change_id:first.change_id});assert.equal(titles(),"abc");
+ // One deleted before or after a new order comes back to its place.
+ const gone=w.ok("delete_subtasks",{task_id:"t",subtask_ids:["b"]}).change_id;w.ok("update_subtasks",{task_id:"t",order:["c","a"]});w.ok("undo_change",{change_id:gone});assert.equal(titles(),"cba");
+ // More than get_task shows cannot be named in full.
+ const many=new World().user(["task/addTask",[{tid:"t",title:"T"}]],...Array.from({length:301},(_,i)=>["task/createSubtask",[{sid:"s"+i,title:"s"},"t"]]));
+ assert.match(many.no("user_only","update_subtasks",{task_id:"t",order:["s1"]}),/^order: /);
+});
+
 test("rights: without reading only adding works, and deleting is its own switch",()=>{
  const w=new World().user(["task/addTask",[{tid:"t",title:"T"}]],["category/createCategory",[{cid:"k",title:"K"}]]);
  const args={list_tasks:{},get_task:{task_id:"t"},list_categories:{},request_secret_access:{},list_changes:{},create_tasks:{tasks:[{title:"n"}]},update_tasks:{tasks:[{task_id:"t",title:"n"}]},complete_tasks:{tasks:[{task_id:"t"}]},update_subtasks:{task_id:"t",add:["s"]},
-  create_category:{name:"n"},update_category:{category_id:"k",name:"n"},undo_change:{change_id:"c"},delete_tasks:{task_ids:["t"]},delete_subtasks:{task_id:"t",subtask_ids:["s"]},delete_category:{category_id:"k"}};
+  create_category:{name:"n"},update_category:{category_id:"k",name:"n"},reorder_categories:{category_ids:["k"]},undo_change:{change_id:"c"},delete_tasks:{task_ids:["t"]},delete_subtasks:{task_id:"t",subtask_ids:["s"]},delete_category:{category_id:"k"}};
  const may=(read,write,del)=>Object.keys(agent.TOOLS).filter(tool=>{const reply=w.call(tool,args[tool],connection({read,write,delete:del}));if(reply.error==="not_allowed")assert.match(reply.message,/Thread 설정 > MCP/);return reply.error!=="not_allowed";}).join(" ");
  assert.equal(may(false,false,false),"");assert.equal(may(false,true,false),"create_tasks create_category");assert.equal(may(false,false,true),"");
  assert.equal(may(true,false,false),READS.join(" "));

@@ -5,12 +5,13 @@ const { v4 } = require("../uuid");
 const { command, expand } = require("../model/entities");
 const { optimistic, identity } = require("../model/optimistic");
 const { completeRecurring, occurrenceID } = require("../recurrence");
-const { toolOf, MEMO } = require("./input");
+const { toolOf, MEMO, ORDER } = require("./input");
 const { indexRows, visible, isSecret } = require("./view");
 const { READS, MEMO_OUT, line, subtasksOut, categoryOf } = require("./output");
 const { lines } = require("./text");
 const { schedule, dateText, taskStart } = require("./dates");
 const { record, nextSeq, bytesUsed, current, standing, entriesOf, HISTORY_BYTES } = require("./record");
+const { Lists, arrange } = require("./order");
 const { Names, decide, states, perform } = require("./undo");
 const { viewFor, planFor, listChanges } = require("./history");
 const { PLACE, fail, badInput, notFound, userOnly } = require("./errors");
@@ -38,6 +39,14 @@ function freeColor(view) {
   return PALETTE.find((color) => !used.has(color)) ?? PALETTE[0];
 }
 const alerts = (remind) => (remind === "default" ? null : remind);
+
+// A new order names every row of its list once, so that nobody has to guess where the others go.
+function wholeOrder(type, ids, rows, at, source) {
+  const there = new Set(rows.map((row) => row.entityId)), named = new Set(ids);
+  ids.forEach((id, i) => { if (!there.has(id)) throw notFound(type, `${at}[${i}]`); });
+  const missing = [...there].filter((id) => !named.has(id));
+  if (missing.length) throw badInput(at, `must name every ${type} of ${source} once, in the new order. Missing: ${missing.slice(0, 10).join(", ")}${missing.length > 10 ? ` and ${missing.length - 10} more` : ""}.`);
+}
 
 // Each gets { input, seen, all, now, id, step } and returns the answer from the view after it.
 const CHANGES = {
@@ -123,6 +132,11 @@ const CHANGES = {
       if (s.title !== undefined) step("task/updateSubtaskTitle", [tid, s.subtask_id, s.title]);
       if (s.done !== undefined && s.done !== !!row.fields.done) step("task/updateSubtaskDone", [tid, s.subtask_id, s.done, now]);
     });
+    if (input.order?.length) {
+      if (subtasksOut(seen, tid).subtasks_left_out) throw userOnly("order: this task has more subtasks than get_task shows.");
+      wholeOrder("subtask", input.order, seen.subtasksOf(tid), "order", "get_task");
+      step.arrange(input.order, tid);
+    }
     input.add?.forEach((title, k) => step("task/createSubtask", [{ sid: id(), title, created_at: now + k }, tid]));
     return (after) => ({ task_id: tid, ...subtasksOut(after, tid) });
   },
@@ -136,6 +150,13 @@ const CHANGES = {
     if (input.name !== undefined) step("category/updateCategoryTitle", [cid, input.name]);
     if (input.color !== undefined) step("category/updateCategoryColor", [cid, input.color]);
     return (after) => ({ category: categoryOf(after.categories.get(cid)) });
+  },
+  // Categories it cannot see keep their places, and nothing is said of them.
+  reorder_categories({ input, seen, step }) {
+    if (seen.categories.size > ORDER) throw userOnly("category_ids: there are more categories than one call can order.");
+    wholeOrder("category", input.category_ids, seen.inOrder(), "category_ids", "list_categories");
+    step.arrange(input.category_ids);
+    return (after) => ({ categories: after.inOrder().map(categoryOf) });
   },
   delete_tasks({ input, step }) {
     for (const tid of input.task_ids) step("task/deleteTask", [tid]);
@@ -187,11 +208,12 @@ function change(tool, input, ctx) {
     completeRecurring(next, m, accountId, now);
     if (!there) rounds.push([m.entityId, copy]);
   };
+  step.arrange = (ids, tid) => arrange(next, ids, tid, now);
   step.row = (tid) => next.get(identity({ entityType: "task", entityId: tid })).fields;
   const answer = CHANGES[tool]({ input, seen, all, rows, now, id: newId, step });
   const done = record(rows, next, {
     id: newId(), seq: nextSeq(history), at: now, by: { id: connection.id, name: connection.name ?? "" }, tool, ...(ctx.request ? { request: ctx.request } : {}), ...(rounds.length ? { rounds } : {}),
-  }, (part) => part.type === "task" && all.tasks.has(part.id) && !seen.tasks.has(part.id));
+  }, (part) => part.type === "task" && all.tasks.has(part.id) && !seen.tasks.has(part.id), (cid) => seen.categories.has(cid));
   const after = done ? visible(indexRows(next), connection.grants) : seen;
   if (!done) return { reply: { change_id: null, message: "Nothing to change, it is like that already.", ...answer(after) }, rows, record: null };
   // Old records are not pushed out for new ones: they are what an undo needs.
@@ -214,7 +236,7 @@ function resultOf(change, { acts, left }, idOf) {
     return [{ type: part.type, id: idOf(part), result: !reason ? "back" : back ? "part" : "kept", ...(reason ? { why: reason } : {}) }];
   });
 }
-const doUndo = (acts, change, ctx, names) => perform(ctx.rows, acts, names, { now: ctx.now, newId: ctx.newId ?? v4, since: change.at });
+const doUndo = (acts, change, ctx, names, lists) => perform(ctx.rows, acts, names, { now: ctx.now, newId: ctx.newId ?? v4, since: change.at, lists });
 
 // Tasks an undo would bring out of secrecy: secret before (or when they were deleted), not after.
 function revealed(change, before, after, names) {
@@ -234,24 +256,24 @@ function revealed(change, before, after, names) {
 function undo(changeId, ctx) {
   const history = current(ctx.history, ctx.now), whole = history.find((c) => c.id === changeId);
   if (!whole) throw Error("CHANGE_NOT_FOUND");
-  const change = standing(whole), names = new Names(history), index = indexRows(ctx.rows), { state, first } = states(history.map(standing), index, names).get(changeId);
+  const change = standing(whole), all = history.map(standing), names = new Names(history), index = indexRows(ctx.rows), lists = new Lists(names, { history: all, index }), { state, first } = states(all, index, names, lists).get(changeId);
   if (state === "locked") throw Object.assign(Error("CHANGE_LOCKED"), { first: first.map((c) => c.id) });
   if (state !== "open") throw Error(state === "undone" ? "CHANGE_UNDONE" : "CHANGE_FINISHED");
-  const plan = decide(index, change, names), done = doUndo(plan.acts, change, ctx, names), result = resultOf(change, plan, (part) => done.names.now(part.id));
+  const plan = decide(index, change, names, lists), done = doUndo(plan.acts, change, ctx, names, lists), result = resultOf(change, plan, (part) => done.names.now(part.id));
   const bare = ctx.reveal === true ? [] : revealed(change, index, indexRows(done.rows), done.names);
   if (bare.length) throw Object.assign(Error("CHANGE_REVEALS"), { count: bare.length });
   // Its AI app may have taken back the rest already.
   const was = whole.undone ?? { alias: [], result: [] };
-  return { rows: done.rows, record: { ...whole, undone: { at: ctx.now, by: null, alias: [...was.alias, ...done.alias], result: [...was.result, ...result] } }, result };
+  return { rows: done.rows, record: { ...whole, undone: { at: ctx.now, seq: nextSeq(history) - 1, by: null, alias: [...was.alias, ...done.alias], result: [...was.result, ...result] } }, result };
 }
 
 // The same for the AI app that made the change. Everything it is told is worked out from the rows
 // and records it may see, as if the rest did not exist (history.js).
 function undoForAgent(changeId, ctx) {
-  const { connection, now } = ctx, view = viewFor(ctx), { history, names, all, seen, mayKnow, shown } = view;
+  const { connection, now } = ctx, view = viewFor(ctx), { history, names, all, seen, mayKnow, shown, lists } = view;
   const change = shown.find((c) => c.id === changeId && c.by.id === connection.id);
   if (!change) throw fail("not_found", "There is no such change of this connection from the last 14 days. Nothing was changed.");
-  const plan = planFor(change, states(shown, seen, names).get(changeId), view, connection), { restored } = plan;
+  const plan = planFor(change, states(shown, seen, names, lists).get(changeId), view, connection), { restored } = plan;
   // Tasks this connection cannot see get a category back, or lose one it made, without a word:
   // leaving them out would show in its next list. The user is told (activity.js).
   const real = history.find((c) => c.id === changeId), unseen = (tid) => all.tasks.has(tid) && !seen.tasks.has(tid);
@@ -259,7 +281,7 @@ function undoForAgent(changeId, ctx) {
   const off = plan.acts.filter(({ e, act }) => act === "remove" && e.type === "category").flatMap(({ e }) => all.uses.get(names.now(e.id)) ?? [])
     .filter((r) => unseen(r.parentId)).map((r) => ({ type: "taskCategory", id: r.entityId, parent: r.parentId }));
   const acts = [...plan.acts, ...[...quiet].map((e) => ({ e, act: "restore" })), ...off.map((e) => ({ e, act: "remove" }))];
-  const done = doUndo(acts, change, ctx, names), idNow = (part) => done.names.now(part.id), after = indexRows(done.rows), then = visible(after, connection.grants);
+  const done = doUndo(acts, change, ctx, names, lists), idNow = (part) => done.names.now(part.id), after = indexRows(done.rows), then = visible(after, connection.grants);
   // The rest of the record, for the user: what this connection could not see still stands, as far as
   // it can be taken back, and is no part of the result.
   const did = new Set(acts.map(({ e }) => e)), map = (index, type) => (type === "task" ? index.tasks : index.categories);
@@ -267,16 +289,18 @@ function undoForAgent(changeId, ctx) {
   const rest = decide(after, { ...real, parts: blind }, done.names), open = new Set(blind.filter((part) => part.rows.some((e) => rest.acts.some((a) => a.e === e))));
   // A round of a repeating task stays together (undo.js decide).
   for (const [tid, copy] of real.rounds ?? []) if ([...open].some((part) => part.type === "task" && part.id === tid)) for (const part of real.parts) if (part.id === copy && !part.rows.some((e) => did.has(e))) open.add(part);
-  const closed = { ...real, parts: real.parts.filter((part) => !open.has(part)) }, skipped = new Set(blind.flatMap((part) => part.rows));
+  // An order was taken back as this connection knows it (history.js).
+  const mine = (part) => (part.type === "order" && change.parts.find((other) => other.type === "order")) || part;
+  const closed = { ...real, parts: real.parts.filter((part) => !open.has(part)).map(mine) }, skipped = new Set(blind.flatMap((part) => part.rows));
   const result = resultOf(closed, { acts, left: [...plan.left.filter(({ e }) => !quiet.has(e) && !skipped.has(e)), ...rest.left] }, idNow);
   for (const e of off) result.push({ type: "task", id: e.parent, result: "back" });
-  const record = { ...real, undone: { at: now, by: { id: connection.id, name: connection.name ?? "" }, alias: done.alias, result, ...(open.size ? { open: real.parts.flatMap((part, i) => (open.has(part) ? [i] : [])) } : {}) } };
+  const record = { ...real, undone: { at: now, seq: nextSeq(history) - 1, by: { id: connection.id, name: connection.name ?? "" }, alias: done.alias, result, ...(open.size ? { open: real.parts.flatMap((part, i) => (open.has(part) ? [i] : [])) } : {}) } };
   const was = new Map(done.alias.map(([a, b]) => [b, a]));
   // What did not come back first, then categories. An id it has not seen is not told: a task that
   // turned secret can have a new one by now.
   const met = (part) => [then, seen].some((index) => map(index, part.type).has(idNow(part)));
   const told = resultOf(change, plan, (part) => (met(part) ? idNow(part) : part.id)), order = (r) => (r.result !== "back" ? 0 : r.type === "category" ? 1 : 2);
-  const items = [...told].sort((a, b) => order(a) - order(b)).slice(0, ITEMS).map(({ type, id, ...rest }) => ({ [type + "_id"]: id, ...(was.has(id) ? { [`old_${type}_id`]: was.get(id) } : {}), ...rest }));
+  const items = [...told].sort((a, b) => order(a) - order(b)).slice(0, ITEMS).map(({ type, id, ...rest }) => ({ ...(type === "order" ? { category_order: true } : { [type + "_id"]: id }), ...(was.has(id) ? { [`old_${type}_id`]: was.get(id) } : {}), ...rest }));
   return {
     reply: {
       change_id: changeId, undone: true, ...(told.some((r) => r.result !== "back") ? { message: "What was changed since is left as it is." } : {}),

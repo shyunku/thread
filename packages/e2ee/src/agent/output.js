@@ -160,7 +160,7 @@ function getTask(view, { task_id: tid }) {
 function listCategories(view) {
   const open = (cid) => (view.uses.get(cid) ?? []).filter((r) => !view.tasks.get(r.parentId).fields.done).length;
   return {
-    reply: { categories: [...view.categories.values()].sort(byAge).map((row) => ({ ...categoryOf(row), open_tasks: open(row.entityId) })) },
+    reply: { categories: view.inOrder().map((row) => ({ ...categoryOf(row), open_tasks: open(row.entityId) })) },
     seen: { tasks: [], memos: [] },
   };
 }

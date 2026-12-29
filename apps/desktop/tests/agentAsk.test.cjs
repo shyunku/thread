@@ -470,6 +470,18 @@ test("a new task for an allowed secret category: its title is not shown while Th
   assert.equal((await w.shown()).items[0].title, "SECRET new");
 });
 
+test("a new order of the categories: asked with their names in that order, a secret one without its name while locked", async (t) => {
+  const w = await setup(t);
+  for (const [cid, closed] of [["S", true], ["A", false], ["B", false]]) w.category(cid, closed);
+  w.vault.put(row({ write: false, delete: false, grants: ["S"] }));
+  void w.h.start("reorder_categories", { category_ids: ["B", "S", "A"] });
+  const view = await w.question();
+  assert.match(view.title, /카테고리 순서를 바꾸려고 해요$/);
+  assert.deepEqual([view.items.map((item) => item.title !== null), view.items[1], view.more], [[true, false, true], { title: null, category: true }, 0]);
+  await w.press(view, "deny");
+  assert.deepEqual(w.vault.world.history, []);
+});
+
 test("the pipe breaks while the user is asked: the helper hears what they said, and does not send the call again", async (t) => {
   const w = await setup(t);
   for (const [answer, code] of [["deny", "refused_by_user"], ["later", "closed_by_user"]]) {

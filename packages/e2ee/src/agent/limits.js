@@ -7,7 +7,7 @@ const WINDOW = 10 * 60000, CHANGES = 200, DELETIONS = 40;
 function cost(tool, input) {
   const deletions = { delete_tasks: input.task_ids, delete_subtasks: input.subtask_ids, delete_category: [0] }[tool];
   if (deletions) return { changes: 0, deletions: deletions.length };
-  const changes = { create_tasks: input.tasks, update_tasks: input.tasks, complete_tasks: input.tasks, update_subtasks: [0], create_category: [0], update_category: [0], undo_change: [0] }[tool];
+  const changes = { create_tasks: input.tasks, update_tasks: input.tasks, complete_tasks: input.tasks, update_subtasks: [0], create_category: [0], update_category: [0], reorder_categories: [0], undo_change: [0] }[tool];
   return { changes: changes?.length ?? 0, deletions: 0 };
 }
 // The times that still count. One from the future (the clock was set back) counts for no longer

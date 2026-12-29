@@ -11,7 +11,7 @@ const WEEKDAYS = "일월화수목금토";
 const VERB = { add: "추가했어요", edit: "바꿨어요", done: "완료했어요", del: "지웠어요" };
 const VERB_AND = { add: "추가하고", edit: "바꾸고", done: "완료하고", del: "지우고" };
 const GROUP = { created: "add", changed: "edit", completed: "done", deleted: "del" };
-export const KIND_LABEL = { created: "추가", changed: "수정", completed: "완료", reopened: "미완료", deleted: "삭제", category_off: "빠짐", subtasks: "수정" };
+export const KIND_LABEL = { created: "추가", changed: "수정", completed: "완료", reopened: "미완료", deleted: "삭제", category_off: "빠짐", subtasks: "수정", order: "순서" };
 
 /* ------------------------------ Times ------------------------------ */
 export function agoText(ms, now) {
@@ -46,6 +46,7 @@ export function dueText(due, start, { now, timeFormat, dateFormat }) {
 /* ------------------------------ One item ------------------------------ */
 // What to call an item: { text, hidden? } — hidden stands for a name that is not shown.
 export function itemName(item) {
+  if (item.type === "order") return { text: "카테고리 순서" };
   const what = item.type === "category" ? "카테고리" : "할 일";
   if (item.hidden) return { text: `비밀 ${what}`, hidden: true };
   if (item.title) return { text: item.title };
@@ -64,7 +65,7 @@ export function itemNote(item, options) {
     const due = task?.dueDate ? Number(new Date(task.dueDate)) : 0;
     return due > 0 ? dueText(due, task.startOffset > 0 ? due - task.startOffset : 0, options) : "";
   }
-  if (item.kind === "subtasks") return subtaskCounts(item).map(([kind, n]) => `하위 할 일 ${n}개 ${{ add: "추가", edit: "수정", del: "삭제" }[kind]}`).join(", ");
+  if (item.kind === "subtasks") return [...subtaskCounts(item).map(([kind, n]) => `하위 할 일 ${n}개 ${{ add: "추가", edit: "수정", del: "삭제" }[kind]}`), ...(item.moved ? ["하위 할 일 순서 바꿈"] : [])].join(", ");
   if (item.kind !== "changed") return "";
   const notes = [];
   if (item.renamed?.[0]) notes.push(`이름을 “${item.renamed[0]}”에서 바꿈`);
@@ -106,11 +107,13 @@ export function headline(entry) {
     const name = itemName(category);
     return name.hidden ? { text: `${name.text}${objectParticle(name.text)} ${verb}${tail}` } : { lead: "카테고리 ", name: name.text, text: `${objectParticle(name.text)} ${verb}${tail}` };
   }
+  if (items.length === 1 && items[0].type === "order") return { text: "카테고리 순서를 바꿨어요" };
   const secret = tasks.length > 0 && tasks.every((item) => item.hidden || item.secret);
   if (tasks.length === 1 && !entry.more) {
     const [item] = tasks, name = itemName(item);
     // Without the numbers (a secret task, now or then) it reads as any other change of a task.
     if (item.kind === "subtasks" && subtaskCounts(item).length) return { text: countText("하위 할 일", subtaskCounts(item)) };
+    if (item.moved && !item.hidden) return name.hidden ? { text: `${name.text}의 하위 할 일 순서를 바꿨어요` } : { name: name.text, text: "의 하위 할 일 순서를 바꿨어요" };
     if (!name.hidden) return { name: name.text, text: item.kind === "reopened" ? "의 완료를 취소했어요" : `${objectParticle(name.text)} ${VERB[GROUP[item.kind]] ?? VERB.edit}` };
   }
   const what = secret ? "비밀 할 일" : "할 일", reopened = tasks.filter((item) => item.kind === "reopened").length;
@@ -131,20 +134,23 @@ export function iconKind(entry) {
 
 /* ------------------------------ Undo ------------------------------ */
 export const canUndo = (entry) => entry.kind === "change" && (entry.state === "open" || entry.state === "locked");
-const WHY = { changed: "그 뒤에 내용이 바뀌었어요", gone: "그 뒤에 지워졌어요", done: "그 뒤에 완료됐어요" };
-const PARTLY = "그 뒤에 바뀐 부분은 그대로 뒀어요";
+// [the sentence under a name, the short words beside it in a tooltip]
+const WHY = {
+  changed: ["그 뒤에 내용이 바뀌었어요", "이후 수정됨"], gone: ["그 뒤에 지워졌어요", "이미 삭제됨"], done: ["그 뒤에 완료됐어요", "이후 완료됨"],
+  part: ["그 뒤에 바뀐 부분은 그대로 뒀어요", "일부만 되돌림"],
+};
 
 // What taking changes back did: { back: [item], kept: [item], restored }. Each item has the note to
-// show under it. restored: deleted tasks were made again. A change that could not be taken back at
+// show under it and, as `short`, the same in a word or two. restored: deleted tasks were made again. A change that could not be taken back at
 // all counts as kept. One that several of the changes were about is told once, as partly put back when
 // only some of them could be.
 export function resultOf(entries) {
-  const results = new Map(); // type and id -> { item, back, note }
-  const add = (item, back, note) => {
+  const results = new Map(); // type and id -> { item, back, why }
+  const add = (item, back, why) => {
     const key = `${item.type} ${item.id}`, was = results.get(key);
-    if (!was) results.set(key, { item, back, note });
-    else if (was.back !== back) Object.assign(was, { back: true, note: PARTLY });
-    else was.note = was.note ?? note;
+    if (!was) results.set(key, { item, back, why });
+    else if (was.back !== back) Object.assign(was, { back: true, why: WHY.part });
+    else was.why = was.why ?? why;
   };
   let restored = false;
   for (const entry of entries) {
@@ -155,11 +161,11 @@ export function resultOf(entries) {
     }
     for (const item of entry.undone.items) {
       if (item.result === "kept") add(item, false, WHY[item.why] ?? WHY.changed);
-      else add(item, true, item.result === "part" ? PARTLY : undefined);
+      else add(item, true, item.result === "part" ? WHY.part : undefined);
     }
     if (entry.items.some((item) => item.type === "task" && item.kind === "deleted") && entry.undone.items.some((item) => item.type === "task" && item.result !== "kept")) restored = true;
   }
-  const list = (back) => [...results.values()].filter((one) => one.back === back).map((one) => (one.note ? { ...one.item, note: one.note } : one.item));
+  const list = (back) => [...results.values()].filter((one) => one.back === back).map((one) => (one.why ? { ...one.item, note: one.why[0], short: one.why[1] } : one.item));
   return { back: list(true), kept: list(false), restored };
 }
 export function resultText({ back, kept }, all = false) {
@@ -168,7 +174,23 @@ export function resultText({ back, kept }, all = false) {
   return all && back.length > 1 ? `${back.length}개를 모두 되돌렸어요` : `${back.length}개를 되돌렸어요`;
 }
 
-// The button or word at the end of a line: "can" | "held" (a later change first) | "undone" | "part" |
+// The same at a glance, for a tooltip: [{ kind: "ok" | "left", head, rows: [{ text, why?, hidden? }] }], the
+// names put back and the names left. Up to six of each, or five and how many more; the hidden ones in one row.
+const GLANCE = 6;
+export function resultGroups({ back, kept }) {
+  const rows = (items) => {
+    const named = items.filter((item) => !item.hidden), hidden = items.filter((item) => item.hidden);
+    const shown = named.length > GLANCE ? named.slice(0, GLANCE - 1) : named, reasons = new Set(hidden.map((item) => item.short)), what = hidden.every((item) => item.type === "category") ? "카테고리" : "할 일";
+    return [
+      ...shown.map((item) => { const name = itemName(item); return { text: name.text, why: item.short, hidden: name.hidden }; }),
+      ...(hidden.length ? [{ text: `비밀 ${what} ${hidden.length}개`, why: reasons.size === 1 ? hidden[0].short : undefined, hidden: true }] : []),
+      ...(named.length > shown.length ? [{ text: `외 ${named.length - shown.length}개`, hidden: true }] : []),
+    ];
+  };
+  return [["ok", "되돌림", back], ["left", "그대로 둠", kept]].filter(([, , items]) => items.length).map(([kind, head, items]) => ({ kind, head: `${head} ${items.length}`, rows: rows(items) }));
+}
+
+// The button or sign at the end of a line: "can" | "held" (a later change first) | "undone" | "part" |
 // "no", null for reads and grants.
 export function undoState(entry) {
   if (entry.kind !== "change") return null;
@@ -186,6 +208,6 @@ export function noticeText(entries) {
   if (entries.length === 1) return { who, ...headline(entries[0]) };
   const ids = (type) => new Set(entries.flatMap((entry) => told(entry).filter((item) => item.type === type && item.kind !== "category_off").map((item) => item.id))).size;
   const tasks = ids("task"), categories = ids("category");
-  const parts = [tasks && `할 일 ${tasks}개`, categories && `카테고리 ${categories}개`].filter(Boolean);
+  const parts = [tasks && `할 일 ${tasks}개`, categories && `카테고리 ${categories}개`, ids("order") && "카테고리 순서"].filter(Boolean);
   return { who, text: `${parts.join("와 ") || "할 일"}${parts.length ? "를" : "을"} 바꿨어요` };
 }

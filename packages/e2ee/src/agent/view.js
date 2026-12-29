@@ -9,9 +9,11 @@ const live = (row) =>
   !!row && KINDS.includes(row.entityType) && row.operation !== "delete" && row.fields.deleted_at == null &&
   (row.entityType !== "taskCategory" || !!row.fields.present);
 
-// Tasks and categories in an answer: oldest first, never by sort_rank. How a restored row ranks
-// among rows added or moved since depends on every row in the list, hidden ones too, so their order
-// could tell of them. Subtasks are ranked inside their own task, which is seen whole or not at all.
+// Tasks in an answer: oldest first, never by sort_rank. How a restored row ranks among rows added or
+// moved since depends on every row in the list, hidden ones too, so their order could tell of them.
+// Subtasks are ranked inside their own task, which is seen whole or not at all. The categories have a
+// list in the order of the side bar (inOrder): whatever changes that goes by the order of the rows this
+// connection sees, never by their numbers (order.js).
 const byAge = (a, b) => (a.fields.created_at || 0) - (b.fields.created_at || 0) || (a.entityId < b.entityId ? -1 : a.entityId > b.entityId ? 1 : 0);
 
 // Rows by what they belong to. at: identity -> row; subtasks and relations: task id -> rows;
@@ -28,6 +30,7 @@ class Index {
   }
   find(type, id, parent) { return this.at.get(identity({ entityType: type, entityId: id, parentId: parent })); }
   subtasksOf(tid) { return [...(this.subtasks.get(tid) ?? [])].sort(compareRank); }
+  inOrder() { return [...this.categories.values()].sort(compareRank); }
   categoriesOf(tid) { return (this.relations.get(tid) ?? []).map((r) => this.categories.get(r.entityId)).sort(byAge); }
 }
 

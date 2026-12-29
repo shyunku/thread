@@ -170,6 +170,8 @@ test("the AI app's words are text and nothing else; a missing reason and a secre
   expect(dialog).toHaveTextContent("AI가 이유를 적지 않았어요.");
   await main.next(right({ items: [{ title: null }], more: 12 }));
   expect(dialog).toHaveTextContent("비밀 할 일외 12개");
+  await main.next(right({ items: [{ title: "업무" }, { title: null, category: true }], more: 0 }));
+  expect(dialog).toHaveTextContent("업무비밀 카테고리");
 });
 
 test("nothing to ask: an empty page, and main is not told a size", async () => {

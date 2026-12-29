@@ -44,7 +44,7 @@ async function app(t, options) {
   return w;
 }
 
-test("from the switch to the last of the 15 tools: each change is in the window, in the outbox and synced, and can be taken back", real, async (t) => {
+test("from the switch to the last of the 16 tools: each change is in the window, in the outbox and synced, and can be taken back", real, async (t) => {
   const w = await app(t, { on: false });
   assert.equal(fs.existsSync(w.folder), false, "nothing is there before the user wants it");
   // The switch and the first connection share one check of the user.
@@ -93,6 +93,12 @@ test("from the switch to the last of the 15 tools: each change is in the window,
   const named = await change("create_category", { name: "집안일", color: "#44C98B" }), cid = named.category.category_id;
   const renamed = await change("update_category", { category_id: cid, name: "집" });
   assert.deepEqual(w.shown().categories.map((one) => [one.title, one.color]), [["집", "#44c98b"]]);
+  const { category: spare } = await change("create_category", { name: "나중에" });
+  await change("reorder_categories", { category_ids: [spare.category_id, cid] });
+  assert.deepEqual(w.shown().categories.map((one) => one.title), ["나중에", "집"], "in the side bar's order");
+  await change("undo_change", { change_id: order[0] });
+  await change("undo_change", { change_id: order[1] });
+  assert.deepEqual(w.shown().categories.map((one) => one.title), ["집"]);
   const { tasks } = await change("create_tasks", { tasks: [
     { title: "장보기 🛒", memo: "우유\n달걀", due_date: "2026-12-30", due_time: "18:30", category_ids: [cid], subtasks: ["우유", "달걀"], important: true },
     { title: "화분에 물 주기", due_date: "2026-12-28", repeat: "week" }, { title: "버릴 것" },
@@ -575,6 +581,7 @@ async function play(t, seed, secret, turns) {
       complete_tasks: () => ({ tasks: some(3, one).map((task_id) => ({ task_id, ...(dueOf(task_id) && dice(6) ? { expected_due_date: dice(6) ? dueOf(task_id) : day(50) } : {}) })) }),
       update_subtasks: async () => { const task_id = one(); return { task_id, add: ["more"], change: [{ subtask_id: await sub(task_id), done: !!dice(2) }] }; },
       create_category: () => ({ name: "Category " + i }), update_category: () => ({ category_id: cat(), name: "Name " + i }),
+      reorder_categories: async () => { const ids = (await call("list_categories", {})).categories.map((row) => [dice(99), row.category_id]); return { category_ids: ids.length && dice(6) ? ids.sort((a, b) => a[0] - b[0]).map(([, id]) => id) : [cat()] }; },
       undo_change: () => ({ change_id: dice(6) ? pick(dice, made.slice(-5)) : pick(dice, ["none", ...made]) }),
       delete_tasks: () => ({ task_ids: some(2, one) }), delete_subtasks: async () => { const task_id = one(); return { task_id, subtask_ids: [await sub(task_id)] }; }, delete_category: () => ({ category_id: cat() }),
     };

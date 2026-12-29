@@ -286,12 +286,12 @@ test("closeFolder makes the folder, empties it and fails loudly", { skip: !fs.ex
   await assert.rejects(wire.closeFolder(built + ".missing", folder), /AGENT_FOLDER_OPEN/);
 });
 
-test("tools.json holds the 15 tools of the design with every hint written out", () => {
+test("tools.json holds the 16 tools of the design with every hint written out", () => {
   const permissions = Object.fromEntries(tools.tools.map((tool) => [tool.name, tool.permission]));
   assert.deepEqual(permissions, {
     list_tasks: "read", get_task: "read", list_categories: "read", request_secret_access: "read", list_changes: "read",
     create_tasks: "write", update_tasks: "write", complete_tasks: "write", update_subtasks: "write",
-    create_category: "write", update_category: "write", undo_change: "write",
+    create_category: "write", update_category: "write", reorder_categories: "write", undo_change: "write",
     delete_tasks: "delete", delete_subtasks: "delete", delete_category: "delete",
   });
   for (const tool of tools.tools) {
@@ -330,5 +330,11 @@ test("the descriptions say what an AI app cannot see from the answers", () => {
   assert.match(update.description, /only the current round, add a one-time copy .* date of its next round/);
   assert.match(update.inputSchema.properties.tasks.items.properties.append_memo.description, /on a new line/);
   assert.match(remove.description, /off at first/);
+  // Which order there is to change, and that the whole list is given.
+  const [order, categories, subtasks, one] = ["reorder_categories", "list_categories", "update_subtasks", "get_task"].map((name) => tools.tools.find((tool) => tool.name === name));
+  assert.match(order.description, /send every id once.*Tasks cannot be ordered by hand/);
+  assert.match(categories.description, /in the order of the app's side bar/);
+  assert.match(subtasks.inputSchema.properties.order.description, /Every subtask the task has now, once/);
+  assert.ok(one);
   assert.match(tools.instructions, /secret categories are never in an answer until the user allows it/);
 });

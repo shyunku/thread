@@ -1,5 +1,5 @@
 import {
-  agoText, canUndo, clockText, dayText, dueText, iconKind, itemName, itemNote, noticeText, plainHeadline, quietItems, resultOf, resultText, undoState,
+  agoText, canUndo, clockText, dayText, dueText, iconKind, itemName, itemNote, noticeText, plainHeadline, quietItems, resultGroups, resultOf, resultText, undoState,
 } from "./activityText";
 import { at, back, change, CODEX, task } from "./agentTestMain";
 
@@ -36,6 +36,33 @@ test("a hidden name is never said, and what the AI app was not told of is not co
   expect(itemName({ type: "task", title: null, hidden: true })).toEqual({ text: "비밀 할 일", hidden: true });
   expect(itemName({ type: "task", title: null, gone: true })).toEqual({ text: "지워진 할 일", hidden: true });
   expect(itemNote(task("t", null, { hidden: true, due: [day(0), day(1)] }), options)).toBe("");
+});
+
+test("a new order: of the categories, and of a task's subtasks alone or with other edits", () => {
+  const order = { type: "order", id: "category", kind: "order", title: null }, sub = (extra) => task("t", "정산", { kind: "subtasks", created: 0, changed: 0, deleted: 0, moved: true, ...extra });
+  expect(plainHeadline(change("a", [order]))).toBe("카테고리 순서를 바꿨어요");
+  expect(itemName(order)).toEqual({ text: "카테고리 순서" });
+  expect(iconKind(change("a", [order]))).toBe("edit");
+  expect(plainHeadline(change("a", [sub()]))).toBe("“정산”의 하위 할 일 순서를 바꿨어요");
+  expect(plainHeadline(change("a", [sub({ title: null, gone: true })]))).toBe("지워진 할 일의 하위 할 일 순서를 바꿨어요");
+  expect(plainHeadline(change("a", [sub({ created: 2 })]))).toBe("하위 할 일 2개를 추가했어요");
+  expect(itemNote(sub({ created: 2 }), options)).toBe("하위 할 일 2개 추가, 하위 할 일 순서 바꿈");
+  expect(iconKind(change("a", [sub()]))).toBe("edit");
+  // Of a secret task nothing is told but that something in it changed.
+  expect(plainHeadline(change("a", [task("t", null, { kind: "subtasks", hidden: true })]))).toBe(plainHeadline(change("a", [task("t", null, { kind: "subtasks", hidden: true, moved: true })])));
+});
+
+test("the result at a glance: up to six names of each kind, a short reason, the hidden ones in one row", () => {
+  const items = (n, more = {}) => Array.from({ length: n }, (_, i) => ({ type: "task", id: `x${i}`, title: `이름 ${i}`, ...more }));
+  const [ok, left] = resultGroups({ back: items(6), kept: [...items(7, { short: "이후 수정됨" }), { type: "task", id: "h1", title: null, hidden: true, short: "이후 완료됨" }, { type: "task", id: "h2", title: null, hidden: true, short: "이후 완료됨" }] });
+  expect(ok).toEqual({ kind: "ok", head: "되돌림 6", rows: items(6).map(({ title }) => ({ text: title })) });
+  expect(left.head).toBe("그대로 둠 9");
+  expect(left.rows).toEqual([...items(5).map(({ title }) => ({ text: title, why: "이후 수정됨" })), { text: "비밀 할 일 2개", why: "이후 완료됨", hidden: true }, { text: "외 2개", hidden: true }]);
+  // Different reasons are not told of the hidden ones together. Nothing put back, or nothing left: one group.
+  const mixed = [{ type: "category", id: "h1", title: null, hidden: true, short: "이후 수정됨" }, { type: "category", id: "h2", title: null, hidden: true, short: "이미 삭제됨" }];
+  expect(resultGroups({ back: [], kept: mixed })).toEqual([{ kind: "left", head: "그대로 둠 2", rows: [{ text: "비밀 카테고리 2개", hidden: true }] }]);
+  const entry = change("a", [task("t", "정산")]), part = resultOf([back(entry, { t: { result: "part" } })]);
+  expect(resultGroups(part)).toEqual([{ kind: "ok", head: "되돌림 1", rows: [{ text: "정산", why: "일부만 되돌림" }] }]);
 });
 
 test("subtasks of a secret task come without their numbers and still read as a sentence", () => {

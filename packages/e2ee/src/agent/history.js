@@ -3,8 +3,9 @@
 // and records the connection may see, as if the rest did not exist: a task that turned secret counts as
 // gone, and a change another connection made to a secret task is in the way of nothing here.
 const { indexRows, visible, isSecret } = require("./view");
-const { SCHEDULE, current } = require("./record");
+const { SCHEDULE, current, standing } = require("./record");
 const { Names, decide, states } = require("./undo");
+const { Lists, sameOrder } = require("./order");
 const { fail, userOnly, badInput } = require("./errors");
 const { LINE, when, clock } = require("./output");
 const { kindOf } = require("./activity");
@@ -16,18 +17,29 @@ const { CHANGES } = require("./input");
 // message of the helper (output.js).
 const ITEMS = 20, PAGE_BYTES = 160 * 1024;
 
-// { history, names, all, seen, mayKnow, shown }: the records and rows, and the part of both that
-// this connection may know of. shown: the records with only those parts.
+// { history, names, all, seen, mayKnow, shown, lists }: the records and rows, and the part of both that
+// this connection may know of. shown: the records with only those parts. The list from before a deletion
+// and another connection's order leave out what was secret then, unless this one may see it now; an order
+// that only moved such categories is none. Its own orders name only what it could see. What was no secret
+// then stays, whether it was deleted since or turned secret: the two must not differ.
 function viewFor({ rows, connection, now, ...ctx }) {
   const history = current(ctx.history, now), names = new Names(history), all = indexRows(rows), seen = visible(all, connection.grants);
   const mayKnow = (part) => part.secret.every((cid) => seen.categories.has(names.now(cid)));
-  return { history, names, all, seen, mayKnow, shown: history.map((c) => ({ ...c, parts: c.parts.filter(mayKnow) })) };
+  const met = (part) => (ids) => ids.filter((id) => !part.closed?.includes(id) || isSecret(seen.categories.get(names.now(id))));
+  const known = (change) => (part) => {
+    if (part.type === "category" && part.near) return [{ ...part, near: met(part)(part.near) }];
+    if (part.type !== "order" || change.by.id === connection.id) return mayKnow(part) ? [part] : [];
+    const rows = part.rows.map((e) => ({ ...e, ids: e.ids.map(met(part)) })).filter((e) => !sameOrder(...e.ids));
+    return rows.length ? [{ ...part, rows }] : [];
+  };
+  const shown = history.map((c) => ({ ...c, parts: c.parts.flatMap(known(c)) }));
+  return { history, names, all, seen, mayKnow, shown, lists: new Lists(names, { history: shown, index: seen }, { history: history.map(standing), index: all }) };
 }
 
 // What taking back one of the shown changes would do: { acts, left } of undo.js decide and `restored`,
 // the deleted rows that come back. stands: its place in states() over the shown ones. Throws the
 // refusal when it cannot be taken back from the AI app.
-function planFor(change, stands, { names, seen }, connection) {
+function planFor(change, stands, { names, seen, lists }, connection) {
   // The same words whether it was taken back or overwritten: which of the two it is can depend on
   // tasks that turned secret.
   const nothing = () => fail("nothing_left", "There is nothing left of this change to take back. Nothing was changed.");
@@ -40,7 +52,7 @@ function planFor(change, stands, { names, seen }, connection) {
       : fail("locked", "It was changed again later, so it cannot be taken back from here. The user can do that in Thread. Nothing was changed.");
   }
   if (state === "finished") throw nothing();
-  const plan = decide(seen, change, names), restored = new Set(plan.acts.filter((a) => a.act === "restore").map(({ e }) => `${e.type}:${e.id}`));
+  const plan = decide(seen, change, names, lists), restored = new Set(plan.acts.filter((a) => a.act === "restore").map(({ e }) => `${e.type}:${e.id}`));
   // A category it had is gone, or is secret now: the task would come back in plain sight.
   if (plan.left.some(({ e }) => e.type === "taskCategory" && e.kind === "deleted" && restored.has("task:" + e.parent)))
     throw userOnly("A category that a deleted task had is not available any more, so the task cannot come back from here.");
@@ -72,13 +84,14 @@ function changedOf(part, fields) {
 // One task or category of a change. Only what it is called may come from today's rows; a gone one is
 // called what this connection's own records last had, and has no id: it can have a new one by now.
 function itemOf(change, part, { names, seen }, titles) {
+  if (part.type === "order") return { did: "changed", changed: ["category_order"] };
   const id = names.now(part.id), row = seen.find(part.type, id), called = oneLine(row ? row.fields.title : titles.get(part.type + names.first(part.id)));
   const { kind, fields, ...subtasks } = kindOf(change, part), { names: changed, was } = changedOf(part, fields), plain = kind === "created" || kind === "deleted";
   return {
     ...(row ? { [part.type + "_id"]: id } : {}),
     ...(called ? { [part.type === "category" ? "name" : "title"]: cut(called, LINE) } : {}),
     did: kind === "subtasks" || kind === "category_off" ? "changed" : kind,
-    ...(kind === "subtasks" ? { changed: ["subtasks"], subtasks: { added: subtasks.created, deleted: subtasks.deleted, changed: subtasks.changed } } : {}),
+    ...(kind === "subtasks" ? { changed: ["subtasks"], subtasks: { added: subtasks.created, deleted: subtasks.deleted, changed: subtasks.changed, ...(subtasks.moved ? { reordered: true } : {}) } } : {}),
     ...(kind === "category_off" ? { changed: ["categories"] } : {}),
     ...(kind === "changed" ? { changed } : {}),
     ...(!plain && Object.keys(was).length ? { was } : {}),
@@ -105,7 +118,7 @@ function listChanges({ limit = CHANGES, cursor }, ctx) {
   const from = cursor === undefined ? own.length : own.findIndex((c) => c.id === cursor);
   if (from < 0) throw badInput("cursor", "is not known any more. Start again without it.");
   // One of which nothing may be known any more is left out.
-  const rest = own.slice(0, from).filter((c) => c.parts.length).reverse(), stands = states(view.shown, seen, names), changes = [], tasks = new Set();
+  const rest = own.slice(0, from).filter((c) => c.parts.length).reverse(), stands = states(view.shown, seen, names, view.lists), changes = [], tasks = new Set();
   let room = PAGE_BYTES;
   for (const change of rest.slice(0, limit)) {
     // The finished copy of a repeating task belongs to its task (activity.js).

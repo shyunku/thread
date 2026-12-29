@@ -358,14 +358,16 @@ function keptSince(now) {
   return { read: "read/" + dateText(addDays(now, -agent.KEEP_DAYS)), grant: "grant/" + String(Math.max(0, now - agent.KEEP_DAYS * 86400000 + 1)).padStart(13, "0") };
 }
 
-function activityIn(store, state, today, { ids, limit, secretOpen, now }) {
+function activityIn(store, state, today, { ids, limit, changesOnly = false, secretOpen, now }) {
   const { history, rows } = historyToShow(store, state, today), since = keptSince(now), called = new Map(connectionsIn(store).map((row) => [row.id, row.name]));
   const name = (by) => by && { id: by.id, name: called.get(by.id) ?? by.name };
   const changes = agent.activity(history, rows, { now, secretOpen }).filter((change) => !ids || ids.includes(change.id)).map((change) => ({
     kind: "change", ...change, by: name(change.by), ...(change.undone ? { undone: { ...change.undone, by: name(change.undone.by) } } : {}),
   }));
   const kept = (kind) => (ids ? [] : rowsUnder(store, kind + "/").filter((row) => row.id >= since[kind]));
-  const others = [...kept("read"), ...kept("grant")].sort((a, b) => b.value.at - a.value.at), all = [];
+  // Before the cut, or a page could be all reading and look empty.
+  const reads = kept("read"), hidden = changesOnly ? reads.length : 0;
+  const others = [...(hidden ? [] : reads), ...kept("grant")].sort((a, b) => b.value.at - a.value.at), all = [];
   // Changes stay in the order they were made, even when the clock was set back in between.
   for (const change of changes) {
     while (others.length && others[0].value.at >= change.at) all.push(others.shift());
@@ -376,7 +378,7 @@ function activityIn(store, state, today, { ids, limit, secretOpen, now }) {
   const items = all.slice(0, limit).map((item) => (item.kind ? item : item.id.startsWith("read/") ? readEntry(item, book) : grantEntry(item, book)));
   // Before the cut: how many changes clear() would leave without an undo.
   const undoable = changes.filter((change) => change.state === "open" || change.state === "locked").length;
-  return { items, more: Math.max(0, all.length - limit), ...(ids ? {} : { undoable }) };
+  return { items, more: Math.max(0, all.length - limit), ...(ids ? {} : { undoable }), ...(changesOnly ? { hidden } : {}) };
 }
 
 /* ---------------- Input ---------------- */
@@ -589,9 +591,10 @@ class AgentVault {
   }
 
   // The list of 설정 > MCP, newest first; `more` counts what is left out, `undoable` the changes that
-  // can still be taken back. ids: only these changes, without that count.
-  activity({ ids = null, limit = 20, secretOpen = false, now = Date.now() } = {}) {
-    return this.#use((store, state, adapter) => activityIn(store, state, rowMap(adapter), { ids, limit, secretOpen, now }));
+  // can still be taken back. ids: only these changes, without that count. changesOnly: without the lines
+  // of reading, `hidden` says how many those are.
+  activity({ ids = null, limit = 20, changesOnly = false, secretOpen = false, now = Date.now() } = {}) {
+    return this.#use((store, state, adapter) => activityIn(store, state, rowMap(adapter), { ids, limit, changesOnly, secretOpen, now }));
   }
   // The user allowed secret categories: a line of the list.
   addGrant(id, categoryIds, now) {

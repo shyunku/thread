@@ -32,10 +32,11 @@ const pick=(rnd,list)=>list[rnd(list.length)];
 function randomCall(rnd,B,sent){
  const view=visible(indexRows(B.rows),[]),tasks=[...view.tasks.keys()].sort(),cats=[...view.categories.keys()].sort();
  const odd=()=>pick(rnd,["H1","H2","S1","S2","nope","W","v0"]),task=()=>rnd(8)&&tasks.length?pick(rnd,tasks):odd(),cat=()=>rnd(6)&&cats.length?pick(rnd,cats):odd();
+ const mixed=ids=>[...ids].map(id=>[rnd(100),id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
  const some=(make,n)=>[...new Set(Array.from({length:1+rnd(n)},make))],sub=tid=>pick(rnd,[...(view.subtasks.get(tid)??[]).map(r=>r.entityId).sort(),"hs1"]);
  const day=()=>{const d=new Date(at(rnd(12)-3));return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
  const dueOf=tid=>{const f=view.tasks.get(tid)?.fields;if(!f?.due_date)return undefined;const d=new Date(f.due_date);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;};
- const tool=pick(rnd,[...ALL,"list_tasks","list_tasks","update_tasks","undo_change","undo_change","undo_change"]);
+ const tool=pick(rnd,[...ALL,"list_tasks","list_tasks","update_tasks","undo_change","undo_change","undo_change","reorder_categories","reorder_categories","create_category","delete_category"]);
  const make={
   list_tasks:()=>({view:pick(rnd,["all","all","today","overdue","next_7_days","important","no_date"]),status:pick(rnd,["open","done","any","any"]),limit:1+rnd(5),
    ...(rnd(3)?{}:{category_id:cat()}),...(rnd(3)?{}:{query:pick(rnd,["찾기","비밀","할 일","하위"])}),...(rnd(4)?{}:{due_from:day()})}),
@@ -43,7 +44,9 @@ function randomCall(rnd,B,sent){
   create_tasks:()=>({tasks:Array.from({length:1+rnd(3)},(_,i)=>({title:"새 "+i,...(rnd(2)?{due_date:day(),repeat:pick(rnd,["day","month"])}:{}),...(rnd(2)?{category_ids:some(cat,2)}:{}),...(rnd(2)?{subtasks:["a","b"]}:{})}))}),
   update_tasks:()=>({tasks:some(task,3).map(task_id=>({task_id,...pick(rnd,[{title:"고침 "+rnd(99)},{memo:"메모 "+rnd(99)},{due_date:day()},{due_date:null},{add_category_ids:[cat()]},{remove_category_ids:[cat()]},{append_memo:"더"},{important:!rnd(2)},{remind:"on"}])}))}),
   complete_tasks:()=>({tasks:some(task,3).map(task_id=>({task_id,...(rnd(6)&&dueOf(task_id)?{expected_due_date:rnd(6)?dueOf(task_id):"2026-01-01"}:{})})),done:!!rnd(3)}),
-  update_subtasks:()=>{const task_id=task();return {task_id,add:["하위"],change:[{subtask_id:sub(task_id),done:!!rnd(2)}]};},
+  update_subtasks:()=>{const task_id=task(),subs=(view.subtasksOf(task_id)??[]).map(r=>r.entityId);return rnd(3)||!subs.length?{task_id,add:["하위"],change:[{subtask_id:sub(task_id),done:!!rnd(2)}]}:{task_id,order:mixed(subs),...(rnd(2)?{add:["끝"]}:{})};},
+  // Now and then one is missing, or is one it cannot see.
+  reorder_categories:()=>{const ids=mixed(view.inOrder().map(r=>r.entityId));if(!rnd(5))ids.splice(rnd(ids.length),1);if(!rnd(6)||!ids.length)ids.push(odd());return {category_ids:[...new Set(ids)]};},
   create_category:()=>({name:"분류 "+rnd(9)}),update_category:()=>({category_id:cat(),name:"이름 "+rnd(9)}),
   undo_change:()=>({change_id:rnd(5)&&sent.length?pick(rnd,sent.slice(-6)):pick(rnd,["none",...sent])}),
   delete_tasks:()=>({task_ids:some(task,2)}),delete_subtasks:()=>{const task_id=task();return {task_id,subtask_ids:[sub(task_id)]};},delete_category:()=>({category_id:cat()}),
@@ -64,7 +67,7 @@ function play(seed,{hide}){
   return a;
  };
  for(;i<45;i++){
-  const kind=rnd(10),view=visible(indexRows(B.rows),[]),tasks=[...view.tasks.keys()].sort(),t=tasks.length?pick(rnd,tasks):null;
+  const kind=rnd(12),view=visible(indexRows(B.rows),[]),tasks=[...view.tasks.keys()].sort(),t=tasks.length?pick(rnd,tasks):null;
   // What the user, and a connection that may see the secret ones, do only in the hidden part.
   if(kind===0)secretTask();
   if(kind===1){const own=[...indexRows(A.rows).tasks.keys()].filter(id=>/^H/.test(id)&&A.rows.has(identity({entityType:"task",entityId:id})));if(own.length){const id=pick(rnd,own);hidden(["task/updateTaskTitle",[id,"비밀 "+rnd(99)]],[rnd(3)?"task/updateTaskDone":"task/updateTaskImportant",[id,!!rnd(2)]]);}}
@@ -76,6 +79,19 @@ function play(seed,{hide}){
    A.newId=made;B.tick();
   }
   if(kind===3&&t)both(pick(rnd,[["task/updateTaskTitle",[t,"내가 "+i]],["task/updateTaskMemo",[t,"내가 "+i]],["task/deleteTask",[t]],["task/updateTaskOrder",[t,pick(rnd,tasks),true]],["task/createSubtask",[{sid:"u"+i,title:"내가"},t]]]));
+  // Where the hidden categories stand among the others, moved by the user or by the other AI app; and where
+  // the others stand, moved by the user in both.
+  if(kind===8){
+   const order=indexRows(A.rows).inOrder().map(r=>r.entityId),own=order.filter(id=>/^S/.test(id)),id=own.length&&pick(rnd,own);
+   if(id&&order.length>1&&rnd(2))hidden(["category/updateCategoryOrder",[id,pick(rnd,order.filter(x=>x!==id)),!rnd(2)]]);
+   else{
+    const ids=order.filter(x=>x!==id),made=A.newId;let n=0;A.newId=()=>`o${i}-${++n}`;
+    if(id){ids.splice(rnd(ids.length+1),0,id);A.ok("reorder_categories",{category_ids:ids},{...Y,grants:["S1","S2",...(split?["W"]:[])]});}else A.tick();
+    A.newId=made;B.tick();
+   }
+  }
+  const seenCats=view.inOrder().map(r=>r.entityId);
+  if(kind===9&&seenCats.length>1){const id=pick(rnd,seenCats);both(["category/updateCategoryOrder",[id,pick(rnd,seenCats.filter(x=>x!==id)),!rnd(2)]]);}
   // A deletion the first connection knows nothing of is taken back, by its AI app or by the user.
   if(kind===5||kind===6){
    const c=A.history.findLast(c=>c.by.id==="y"&&c.tool==="delete_tasks"&&!c.undone&&c.parts.every(p=>p.secret.length)),made=A.newId;let own=0;
@@ -102,6 +118,8 @@ function play(seed,{hide}){
   quiet=Math.max(quiet,A.history.flatMap(c=>c.parts).filter(part=>part.quiet).length);
  }
  for(const [tool,args] of [["list_tasks",{status:"any",limit:100}],["list_categories",{}],["list_changes",{limit:50}]])same(tool,args);
+ // A full record refuses changes, so its size may not tell either.
+ const sizes=w=>w.history.filter(c=>c.by.id===X.id).map(c=>c.bytes);assert.deepEqual(sizes(A),sizes(B),`seed ${seed}`);
  return {used,codes,quiet};
 }
 
@@ -118,6 +136,51 @@ test("a category that turned secret and one deleted with its tasks look the same
  assert.ok(codes.has("user_only"));
 });
 
+test("the order of the categories tells nothing of a hidden one, whoever changes it and takes it back",()=>{
+ // Two accounts, the same steps by the AI app, by another one that may see the secret categories, and by the user. The second account
+ // has no S, and where a category turns secret in the first it is deleted there. old: the records are as 2.8.0 made them, with no order.
+ const list=w=>indexRows(w.rows).inOrder().map(r=>r.entityId),count={undos:0,hidden:0},seeds=4*(+process.env.AGENT_SEEDS||60);
+ for(const [ops,secret,old] of [[["order","new","del","undo","undo","hide","drag","hdrag","uundo"],[]],[["order","new","del","undo","drag","hdrag","yorder","ydel","yundo","uundo","uundo","hdel"],["S"]],[["new","del","undo","drag","hdrag","uundo"],["S"],true]])for(let seed=1;seed<=seeds;seed++){
+  const r=rng(seed),pick=l=>l[r(l.length)],mix=l=>l.map(x=>[r(1e6),x]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]),A=new World(),B=new World(),hid=new Set(secret),start=["a","b","c","d"].slice(0,3+r(2)),log=[];
+  for(const w of [A,B])w.user(...start.map(cid=>["category/createCategory",[{cid,title:cid}]]));
+  if(secret.length)A.user(["category/createCategory",[{cid:"S",title:"S",secret:true}]]).user(["category/updateCategoryOrder",["S",pick(start),!r(2)]]);
+  const other=w=>connection({id:"y",name:"Y",grants:w===A?[...hid]:[]}),made=id=>B.history.filter(c=>c.by.id===id&&!c.undone).map(c=>c.id).slice(-5);
+  for(let i=0;i<14;i++){
+   for(const w of [A,B]){w.now=B.now;w.prefix=`k${i}x`;w.made=0;}
+   const op=pick(ops),seen=list(B),all=list(A),both=(tool,a,b=a,who=()=>connection())=>[A.call(tool,a,who(A)),B.call(tool,b,who(B))];let got=[],what=op;
+   if(op==="order"&&seen.length>1)got=both("reorder_categories",{category_ids:what=mix(seen)});
+   if(op==="new"&&seen.length<6)got=both("create_category",{name:"n"+i});
+   if(op==="del"&&seen.length>1)got=both("delete_category",{category_id:what=pick(seen)});
+   if(op==="undo"&&made("c1").length){got=both("undo_change",{change_id:what=pick(made("c1"))});count.undos+=!got[0].error;}
+   if(op==="hide"&&!hid.size&&seen.length>2){what=pick(seen);A.user(["category/updateCategorySecret",[what,true]]);B.user(["category/deleteCategoryWithTasks",[what]]);hid.add(what);count.hidden++;}
+   if(op==="drag"&&seen.length>1){const a=pick(seen),b=pick(seen.filter(x=>x!==a)),after=!r(2);for(const w of [A,B])w.user(["category/updateCategoryOrder",what=[a,b,after]]);}
+   if(op==="hdrag"&&hid.size){const a=pick([...hid]);A.user(["category/updateCategoryOrder",what=[a,pick(all.filter(x=>x!==a)),!r(2)]]);}
+   if(op==="yorder"&&seen.length>1){what=mix(all);const [x,y]=both("reorder_categories",{category_ids:what},{category_ids:what.filter(id=>!hid.has(id))},other);if(x.error!==y.error)break;}
+   if(op==="hdel"&&hid.size&&i>7){A.user(["category/deleteCategory",[what=[...hid][0]]]);hid.clear();}
+   if(op==="ydel"&&seen.length>1)both("delete_category",{category_id:what=pick(seen)},undefined,other);
+   // One that moved only S can be taken back in the first account alone: the two have nothing to compare then.
+   if(op==="yundo"&&made("y").length){const [x,y]=both("undo_change",{change_id:what=pick(made("y"))},undefined,other);if(x.error!==y.error)break;count.undos+=!x.error;}
+   if(op==="uundo"&&[...made("c1"),...made("y")].length){what=pick([...made("c1"),...made("y")]);const [x,y]=[A,B].map(w=>{try{w.undo(what);return "";}catch(e){return e.message;}});if(x!==y)break;count.undos+=!x;}
+   if(old)for(const w of [A,B])for(const c of w.history)for(const part of c.parts){delete part.near;delete part.closed;}
+   log.push(op+" "+what);
+   assert.deepEqual([got[0],A.call("list_categories"),A.call("list_changes",{limit:50})],[got[1],B.call("list_categories"),B.call("list_changes",{limit:50})],`seed ${seed}: ${log.join("; ")}`);
+  }
+ }
+ assert.ok(count.undos>seeds&&count.hidden>seeds/4,JSON.stringify(count));
+});
+
+test("where an undo puts a category does not tell whether another one turned secret or was deleted, or that a hidden one was moved",()=>{
+ const cats=(w,...ids)=>w.user(...ids.map(cid=>["category/createCategory",[{cid,title:cid,secret:cid==="S"}]])),del=(w,id)=>w.ok("delete_category",{category_id:id}).change_id,order=(w,ids,who)=>w.ok("reorder_categories",{category_ids:[...ids]},who).change_id;
+ const drag=(w,...args)=>w.user(["category/updateCategoryOrder",args]),secret=(w,id)=>w.user(["category/updateCategorySecret",[id,true]]),gone=(w,id)=>w.user(["category/deleteCategory",[id]]),sees=w=>w.ok("list_categories").categories.map(c=>c.name).join(" ");
+ const both=(want,play)=>assert.deepEqual([secret,gone].map(hide=>{const w=new World();play(w,hide);return sees(w);}),[want,want]);
+ both("b a",(w,hide)=>{cats(w,"a","b","c");const c=del(w,"b");order(w,"ca");hide(w,"c");w.undo(c);});
+ both("n c d",(w,hide)=>{cats(w,"a","c","d");const c=order(w,"cda");cats(w,"n");drag(w,"n","c",true);hide(w,"a");w.undo(c);});
+ // It was deleted by the AI app and taken back before.
+ both("a c",(w,hide)=>{cats(w,"a","b","c","n");w.ok("undo_change",{change_id:del(w,"b")});const c=del(w,"c"),b=w.rows.values().find(r=>r.entityType==="category"&&r.fields.title==="b").entityId;hide(w,b);drag(w,"a","n",true);del(w,"n");w.ok("undo_change",{change_id:c});});
+ // Another AI app moved only the hidden one.
+ for(const S of [true,false]){const w=cats(new World(),..."abcd",...(S?"S":""));const c=del(w,"b");drag(w,"a","d",true);if(S)order(w,"Scda",connection({id:"y",name:"Y",grants:["S"]}));gone(w,"a");w.undo(c);assert.equal(sees(w),"b c d",String(S));}
+});
+
 test("a hidden task or category is answered like one that never existed, in every tool that takes an id",()=>{
  const w=new World().user(["category/createCategory",[{cid:"S",title:"Secret",secret:true}]],["category/createCategory",[{cid:"N",title:"Normal"}]],["task/addTask",[{tid:"H",title:"Hidden",categories:["S","N"]}]],["task/createSubtask",[{sid:"hs",title:"Hidden sub"},"H"]],["task/addTask",[{tid:"T",title:"T"}]]);
  const calls=(task,cat,sub)=>[["get_task",{task_id:task}],["list_tasks",{category_id:cat}],["update_tasks",{tasks:[{task_id:"T",title:"x"},{task_id:task,title:"x"}]}],["complete_tasks",{tasks:[{task_id:task,expected_due_date:"2026-12-30"}]}],
@@ -128,7 +191,7 @@ test("a hidden task or category is answered like one that never existed, in ever
  // Allowed, the same calls see them; what only the user may do is refused.
  const allowed=connection({grants:["S"]});
  assert.equal(w.ok("get_task",{task_id:"H"},allowed).title,"Hidden");
- assert.deepEqual(w.ok("list_categories",{},allowed).categories.map(c=>[c.name,c.secret,c.open_tasks]),[["Normal",undefined,1],["Secret",true,1]]);
+ assert.deepEqual(w.ok("list_categories",{},allowed).categories.map(c=>[c.name,c.secret,c.open_tasks]),[["Secret",true,1],["Normal",undefined,1]]);
  assert.deepEqual(w.ok("list_categories").categories.map(c=>[c.name,c.open_tasks]),[["Normal",0]]);
  for(const [tool,args] of [["update_tasks",{tasks:[{task_id:"H",remove_category_ids:["S"]}]}],["update_category",{category_id:"S",name:"x"}],["delete_category",{category_id:"S"}]])w.no("user_only",tool,args,allowed);
  const put=w.ok("update_tasks",{tasks:[{task_id:"T",add_category_ids:["S"]}]},allowed);
