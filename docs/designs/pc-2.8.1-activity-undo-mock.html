@@ -36,24 +36,16 @@
   .n-item { padding: 8px 0 6px; }
   .n-item + .n-item, .n-items + .n-item { border-top: 1px solid #2a303c; }
   .n-item h4 { margin: 2px 6px 3px; color: #edf1f7; font-size: 13px; font-weight: 600; }
-  .n-first { margin: 0 8px 4px; color: #7d8799; font-size: 12px; }
   .n-row { display: grid; gap: 1px; margin: 1px 0; padding: 5px 8px 6px; border-radius: 8px; color: #cfd6e2; font-size: 12.5px; cursor: pointer; }
   .n-row:hover { background: #1c222c; }
   .n-row.on { background: #22324f; color: #fff; }
   .n-nm { font-weight: 600; }
-  .n-ic { display: inline-block; margin-left: 5px; color: #8792a4; vertical-align: -3px; }
-  .n-ic.go { color: #a9c3ff; }
   .n-ds { color: #8b95a7; font-size: 12px; text-wrap: pretty; }
   .n-row.on .n-ds { color: #b9c6dc; }
-  .n-item.quiet h4 { color: #a0aaba; }
-  .n-item.quiet .n-row { color: #8b95a7; }
-  .n-item.quiet .n-row.on { background: #1b2230; color: #b4bfd1; }
   .n-cm { display: block; width: 100%; min-height: 30px; margin-top: 5px; padding: 5px 8px; border: 1px solid #3a4a66; border-radius: 6px; background: #151b26; color: #edf1f7; font-size: 12.5px; line-height: 1.5; outline: none; resize: none; overflow: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
   .n-cm:focus { border-color: #6fa0ff; }
   .badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 9px; font-size: 10.5px; font-weight: 600; line-height: 17px; vertical-align: 1px; white-space: nowrap; }
-  .badge.old { background: #2c323d; color: #aab4c4; }
   .badge.rec { background: #1d4a35; color: #7fe0ae; }
-  .on .badge.old { background: #41506e; color: #dbe4f3; }
   .n-sit { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 4px 6px; font-size: 12px; }
   .n-sit span { margin-right: 5px; }
   .n-sit button { padding: 3px 8px; border: 1px solid #2f3846; border-radius: 6px; background: #171c24; color: #cfd6e2; font-size: 11.5px; line-height: 17px; }
@@ -73,7 +65,6 @@
   .opt-pop { position: fixed; z-index: 500; display: none; min-width: 190px; max-width: 420px; padding: 8px; border: 1px solid #3a5486; border-radius: 10px; background: #161b24f5; box-shadow: 0 12px 32px #000b; color: #cfd6e2; font-size: 12.5px; }
   .opt-pop.on { display: block; }
   .opt-pop b { display: block; margin: 0 4px 6px; color: #8b95a7; font-size: 11.5px; font-weight: 600; }
-  .opt-pop button + b { margin-top: 10px; padding-top: 9px; border-top: 1px solid #2a303c; }
   .opt-pop button { display: block; width: 100%; margin: 2px 0; padding: 6px 10px; border: 0; border-radius: 7px; background: none; text-align: left; }
   .opt-pop button:hover { background: #232a37; }
   .opt-pop button.on { background: #253858; color: #fff; }
@@ -169,12 +160,7 @@
   .ag-act__i.add { color: #8fb0f0; } .ag-act__i.del { color: #e0949a; } .ag-act__i.done { color: var(--success); } .ag-act__i.sec { color: #c9b0f7; }
   .ag-act__t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
   .ag-act__w { flex: 1 1000 auto; width: 0; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
-  .ag-act__r { display: flex; align-items: center; justify-content: flex-end; width: 128px; flex: none; }
-  .ag-act__s { padding-right: 10px; color: var(--muted); font-size: 12.5px; white-space: nowrap; }
-  .ag-act__s.part { padding-right: 0; }
-  .ag-undo { height: 28px; padding: 0 10px; border-radius: 7px; color: #a9c3ff; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
-  .ag-undo:hover, .ag-link:hover { background: #6294ff24; }
-  .ag-undo.part { margin-left: -4px; padding: 0 10px 0 8px; }
+  .ag-link:hover { background: #6294ff24; }
   .ag-act__x { display: grid; place-items: center; width: 24px; height: 24px; flex: none; border-radius: 6px; color: var(--muted); }
   .ag-act__x[aria-expanded="true"] svg { rotate: 180deg; }
   .ag-act__b { padding: 0 14px 12px 108px; }
@@ -196,8 +182,6 @@
   .ag-more:hover { background: var(--hover); color: var(--text); }
 
   .ag-act.fresh { background: #1b2740; }
-  .ag-undo.held { color: var(--muted); font-weight: 500; opacity: .55; cursor: default; }
-  .ag-undo.held:hover { background: none; }
 
   /* ---------- 수정만 표시 (chosen in the first mock) ---------- */
   .settings-section__head .r { display: flex; align-items: center; gap: 6px; }
@@ -206,40 +190,33 @@
   /* A shorter list must not pull the head away from the mouse: the section keeps the height of the page. */
   .sec-act.held { min-height: calc(var(--pane) - 32px); }
 
-  /* ---------- New: icons in the right cell. Blue can be pressed, grey only tells. ---------- */
-  .ag-act__r { width: var(--cell); }
+  /* ---------- New: icons in the right cell. Blue undoes, yellow has a result to see, grey only tells. ---------- */
+  .ag-act__r { display: flex; align-items: center; justify-content: flex-end; width: 28px; height: 28px; flex: none; }
   .ag-ic { display: grid; place-items: center; width: 28px; height: 28px; flex: none; padding: 0; border-radius: 7px; color: var(--muted); }
   button.ag-ic { color: #a9c3ff; }
   button.ag-ic:hover { background: #6294ff24; }
-  button.ag-ic.held { color: #667184; opacity: 1; }
+  button.ag-ic.part { color: #efe0a2; }
+  button.ag-ic.part:hover { background: #efe0a21f; }
+  button.ag-ic.held { color: #667184; cursor: default; }
   button.ag-ic.held:hover { background: none; }
-  /* Words beside icons end where the icons end. */
-  .icons .ag-act__s:not(.part) { padding-right: 6px; }
-  .icons .ag-undo:not(.ag-ic) { margin-right: -4px; }
-  .on-hover .ag-undo.ag-ic { opacity: 0; }
-  .on-hover .ag-act__h:hover .ag-undo.ag-ic, .on-hover .ag-act__h:has(:focus-visible) .ag-undo.ag-ic, body.shift-on .on-hover .ag-undo.ag-ic { opacity: 1; }
+  /* What cannot be pressed shows only on the line under the mouse, or the one the keyboard is on. */
+  .ag-ic.calm { opacity: 0; }
+  .ag-act__h:hover .ag-ic.calm, .ag-act__h:has(:focus-visible) .ag-ic.calm, body.shift-on .ag-ic.calm, body.show-new .ag-ic.calm { opacity: 1; }
   /* A line that was taken back steps behind the others. */
-  .ag-act.past .ag-act__t { color: #8792a4; }
-  .ag-act.past .ag-act__c, .ag-act.past .ag-act__w, .ag-act.past .ag-act__i { color: #748093; }
-  .ag-act.strike .ag-act__t { text-decoration: line-through; text-decoration-color: #8792a4; }
+  .ag-act.past :is(.ag-act__c, .ag-act__i, .ag-act__t, .ag-act__w) { opacity: var(--past); }
+  .ag-act.past .ag-act__t { text-decoration: line-through; }
 
   /* ---------- New: the tooltip of the i ---------- */
   .thread-tooltip.res { width: max-content; min-width: 170px; max-width: 260px; padding: 8px 11px 9px; }
   .tr-h { display: flex; align-items: center; gap: 6px; color: #a0aaba; font-weight: 600; line-height: 18px; }
   .tr-h.ok { color: #70d5a0; }
-  .tr-h svg, .tr-l svg { width: 12px; height: 12px; }
+  .tr-h svg { width: 12px; height: 12px; }
   .tr-l { margin: 1px 0 0; padding: 0 0 0 18px; list-style: none; }
   .tr-g + .tr-g { margin-top: 7px; padding-top: 6px; border-top: 1px solid #2b3648; }
   .tr-l li { display: flex; align-items: center; gap: 12px; line-height: 19px; }
   .tr-l .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .tr-l .hid, .tr-l small { color: #8792a4; }
   .tr-l small { flex: none; margin-left: auto; font-size: 11.5px; }
-  .tr-l.flat { margin: 0; padding: 0; }
-  .tr-l.flat li { gap: 6px; }
-  .tr-l.flat li small { padding-left: 6px; }
-  .tr-l.flat svg { color: #70d5a0; }
-  .tr-l.flat .left svg { color: #8792a4; }
-  .tr-l.flat .left .nm { color: #b4bdca; }
 
   /* ---------- Dialogs (StepDialog.scss) ---------- */
   .step-dialog__scrim { position: absolute; inset: 0; z-index: 20; display: grid; grid-template-rows: minmax(0, 1fr); place-items: center; background: #05070acc; }
@@ -282,9 +259,8 @@ const I = {
   eye: sv('<path d="M2 12s3.6-6.8 10-6.8S22 12 22 12s-3.6 6.8-10 6.8S2 12 2 12z"/><circle cx="12" cy="12" r="2.9"/>', 15),
   shield: sv('<path d="M12 3l7 3v5.5c0 4.3-3 8-7 9.5-4-1.5-7-5.2-7-9.5V6z"/><path d="M9.2 12.2l2 2 3.8-4"/>', 13, 2),
   lock: sv('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>', 13), chev: sv('<path d="M6 9l6 6 6-6"/>', 14),
-  // UndoIcon and AlertIcon of icons.js are drawn at 16px; undone and noUndo are new.
+  // UndoIcon and AlertIcon of icons.js are drawn at 16px; noUndo is new.
   undo: sv('<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>', 16, 1.9), info: sv('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.2M12 7.6v.01"/>', 16, 1.9),
-  undone: sv('<path d="M3.5 4.5v5h5"/><path d="M4 9.3A8.8 8.8 0 1 1 3.4 14"/><path d="M8.4 12.6l2.6 2.6 4.8-5"/>', 16, 1.9),
   noUndo: sv('<path d="M8 13L4 9l4-4"/><path d="M4 9h9.5M19.1 11.9A6 6 0 0 1 14 21h-2"/><path d="M21.5 5.5L6.5 20.5"/>', 16, 1.9),
   plug: sv('<path d="M9 2.5v5M15 2.5v5M6 7.5h12V11a6 6 0 0 1-12 0zM12 17v4.5"/>'),
   spark: sv('<path d="M11 3.5l1.9 4.9 4.9 1.9-4.9 1.9L11 17.1l-1.9-4.9-4.9-1.9 4.9-1.9z"/><path d="M18.5 14.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/>', 16, 1.7),
@@ -301,36 +277,17 @@ const I = {
 
 // ---------- What the user decides ----------
 const OPTS = [
-  { key: 'undo', title: '되돌리기 버튼', items: [
-    ['word', '글자 “되돌리기”', '지금처럼 글자로 보여요.', 'old'],
-    ['icon', '아이콘만', '화살표가 늘 보여요. 올리면 “되돌리기”라고 알려 줘요.', 'rec', 'undo go'],
-    ['hover', '올린 줄에만 아이콘', '마우스를 올리거나 키보드로 고른 줄에만 보여요.', '', 'undo go'],
+  { key: 'no', title: '되돌릴 수 없는 줄의 아이콘', items: [
+    ['hover', '올린 줄에만', '마우스를 올리면 보여요. 늘 보이는 것은 누를 수 있는 아이콘뿐이에요.', 'rec'],
+    ['always', '늘 보임', '되돌릴 수 없는 줄이 바로 구분돼요.'],
   ] },
-  { key: 'undone', title: '되돌린 줄', items: [
-    ['word', '글자 “되돌렸어요”', '지금처럼 글자로 보여요.', 'old'],
-    ['icon', '아이콘만', '올리면 “되돌렸어요”라고 알려 줘요.', '', 'undone'],
-    ['fade', '줄을 흐리게 + 아이콘', '줄 전체가 흐려지고 같은 아이콘이 붙어요.', 'rec', 'undone'],
-    ['strike', '줄을 흐리게 + 취소선', '줄 전체가 흐려지고 제목에 취소선이 그어져요. 아이콘은 없어요.'],
-  ] },
-  { key: 'no', title: '되돌릴 수 없는 줄', items: [
-    ['word', '글자 “되돌릴 수 없어요”', '지금처럼 글자로 보여요.', 'old'],
-    ['icon', '아이콘만', '올리면 되돌릴 수 없는 이유를 알려 줘요.', 'rec', 'noUndo'],
-    ['none', '표시 없음', '칸을 비워 둬요. 줄을 펼치면 이유가 보여요.'],
-  ] },
-  { key: 'part', title: '일부만 되돌린 줄', items: [
-    ['word', '글자 “일부 되돌림 · 결과”', '지금처럼 글자로 보여요.', 'old'],
-    ['mix', '글자 “일부 되돌림”과 아이콘', '“결과”만 아이콘으로 바꿔요.', '', 'info go'],
-    ['icon', '아이콘만', '누르면 지금처럼 결과 창이 열려요.', 'rec', 'info go'],
-  ] },
-  { key: 'tip', title: 'i 아이콘에 올렸을 때 툴팁', items: [
-    ['line', '한 문장', '“3개를 되돌리고 2개는 그대로 뒀어요”만 보여요.', 'old'],
-    ['groups', '두 묶음', '되돌린 할 일과 그대로 둔 할 일을 나눠서 보여요.', 'rec'],
-    ['list', '한 목록', '나누지 않고 이어서 보여요. 이름 앞의 표시로 구분해요.'],
+  { key: 'past', title: '되돌린 줄의 흐린 정도', items: [
+    ['.5', '50%', '지난 시안과 비슷해요.'],
+    ['.38', '38%', '지난 시안보다 한 단계 흐려요. 글자는 읽혀요.', 'rec'],
+    ['.28', '28%', '거의 배경에 묻혀요. 글자를 읽기 어려워요.'],
   ] },
 ];
 const SITS = [['normal', '처음 모습'], ['reads', '읽기만 있을 때']];
-const FIRST = '4번에서 i 아이콘을 골랐을 때만 보여요';
-const quietAt = i => OPTS[i].key === 'tip' && s.part === 'word';
 
 // ---------- Synthetic data (now: 2026-12-28 14:30) ----------
 const POOL = ['주간 회의 자료 정리', '거래처 견적서 회신', '연말 정산 서류 모으기', '디자인 시안 검토', '올해 업무 돌아보기', '송년 모임 장소 예약', '영어 단어 50개 외우기', '세탁소에서 코트 찾기', '관리비 이체하기', '새해 운동 계획 세우기', '읽고 싶은 책 목록 만들기', '우유와 달걀 사기', '회의록 공유하기', '도서관 책 반납하기', '분기 보고서 초안 쓰기', '명함 새로 주문하기', '프린터 용지 사 두기', '창고 선반 정리하기', '전기 요금 확인하기', '화분 물 주기', '자동차 보험 갱신하기', '이불 빨래하기', '냉장고 정리하기', '분리수거 내놓기', '영어 발표 연습하기', '온라인 강의 3강 듣기', '독서 모임 책 읽기', '단어장 새로 만들기', '팀 점심 장소 정하기', '신입 안내 자료 고치기', '거래처 연락처 정리하기', '회의실 모니터 신청하기', '출장비 정산하기', '휴가 계획 제출하기', '친구 생일 선물 고르기', '동창 모임 날짜 정하기', '사진 인화 맡기기', '우산 고치기', '주말 장보기 목록 쓰기'];
@@ -342,7 +299,7 @@ const read = (id, day, at, who, count, memos = 0, secrets = []) => ({ kind: 'rea
 const change = (id, day, at, who, icon, head, items, more = {}) => ({ kind: 'change', state: 'can', id, day, at, who, icon, head, items, ...more });
 const rows = (label, names, note) => names.map(name => [label, name, note]);
 // back: names; kept: [name, why, secret]
-const WHY = { changed: ['그 뒤에 바뀜', '그 뒤에 내용이 바뀌었어요'], gone: ['이미 지워짐', '그 뒤에 지워졌어요'], done: ['그 뒤에 완료', '그 뒤에 완료됐어요'] };
+const WHY = { changed: ['이후 수정됨', '그 뒤에 내용이 바뀌었어요'], gone: ['이미 삭제됨', '그 뒤에 지워졌어요'], done: ['이후 완료됨', '그 뒤에 완료됐어요'] };
 const FEW = { back: ['재고 표 갱신하기', '배송 주소 확인하기', '사진 폴더 정리하기'], kept: [['회식 비용 정산하기', 'changed'], ['프린터 잉크 주문하기', 'gone']] };
 const MANY = { back: ['거래처 견적서 회신', '신입 안내 자료에 보안 교육 일정 넣고 다시 정리하기', '회의실 모니터 신청하기', '출장비 정산하기', '휴가 계획 제출하기', '명함 새로 주문하기', '분기 보고서 초안 쓰기', '회의록 공유하기', '팀 점심 장소 정하기', '거래처 연락처 정리하기', '온라인 강의 3강 듣기', '전기 요금 확인하기'],
   kept: [['연말 정산 서류 모으기', 'changed'], ['영어 발표 연습하기', 'done'], ['송년 모임에서 쓸 영상 자막 고치기', 'changed'], ['우유와 달걀 사기', 'done'], ['프린터 용지 사 두기', 'gone'], ['건강 검진 예약하기', 'changed', true]] };
@@ -372,7 +329,7 @@ const older = () => [
 const CONNS = [[CC, 'term', '읽기, 추가·수정 · 마지막 사용 38분 전', 1], [CX, 'code', '읽기, 추가·수정, 삭제 · 마지막 사용 2시간 전'], [CD, 'chat', '읽기만 · 마지막 사용 어제']];
 
 // ---------- State ----------
-const s = { undo: 'icon', undone: 'fade', no: 'icon', part: 'icon', tip: 'groups', only: false, sit: 'normal', items: firstPage(), more: true, open: new Set(), all: new Set(), names: false, fresh: null, dialog: null, wantW: 1440 };
+const s = { no: 'hover', past: '.38', only: false, sit: 'normal', items: firstPage(), more: true, open: new Set(), all: new Set(), names: false, fresh: null, dialog: null, wantW: 1440 };
 const comments = {};
 const load = sit => Object.assign(s, { sit, more: sit === 'normal', only: sit === 'reads', open: new Set(), all: new Set(), names: false, fresh: null, dialog: null, items: firstPage().filter(e => sit === 'normal' || e.kind === 'read') });
 const one = id => s.items.find(e => e.id === id);
@@ -411,29 +368,23 @@ function details(e) {
     const plain = POOL.slice(0, e.count - e.secrets.length), shown = s.all.has(e.id) ? plain : plain.slice(0, 4), rest = plain.length - shown.length;
     return `<p class="why">하루 동안 읽은 것을 모아 보여 줘요.</p><ul class="cols">${shown.map((n, i) => `<li><span class="nm">${n}</span>${i < e.memos ? '<span class="m">메모도 읽음</span>' : ''}</li>`).join('')}${e.secrets.length ? secretRows(e.secrets, '할 일') : ''}${rest ? `<li class="wide"><button class="ag-link" data-act="all" data-id="${e.id}">외 ${rest}개 더 보기</button></li>` : ''}</ul>`;
   }
-  const state = stateOf(e), why = state === 'part' ? `${resultLine(e)}.` : e.state === 'held' && state === 'can' ? '' : e.why;
+  const state = stateOf(e), why = state === 'part' ? `${resultLine(e)}.` : state === 'undone' ? `${doneTip(e)}.` : e.state === 'held' && state === 'can' ? '' : e.why;
   return `${why ? `<p class="why">${why}</p>` : ''}${e.items.length ? `<ul>${e.items.map(([label, name, note, secret]) => `<li><span class="k">${label}</span>${secret && !s.names ? `<span class="hid">비밀 할 일</span>${showNames()}` : `${secret ? `<span class="sh">${I.shield}</span>` : ''}<span class="nm">${name}</span>${note ? `<small>${note}</small>` : ''}`}</li>`).join('')}</ul>` : ''}`;
 }
 // ---------- The right cell ----------
-const HELD = '이 뒤에 같은 할 일을 또 바꿨어요. 그것부터 되돌리면 켜져요', NO = '그 뒤에 내용이 바뀌어서 되돌릴 수 없어요';
+const HELD = '이 뒤에 또 바뀌었어요. 나중에 바뀐 것부터 되돌리면 켜져요', NO = '그 뒤에 내용이 바뀌어서 되돌릴 수 없어요';
 const resultLine = e => `${e.back.length}개를 되돌리고 ${e.kept.length}개는 그대로 뒀어요`;
 const doneTip = e => e.by ? `${e.by}가 되돌렸어요` : '되돌렸어요';
-const word = (text, tip) => `<span class="ag-act__s" ${tip ? `data-tip="${tip}"` : ''}>${text}</span>`;
-const sign = (icon, tip) => `<span class="ag-ic is-new" role="img" aria-label="${tip}" data-tip="${tip}">${I[icon]}</span>`;
-const infoButton = e => `<button class="ag-ic is-new" data-act="result" data-id="${e.id}" data-res="${e.id}" aria-label="${resultLine(e)}. 결과 보기">${I.info}</button>`;
 const CELL = {
-  can: e => s.undo === 'word' ? `<button class="ag-undo" data-act="undo" data-id="${e.id}">되돌리기</button>` : `<button class="ag-undo ag-ic is-new" data-act="undo" data-id="${e.id}" data-tip="되돌리기" aria-label="되돌리기">${I.undo}</button>`,
-  held: e => `<button class="ag-undo held ${s.undo === 'word' ? '' : 'ag-ic is-new'}" aria-disabled="true" aria-label="되돌리기" data-act="later" data-id="${e.id}" data-tip="${HELD}">${s.undo === 'word' ? '되돌리기' : I.undo}</button>`,
-  undone: e => s.undone === 'word' ? word('되돌렸어요', e.by && doneTip(e)) : s.undone === 'strike' ? '' : sign('undone', doneTip(e)),
-  no: () => s.no === 'word' ? word('되돌릴 수 없어요', NO) : s.no === 'icon' ? sign('noUndo', NO) : '',
-  part: e => s.part === 'word' ? `<span class="ag-act__s part">일부 되돌림 ·</span><button class="ag-undo part" data-act="result" data-id="${e.id}" data-tip="${resultLine(e)}">결과</button>` : `${s.part === 'mix' ? word('일부 되돌림') : ''}${infoButton(e)}`,
+  can: e => `<button class="ag-ic is-new" data-act="undo" data-id="${e.id}" data-tip="되돌리기" aria-label="되돌리기">${I.undo}</button>`,
+  held: e => `<button class="ag-ic held calm is-new" aria-disabled="true" aria-label="되돌리기" data-act="later" data-id="${e.id}" data-tip="${HELD}">${I.undo}</button>`,
+  undone: () => '',
+  no: () => `<span class="ag-ic ${s.no === 'hover' ? 'calm' : ''} is-new" role="img" aria-label="${NO}" data-tip="${NO}">${I.noUndo}</span>`,
+  part: e => `<button class="ag-ic part is-new" data-act="result" data-id="${e.id}" data-res="${e.id}" aria-label="${resultLine(e)}. 결과 보기">${I.info}</button>`,
 };
-// As wide as the widest thing that can stand in it, the same for every line: 128px today, 28px with icons only.
-const WIDE = { undo: { word: 68 }, undone: { word: 74 }, no: { word: 104 }, part: { word: 128, mix: 100 } };
-const cellWidth = () => Math.max(28, ...Object.entries(WIDE).map(([k, w]) => w[s[k]] ?? 0));
 function line(e) {
-  const open = s.open.has(e.id), state = stateOf(e), past = state === 'undone' && (s.undone === 'fade' || s.undone === 'strike'), strike = past && s.undone === 'strike';
-  return `<div class="ag-act ${past ? 'past' : ''} ${strike ? 'strike' : ''} ${s.fresh === e.id ? 'fresh' : ''}" data-st="${state ?? ''}"><div class="ag-act__h ${past ? 'is-new' : ''}" data-act="open" data-id="${e.id}"><span class="ag-act__c" ${e.kind === 'read' ? 'data-tip="마지막으로 읽은 시각"' : ''}>${e.at}</span><span class="ag-act__i ${e.kind === 'grant' ? 'sec' : e.icon}">${I[e.icon]}</span><span class="ag-act__t" ${strike ? `data-tip="${doneTip(e)}"` : ''}>${e.head}</span><span class="ag-act__w" data-tip="${e.who}">${e.who}</span>
+  const open = s.open.has(e.id), state = stateOf(e), past = state === 'undone';
+  return `<div class="ag-act ${past ? 'past' : ''} ${s.fresh === e.id ? 'fresh' : ''}" data-st="${state ?? ''}"><div class="ag-act__h ${past ? 'is-new' : ''}" data-act="open" data-id="${e.id}"><span class="ag-act__c" ${e.kind === 'read' ? 'data-tip="마지막으로 읽은 시각"' : ''}>${e.at}</span><span class="ag-act__i ${e.kind === 'grant' ? 'sec' : e.icon}">${I[e.icon]}</span><span class="ag-act__t" ${past ? `data-tip="${doneTip(e)}"` : ''}>${e.head}</span><span class="ag-act__w" data-tip="${e.who}">${e.who}</span>
     <span class="ag-act__r">${state ? CELL[state](e) : ''}</span><button class="ag-act__x" data-act="open" data-id="${e.id}" aria-expanded="${open}" aria-label="${e.head} 자세히">${I.chev}</button></div>${open ? `<div class="ag-act__b">${details(e)}</div>` : ''}</div>`;
 }
 function list() {
@@ -441,22 +392,17 @@ function list() {
   const kept = s.items.filter(e => !s.only || e.kind !== 'read');
   if (!kept.length) return '<div class="settings-empty is-new">바꾼 활동이 없어요. 수정만 표시를 끄면 AI 앱이 읽은 기록이 보여요.</div>';
   const days = [...new Set(kept.map(e => e.day))].map(day => `<div class="ag-day">${day}</div>${kept.filter(e => e.day === day).map(line).join('')}`).join('');
-  const old = s.undo === 'word' && s.undone === 'word' && s.no === 'word' && s.part === 'word';
-  return `<div class="settings-card ag-acts ${old ? '' : 'icons'} ${s.undo === 'hover' ? 'on-hover' : ''}" style="--cell:${cellWidth()}px">${days}${s.more ? '<button class="ag-more" data-act="more">이전 기록 더 보기</button>' : ''}</div>
+  return `<div class="settings-card ag-acts" style="--past:${s.past}">${days}${s.more ? '<button class="ag-more" data-act="more">이전 기록 더 보기</button>' : ''}</div>
     <p class="settings-note">바꾸기 전 내용은 이 PC에만 암호화해서 14일 동안 둬요. 그동안 되돌릴 수 있어요.</p>`;
 }
 // ---------- The tooltip of the i: names with a short reason. Up to six of each kind, or five and how many more. ----------
 const FIVE = 5;
-function resultRows(items, mark = '') {
+function resultRows(items) {
   const named = items.filter(([, , secret]) => !secret || s.names), hidden = items.filter(x => !named.includes(x)), shown = named.length > FIVE + 1 ? FIVE : named.length, more = named.length - shown;
-  const row = (name, why, cls) => `<li ${why ? 'class="left"' : ''}>${mark}<span class="${cls}">${name}</span>${why ? `<small>${WHY[why][0]}</small>` : ''}</li>`;
+  const row = (name, why, cls) => `<li><span class="${cls}">${name}</span>${why ? `<small>${WHY[why][0]}</small>` : ''}</li>`;
   return named.slice(0, shown).map(([name, why]) => row(name, why, 'nm')).join('') + (hidden.length ? row(`비밀 할 일 ${hidden.length}개`, hidden[0][1], 'hid') : '') + (more > 0 ? row(`외 ${more}개`, '', 'hid') : '');
 }
-const backOf = e => e.back.map(name => [name]);
-const RESULT = {
-  groups: e => `<div class="tr-g"><div class="tr-h ok">${I.tick}되돌림 ${e.back.length}</div><ul class="tr-l">${resultRows(backOf(e))}</ul></div><div class="tr-g"><div class="tr-h">${I.lock}그대로 둠 ${e.kept.length}</div><ul class="tr-l">${resultRows(e.kept)}</ul></div>`,
-  list: e => `<ul class="tr-l flat">${resultRows(backOf(e), I.tick)}${resultRows(e.kept, I.lock)}</ul>`,
-};
+const resultTip = e => `<div class="tr-g"><div class="tr-h ok">${I.tick}되돌림 ${e.back.length}</div><ul class="tr-l">${resultRows(e.back.map(name => [name]))}</ul></div><div class="tr-g"><div class="tr-h">${I.lock}그대로 둠 ${e.kept.length}</div><ul class="tr-l">${resultRows(e.kept)}</ul></div>`;
 const DIALOG = {
   clear: () => { const n = s.items.filter(e => ['can', 'held'].includes(stateOf(e))).length; return ['최근 활동을 모두 지울까요?', `<p>기록과 바꾸기 전 내용을 이 PC에서 지워요. 할 일은 지금 모습 그대로 남아요.</p>${n ? `<div class="step-dialog__callout">아직 되돌릴 수 있는 기록이 ${n}개 있어요. 지우면 더는 되돌릴 수 없어요.</div>` : ''}`,
     '<button class="settings-button" data-act="shut">취소</button><button class="settings-button danger" data-act="clear">모두 지우기</button>']; },
@@ -505,14 +451,12 @@ function layout() {
   $$('.n-cm').forEach(grow);
   return w;
 }
-const badges = tag => (tag || '').split(' ').filter(Boolean).map(k => `<span class="badge ${k}">${{ old: '기존', rec: '추천' }[k]}</span>`).join('');
-const glyph = icon => { const [name, go = ''] = (icon || '').split(' '); return name ? `<i class="n-ic ${go}">${I[name]}</i>` : ''; };
+const badges = tag => tag ? '<span class="badge rec">추천</span>' : '';
 const grow = el => { el.style.height = 'auto'; el.style.height = el.scrollHeight + 2 + 'px'; };
 function paintNotes() {
   $('.n-items').innerHTML = OPTS.map((o, i) => {
-    const quiet = quietAt(i);
-    return `<section class="n-item ${quiet ? 'quiet' : ''}"><h4>${i + 1}. ${o.title}</h4>${quiet ? `<p class="n-first">${FIRST}</p>` : ''}${o.items.map(([v, name, desc, tag, icon]) => { const on = s[o.key] === v;
-      return `<div class="n-row ${on ? 'on' : ''}" role="button" tabindex="0" data-key="${o.key}" data-v="${v}"><span class="n-nm">${name}${glyph(icon)}${badges(tag)}</span>${quiet ? '' : `<span class="n-ds">${desc}</span>`}${on ? `<textarea class="n-cm" rows="1" data-cm="${o.key}:${v}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[`${o.key}:${v}`] || '')}</textarea>` : ''}</div>`; }).join('')}</section>`;
+    return `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.items.map(([v, name, desc, tag]) => { const on = s[o.key] === v;
+      return `<div class="n-row ${on ? 'on' : ''}" role="button" tabindex="0" data-key="${o.key}" data-v="${v}"><span class="n-nm">${name}${badges(tag)}</span><span class="n-ds">${desc}</span>${on ? `<textarea class="n-cm" rows="1" data-cm="${o.key}:${v}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[`${o.key}:${v}`] || '')}</textarea>` : ''}</div>`; }).join('')}</section>`;
   }).join('');
   $$('.n-cm').forEach(grow);
 }
@@ -521,9 +465,7 @@ function choose(key, v, atLine) {
   if (s.sit !== 'normal' || !s.items.length) load('normal');
   paint(); paintNotes();
   if (!atLine) place();
-  // Another tooltip is seen at once, on the line whose candidates are open or on the first one.
   hideTip();
-  if (key === 'tip' && s.part !== 'word') pinTip($(`[data-res="${atLine || 'a3'}"]`));
 }
 function situation(sit) { load(sit); hideTip(); paint(); place(); }
 
@@ -561,9 +503,9 @@ document.addEventListener('click', e => {
 document.addEventListener('keydown', e => { if (e.target.matches?.('.n-row') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('input', e => { if (e.target.matches('.n-cm')) { comments[e.target.dataset.cm] = e.target.value; grow(e.target); e.target.closest('.n-row').scrollIntoView({ block: 'nearest' }); } });
 document.addEventListener('change', e => { if (e.target.matches('.n-new input')) document.body.classList.toggle('show-new', e.target.checked); });
-const resultText = () => 'PC 2.8.1 활동 되돌리기 아이콘 시안 선택\n' + OPTS.map((o, i) => {
+const resultText = () => 'PC 2.8.1 활동 되돌리기 아이콘 시안 선택 (2차)\n' + OPTS.map((o, i) => {
   const [v, name] = o.items.find(([x]) => x === s[o.key]), said = (comments[`${o.key}:${v}`] || '').trim();
-  return `${i + 1}. ${o.title}: ${quietAt(i) ? '해당 없음' : name}${said ? ` (의견: ${said})` : ''}`;
+  return `${i + 1}. ${o.title}: ${name}${said ? ` (의견: ${said})` : ''}`;
 }).join('\n');
 function copyText(text, done) {
   const fallback = () => { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove(); done(); };
@@ -572,37 +514,30 @@ function copyText(text, done) {
 
 // ---------- Tooltips (components/Tooltip.js): 250ms, 8px under the element, over it when the app window ends ----------
 const tip = $('#tip'), TIPPED = '.win [data-tip], .win [data-res]';
-let tipTimer = 0, tipAt = null, pinned = false;
-function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); tipAt = null; pinned = false; }
-function showTip(el, clear) {
+let tipTimer = 0, tipAt = null;
+function hideTip() { clearTimeout(tipTimer); tip.classList.remove('on'); tipAt = null; }
+function showTip(el) {
   if (!el?.isConnected) return;
-  const make = el.dataset.res && RESULT[s.tip];
-  tip.classList.toggle('res', !!make);
-  if (make) tip.innerHTML = make(one(el.dataset.res)); else tip.textContent = el.dataset.tip || resultLine(one(el.dataset.res));
+  const about = el.dataset.res && one(el.dataset.res);
+  tip.classList.toggle('res', !!about);
+  if (about) tip.innerHTML = resultTip(about); else tip.textContent = el.dataset.tip;
   tip.style.zoom = zoom;
   const r = el.getBoundingClientRect(), w = $('.win').getBoundingClientRect(), [tw, th] = [tip.offsetWidth * zoom, tip.offsetHeight * zoom];
   const under = r.bottom + 8, over = r.top - 8 - th;
-  let left = clamp(r.left + r.width / 2 - tw / 2, w.left + 4, w.right - tw - 4), up = under + th > w.bottom - 4;
-  // Only while the candidates are open: over the element, or else at the left of them.
-  const hit = top => clear && top + th >= clear.top && top <= clear.bottom && left <= clear.right && left + tw >= clear.left;
-  if (hit(up ? over : under)) {
-    if (over > w.top + 4 && !hit(over)) up = true; else left = Math.max(w.left + 4, clear.left - tw - 8);
-  }
+  const left = clamp(r.left + r.width / 2 - tw / 2, w.left + 4, w.right - tw - 4), up = under + th > w.bottom - 4;
   tip.classList.toggle('up', up);
   tip.style.left = left / zoom + 'px';
   tip.style.top = clamp(up ? over : under, w.top + 4, w.bottom - th - 4) / zoom + 'px';
   tip.classList.add('on');
 }
-function pinTip(el) { hideTip(); tipAt = el; pinned = true; showTip(el, optPop.classList.contains('on') ? optPop.getBoundingClientRect() : null); }
 function schedule(el) { hideTip(); if (!el || shiftOn) return; tipAt = el; tipTimer = setTimeout(() => showTip(el), 250); }
 document.addEventListener('mouseover', e => {
   const el = e.target.closest(TIPPED);
-  if (el === tipAt || (pinned && !e.target.closest('.win'))) return;
-  schedule(el);
+  if (el !== tipAt) schedule(el);
 });
 document.addEventListener('focusin', e => { const el = e.target.closest(TIPPED); if (el && el !== tipAt && e.target.matches(':focus-visible')) schedule(el); });
-document.addEventListener('focusout', e => { if (!pinned && tipAt?.contains(e.target)) hideTip(); });
-document.addEventListener('scroll', e => { if (e.target.matches?.('.menu-content') && !pinned) hideTip(); }, true);
+document.addEventListener('focusout', e => { if (tipAt?.contains(e.target)) hideTip(); });
+document.addEventListener('scroll', e => { if (e.target.matches?.('.menu-content')) hideTip(); }, true);
 document.addEventListener('wheel', e => { if (e.target.closest('.win')) hideTip(); }, { capture: true, passive: true });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') hideTip(); });
 
@@ -612,7 +547,7 @@ function marks() {
   $$('.win .hot').forEach(el => el.classList.remove('hot'));
   $$('.win [data-opts]').forEach(el => delete el.dataset.opts);
   if (!shiftOn) return;
-  if (!s.dialog) for (const [q, which] of [['[data-st="can"] .ag-act__r, [data-st="held"] .ag-act__r', '0'], ['[data-st="undone"] .ag-act__h', '1'], ['[data-st="no"] .ag-act__r', '2'], ['[data-st="part"] .ag-act__r', s.part === 'word' ? '3' : '3 4']]) $$(q).forEach(el => { el.dataset.opts = which; });
+  if (!s.dialog) for (const [q, which] of [['[data-st="no"] .ag-act__r', '0'], ['[data-st="undone"] .ag-act__h', '1']]) $$(q).forEach(el => { el.dataset.opts = which; });
   $$(s.dialog ? '.step-dialog [data-act]' : '.win [data-act]').forEach(el => { if (!el.closest('[data-opts]') && !el.matches('.ag-act__x')) el.classList.add('hot'); }); // the arrow does what its line does
 }
 const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); if (on) hideTip(); marks(); };
@@ -621,7 +556,7 @@ const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body
 const optPop = $('#optpop');
 const hideOpt = () => { optPop.classList.remove('on'); optAt = null; };
 let optAt = null; // the line the candidates were opened on
-const fillOpt = () => { optPop.innerHTML = optPop.dataset.which.split(' ').map(i => `<b>${+i + 1}. ${OPTS[i].title}</b>${OPTS[i].items.map(([v, name, , tag, icon]) => `<button class="${s[OPTS[i].key] === v ? 'on' : ''}" data-key="${OPTS[i].key}" data-v="${v}">${name}${glyph(icon)}${badges(tag)}</button>`).join('')}`).join(''); };
+const fillOpt = () => { const i = +optPop.dataset.which, o = OPTS[i]; optPop.innerHTML = `<b>${i + 1}. ${o.title}</b>${o.items.map(([v, name, , tag]) => `<button class="${s[o.key] === v ? 'on' : ''}" data-key="${o.key}" data-v="${v}">${name}${badges(tag)}</button>`).join('')}`; };
 const placeOpt = (x, y) => { optPop.style.left = clamp(x, 8, innerWidth - optPop.offsetWidth - 8) + 'px'; optPop.style.top = clamp(y, 8, innerHeight - optPop.offsetHeight - 8) + 'px'; };
 document.addEventListener('keydown', e => { if (e.key === 'Shift' && !e.target.matches?.('.n-cm')) setShift(true); if (e.key === 'Escape') hideOpt(); });
 document.addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); });
@@ -636,7 +571,7 @@ document.addEventListener('mousemove', e => {
   placeOpt(e.clientX - 12, e.clientY - 12);
 });
 document.addEventListener('pointerdown', e => { if (!optPop.contains(e.target)) hideOpt(); }, true);
-optPop.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { choose(b.dataset.key, b.dataset.v, optAt); if (b.dataset.key === 'part') optPop.dataset.which = s.part === 'word' ? '3' : '3 4'; fillOpt(); placeOpt(optPop.offsetLeft, optPop.offsetTop); } });
+optPop.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { choose(b.dataset.key, b.dataset.v, optAt); fillOpt(); } });
 
 // ---------- The width of the window: the grip under it, from the app's smallest 760px ----------
 document.addEventListener('pointerdown', e => {
