@@ -61,6 +61,7 @@ test("the result at a glance: up to six names of each kind, a short reason, the 
   // Different reasons are not told of the hidden ones together. Nothing put back, or nothing left: one group.
   const mixed = [{ type: "category", id: "h1", title: null, hidden: true, short: "이후 수정됨" }, { type: "category", id: "h2", title: null, hidden: true, short: "이미 삭제됨" }];
   expect(resultGroups({ back: [], kept: mixed })).toEqual([{ kind: "left", head: "그대로 둠 2", rows: [{ text: "비밀 카테고리 2개", hidden: true }] }]);
+  expect(resultGroups({ back: [mixed[0], { type: "task", id: "h3", title: null, hidden: true }], kept: [] })[0].rows.map((row) => row.text)).toEqual(["비밀 카테고리 1개", "비밀 할 일 1개"]);
   const entry = change("a", [task("t", "정산")]), part = resultOf([back(entry, { t: { result: "part" } })]);
   expect(resultGroups(part)).toEqual([{ kind: "ok", head: "되돌림 1", rows: [{ text: "정산", why: "일부만 되돌림" }] }]);
 });

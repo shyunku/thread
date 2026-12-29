@@ -112,7 +112,7 @@ function UndoCell({ entry, state, busy, onUndo, onHeld, onResult }) {
   if (state === "no") return <span className="ag-undo no calm" role="img" data-tip={NO} aria-label={NO}><NoUndoIcon {...icon} /></span>;
   if (state !== "part") return null;
   const result = resultOf([entry]), text = resultText(result);
-  return <button type="button" className="ag-undo part" data-tip={text} data-tip-groups={JSON.stringify(resultGroups(result))} aria-label={`${text}. 결과 보기`} onClick={onResult}><InfoIcon {...icon} /></button>;
+  return <button type="button" className="ag-undo part" data-tip={text} data-tip-groups={JSON.stringify(resultGroups(result))} aria-label={`${result.kept.length ? "" : "일부만 되돌림. "}${text}. 결과 보기`} onClick={onResult}><InfoIcon {...icon} /></button>;
 }
 
 function ActivityRow({ entry, now, open, fresh, busy, later, options, onToggle, onUndo, onHeld, onResult }) {

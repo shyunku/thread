@@ -291,6 +291,15 @@ function expected(start,w){
  return [...rows].map(([key,f])=>{const [type,parent,id]=key.split("|");return JSON.stringify([type,parent,id,f]);}).sort();
 }
 
+test("a subtask deleted under 2.8.0, which kept no order, comes back by its age once the list was reordered",()=>{
+ const w=new World().user(["task/addTask",[{tid:"t",title:"t"}]]),subs=()=>indexRows(w.rows).subtasksOf("t"),named=()=>subs().map(r=>r.fields.title).join("");
+ w.ok("update_subtasks",{task_id:"t",add:[..."12345"]});
+ const id=n=>subs().find(r=>r.fields.title===n).entityId,gone=w.ok("delete_subtasks",{task_id:"t",subtask_ids:[id("2")]}).change_id;
+ for(const c of w.history)for(const part of c.parts)delete part.near;
+ const swap=w.ok("update_subtasks",{task_id:"t",order:[..."1354"].map(id)}).change_id;
+ w.undo(gone);assert.equal(named(),"12354");w.undo(swap);assert.equal(named(),"12345");
+});
+
 test("random histories: any allowed order of undos leaves exactly the changes that stand, down to the start",()=>{
  const rnd=rng(SEED),count={undos:0,locked:0,over:0,exact:0};
  // The one limit (design 7): a row whose making is taken back while a later order that names it stands. Its list can then be a little off.

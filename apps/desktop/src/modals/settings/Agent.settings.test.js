@@ -334,7 +334,8 @@ test("되돌리기 in a line; the result opens when something was left", async (
 test("what cannot be pressed has a sign with the reason, and an AI app that took its change back is named", async () => {
   const by = { ...back(change("u1", [task("t1", "우유")], { at: NOW - 1000 })) };
   by.undone = { ...by.undone, by: { id: CODEX, name: "Codex" } };
-  await page({ connections: two(), activity: [by, change("n1", [task("t2", "빵")], { at: NOW - 2000, state: "finished" })] });
+  await page({ connections: two(), activity: [by, change("n1", [task("t2", "빵")], { at: NOW - 2000, state: "finished" }), back(change("p1", [task("t3", "정산")], { at: NOW - 3000 }), { t3: { result: "part" } })] });
+  expect(within(row("p1")).getByRole("button", { name: "일부만 되돌림. 1개를 되돌렸어요. 결과 보기" })).toBeInTheDocument();
   expect(within(row("n1")).getByRole("img", { name: "그 뒤에 내용이 바뀌어서 되돌릴 수 없어요" })).toHaveClass("calm");
   expect(within(row("n1")).queryByRole("button", { name: "되돌리기" })).toBeNull();
   // Also over the name, which else shows itself.

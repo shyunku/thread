@@ -175,15 +175,16 @@ export function resultText({ back, kept }, all = false) {
 }
 
 // The same at a glance, for a tooltip: [{ kind: "ok" | "left", head, rows: [{ text, why?, hidden? }] }], the
-// names put back and the names left. Up to six of each, or five and how many more; the hidden ones in one row.
+// names put back and the names left. Up to six of each, or five and how many more; the hidden ones only by number.
 const GLANCE = 6;
 export function resultGroups({ back, kept }) {
   const rows = (items) => {
     const named = items.filter((item) => !item.hidden), hidden = items.filter((item) => item.hidden);
-    const shown = named.length > GLANCE ? named.slice(0, GLANCE - 1) : named, reasons = new Set(hidden.map((item) => item.short)), what = hidden.every((item) => item.type === "category") ? "카테고리" : "할 일";
+    const shown = named.length > GLANCE ? named.slice(0, GLANCE - 1) : named;
+    const secret = (what, some) => (some.length ? [{ text: `비밀 ${what} ${some.length}개`, why: some.every((item) => item.short === some[0].short) ? some[0].short : undefined, hidden: true }] : []);
     return [
       ...shown.map((item) => { const name = itemName(item); return { text: name.text, why: item.short, hidden: name.hidden }; }),
-      ...(hidden.length ? [{ text: `비밀 ${what} ${hidden.length}개`, why: reasons.size === 1 ? hidden[0].short : undefined, hidden: true }] : []),
+      ...secret("카테고리", hidden.filter((item) => item.type === "category")), ...secret("할 일", hidden.filter((item) => item.type !== "category")),
       ...(named.length > shown.length ? [{ text: `외 ${named.length - shown.length}개`, hidden: true }] : []),
     ];
   };

@@ -143,6 +143,7 @@ function states(history, index, names = new Names(history), lists = new Lists(na
   return out;
 }
 
+const age = (row) => row.fields.created_at || 0;
 const rankOf = (fields) => (/^(0|[1-9]\d*)$/.test(fields.sort_rank ?? "") ? BigInt(fields.sort_rank) : null);
 // Where restored tasks go: before the first one that ranked after them, in the order they had, but
 // between the tasks that were next to them (e.near) while those are there: the list can have new numbers
@@ -209,7 +210,7 @@ function perform(rows, acts, names, { now, newId, since, lists }) {
     if (known(e)) { slot(e); continue; }
     // A record of 2.8.0 does not say how the list was, and the old rank could tell of a secret category:
     // it goes behind the last ordinary one that is as old, the rank only decides among the secret ones there.
-    const list = ordered(next, null, e.type), rank = rankOf(e.fields), age = (row) => row.fields.created_at || 0;
+    const list = ordered(next, null, e.type), rank = rankOf(e.fields);
     let place = list.findLastIndex((row) => !isSecret(row) && age(row) <= age(e)) + 1;
     while (place < list.length && isSecret(list[place]) && (rankOf(list[place].fields) ?? rank) < rank) place++;
     restore(e, list[place]?.entityId ?? null, null);
@@ -220,6 +221,9 @@ function perform(rows, acts, names, { now, newId, since, lists }) {
   const whole = new Map(); // task id -> its subtasks that come back with it
   for (const e of restores) if (e.type === "subtask") {
     if (known(e)) { slot(e); continue; }
+    // Of 2.8.0, from a list that had no ranks then and has now: by age as well, or it would be the last.
+    const list = withTask.has(e.parent) || rankOf(e.fields) !== null ? [] : ordered(next, null, e.type, at(e).parentId);
+    if (list.some((row) => rankOf(row.fields) !== null)) { restore(e, list[list.findLastIndex((row) => age(row) <= age(e)) + 1]?.entityId ?? null, null); continue; }
     restore(e);
     whole.set(e.parent, [...(whole.get(e.parent) ?? []), { entityType: e.type, entityId: e.id, fields: e.fields }]);
   }
