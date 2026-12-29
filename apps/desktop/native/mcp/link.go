@@ -115,6 +115,8 @@ func (l *link) call(ctx context.Context, tool string, changes bool, args json.Ra
 				return answerOf(verdict)
 			case verdict.State != "not_applied":
 				return refused(sayUnknown)
+			case verdict.Data != nil || verdict.Ask != nil:
+				return answerOf(verdict) // it was answered, for example the user said no
 			}
 		}
 		if retry {
@@ -156,12 +158,23 @@ func (l *link) ask(ctx context.Context, message frame, patient bool) (frame, err
 	// moment: "nothing was changed" is better than "maybe".
 	select {
 	case got := <-reply:
+		if takenBack(got) {
+			return frame{}, errSlow // by this helper, not by the AI app
+		}
 		return got, nil
 	case <-p.gone:
 		return p.last(reply)
 	case <-time.After(l.greetWait):
 		return frame{}, errPending
 	}
+}
+
+// takenBack: Thread's answer to a cancel of a call that had not started.
+func takenBack(f frame) bool {
+	var said struct {
+		Error string `json:"error"`
+	}
+	return f.Error && json.Unmarshal(f.Data, &said) == nil && said.Error == "cancelled"
 }
 
 // open returns the live pipe or connects, within greetWait. Without patience Thread is either there or

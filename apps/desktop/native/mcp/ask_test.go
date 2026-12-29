@@ -1,9 +1,12 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
+	"io"
 	"net"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -93,6 +96,44 @@ func TestAskingEnds(t *testing.T) {
 	if err != nil || got.Content[0].(*mcp.TextContent).Text != "no" || asked.Load() != maxAsked {
 		t.Error(got, err, asked.Load())
 	}
+}
+
+// In the newer protocol each call says what the AI app can do, not only the first request.
+func TestEachCallSaysWhetherItCanAsk(t *testing.T) {
+	const can, cannot = `{"elicitation":{"form":{}}}`, `{}`
+	for _, test := range []struct{ first, call, want string }{
+		{cannot, can, `"input_required"`}, {can, cannot, "asked in Thread's window"}, {can, `{"elicitation":{"url":{}}}`, "asked in Thread's window"},
+	} {
+		folder := t.TempDir()
+		startApp(t, folder, asking)
+		var app atomic.Pointer[client]
+		server, err := newServer(newLink(folder), &app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		fromApp, toHelper := io.Pipe()
+		fromHelper, toApp := io.Pipe()
+		go server.Run(t.Context(), &mcp.IOTransport{Reader: fromApp, Writer: toApp})
+		said := bufio.NewReader(fromHelper)
+		var answer string
+		for i, line := range []string{
+			`"method":"tools/list","params":{` + about(test.first) + `}`,
+			`"method":"tools/call","params":{"name":"delete_tasks","arguments":{"task_ids":["a"]},` + about(test.call) + `}`,
+		} {
+			io.WriteString(toHelper, `{"jsonrpc":"2.0","id":`+strconv.Itoa(i+1)+`,`+line+"}\n")
+			if answer, err = said.ReadString('\n'); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if !strings.Contains(answer, test.want) {
+			t.Error("first", test.first, "then", test.call, "got", answer)
+		}
+		toHelper.Close()
+		fromHelper.Close()
+	}
+}
+func about(capabilities string) string {
+	return `"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28","io.modelcontextprotocol/clientInfo":{"name":"x","version":"1"},"io.modelcontextprotocol/clientCapabilities":` + capabilities + `}`
 }
 
 // The AI app takes its call back while the question is open: Thread hears of no answer.

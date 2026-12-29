@@ -16,6 +16,7 @@
 // request_secret_access must not tell the AI app whether there is anything secret. So its answer has
 // always the same words, and it comes when the user is done with the window or after ASK_MS: a request
 // the user does not see (refused within the hour, 요청 받지 않기) waits just as long as one they leave alone.
+// And one they see only because there is a new secret category waits as if they had not seen it.
 const { randomBytes } = require("node:crypto");
 require("../e2ee/platform");
 const { missing } = require("@thread/e2ee/src/agent");
@@ -113,7 +114,8 @@ class AgentAsk {
   // { code } with why not. Throws what the call would answer when it cannot work any more.
   async right({ row, tool, input, lacks, what, chat = false, asked = null, signal }) {
     const key = keyOf(row.id, tool, input), go = { pass: () => this.passFor(key), spent: () => this.passes.delete(key) };
-    let inWindow = !chat || lacks.includes("read");
+    // A window that asks this already stays the place for it.
+    let inWindow = !chat || lacks.includes("read") || this.asks.some((one) => one.key === key);
     if (asked) {
       const question = this.questions.get(asked.token);
       if (question?.key === key && this.fresh(question.at)) {
@@ -123,7 +125,11 @@ class AgentAsk {
       }
     }
     // Good only for what the user was told: a right turned off since then is asked again.
-    if (lacks.every((right) => this.passFor(key).includes(right))) return go;
+    if (lacks.every((right) => this.passFor(key).includes(right))) {
+      const left = this.asks.find((one) => one.key === key && !one.waiting.size && !one.begun);
+      if (left) this.remove(left); // asked and allowed elsewhere
+      return go;
+    }
     if (this.refusedOften(row.id)) return { code: "refused_often" };
     if (!inWindow) {
       const id = token();
@@ -151,11 +157,13 @@ class AgentAsk {
 
   // request_secret_access. Resolves when the AI app may be answered, with nothing that tells why.
   async secret({ row, reason, signal }) {
-    const quiet = this.quiet.get(row.id);
-    if (quiet && (this.now() >= quiet.until || quiet.until - this.now() > SECRET_REFUSED_MS || (quiet.nothing && this.offer(row).some((category) => !category.had)))) this.quiet.delete(row.id);
-    if (row.ask === false || this.quiet.has(row.id)) return this.wait(null, signal);
+    const begun = elapsed();
+    if (this.quiet.has(row.id)) { const { until } = this.quiet.get(row.id); if (this.now() >= until || until - this.now() > SECRET_REFUSED_MS) this.quiet.delete(row.id); }
+    const quiet = this.quiet.get(row.id), slow = !!quiet?.nothing;
+    if (row.ask === false || (quiet && !(slow && this.offer(row).some((category) => !category.had)))) return void await this.wait(null, signal);
     const ask = this.asks.find((one) => one.kind === "secret" && one.connection === row.id) ?? this.add({ kind: "secret", key: null, connection: row.id, reason: oneLine(reason) });
-    await this.wait(ask, signal);
+    const answer = await this.wait(ask, signal);
+    if (slow && answer !== "allowed") await this.wait(null, signal, Math.max(0, this.askMs() - (elapsed() - begun)));
   }
 
   /* ---------------- Waiting ---------------- */
@@ -165,8 +173,9 @@ class AgentAsk {
     this.asks.push(ask);
     return ask;
   }
+  askMs() { return this.service.options.askMs ?? ASK_MS; }
   // Resolves with the answer, or with "not_allowed_yet" after ASK_MS: then the window stays for a while.
-  wait(ask, signal) {
+  wait(ask, signal, ms = this.askMs()) {
     return new Promise((resolve) => {
       const done = (answer) => {
         clearTimeout(timer);
@@ -175,9 +184,10 @@ class AgentAsk {
         resolve(answer);
       };
       const late = () => { done("not_allowed_yet"); if (ask && !ask.waiting.size && this.asks.includes(ask)) this.keep(ask); };
-      // The AI app took its call back, was closed, or Thread was locked: nothing left to ask.
-      const gone = () => { done("gone"); if (ask && !ask.waiting.size && !ask.late) this.remove(ask); };
-      const timer = setTimeout(late, this.service.options.askMs ?? ASK_MS);
+      // The AI app took its call back or was closed: nothing left to ask. But a window the user is typing
+      // the password in must not go: the rest of it would land in whatever is behind.
+      const gone = () => { done("gone"); if (!ask || ask.waiting.size || ask.late || !this.asks.includes(ask)) return; if (ask.begun) this.keep(ask); else this.remove(ask); };
+      const timer = setTimeout(late, ms);
       if (signal?.aborted) return gone();
       signal?.addEventListener("abort", gone);
       if (!ask) return;
@@ -237,7 +247,14 @@ class AgentAsk {
   }
   look(ask) {
     try { ask.what = this.service.vault().preview(ask.connection, ask.tool, ask.input, ask.lacks, this.now()); }
-    catch (error) { if (error?.agent) this.remove(ask, error); }
+    catch (error) {
+      if (!error?.agent) return;
+      if (!ask.begun) return this.remove(ask, error);
+      // As in wait(): the window stays, without what it was about.
+      ask.what = { ...ask.what, items: [] };
+      for (const done of [...ask.waiting]) done(error);
+      if (!ask.late) this.keep(ask);
+    }
   }
   refuse(connection) { this.refusals.set(connection, [...(this.refusals.get(connection) ?? []).filter((at) => this.fresh(at)), this.now()]); }
   refusedOften(connection) { return (this.refusals.get(connection) ?? []).filter((at) => this.fresh(at)).length >= MAX_REFUSED; }
@@ -256,7 +273,7 @@ class AgentAsk {
     const ask = this.current(), row = ask && this.service.vault().connection(ask.connection);
     if (!row) return null;
     const { subject } = require("./agentService"), base = { id: ask.id, kind: ask.kind, late: ask.late };
-    if (ask.kind === "secret") return { ...base, checked: this.fresh(ask.checked, CHECKED_MS), name: row.name, title: `${subject(row.name)} 비밀 카테고리를 보게 해 달라고 요청했어요`, reason: ask.reason };
+    if (ask.kind === "secret") return { ...base, checked: this.fresh(ask.checked, CHECKED_MS), ...(this.fresh(ask.checked, CHECKED_MS) ? { categories: this.offer(row) } : {}), name: row.name, title: `${subject(row.name)} 비밀 카테고리를 보게 해 달라고 요청했어요`, reason: ask.reason };
     const [object, , plan, icon] = actOf(ask.tool, ask.what, ask.input), open = this.service.secretOpen(), items = ask.what.items.slice(0, IN_WINDOW), again = ask.lacks.includes("read") ? row.grants.length : 0;
     return {
       ...base, icon, title: `${subject(row.name)} ${object} ${plan}`, note: sentences(offLine(ask.lacks), laterLine(ask.tool, ask.lacks)),
@@ -276,6 +293,8 @@ class AgentAsk {
     const ask = this.asks.find((one) => one.id === input?.id), { service } = this;
     if (!ask) return { done: true }; // answered, locked or taken back meanwhile
     const row = service.known(ask.connection), { answer } = input;
+    // A no also ends what was allowed before for this call and not used yet.
+    if (ask.kind === "right" && ["later", "deny"].includes(answer)) this.passes.delete(ask.key);
     if (answer === "later") {
       if (ask.kind === "secret") this.hush(row.id, KEEP_MS); else this.refuse(row.id);
       this.remove(ask, "closed_by_user");
@@ -305,7 +324,8 @@ class AgentAsk {
       return { again: true };
     } else if (ask.kind === "secret" && ask.checked && answer === "allow") {
       service.grant(row.id, input.categories);
-      this.remove(ask, "done");
+      this.quiet.delete(row.id);
+      this.remove(ask, "allowed");
     } else if (ask.kind === "secret" && ask.checked && answer === "done") {
       this.hush(row.id, SECRET_REFUSED_MS, true);
       this.remove(ask, "done");

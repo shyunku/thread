@@ -26,7 +26,7 @@ const (
 func askingCall(ctx context.Context, request *mcp.CallToolRequest, call func(consent) answer) *mcp.CallToolResult {
 	version, _ := request.Params.Meta[mcp.MetaKeyProtocolVersion].(string)
 	later := version >= protocolAnswersBack
-	with := consent{chat: canAsk(request.Session)}
+	with := consent{chat: canAsk(request.ClientCapabilities())}
 	if token := request.Params.RequestState; later && token != "" {
 		with.asked = &asked{Token: token, Action: "failed"}
 		if said, ok := request.Params.InputResponses[theQuestion].(*mcp.ElicitResult); ok {
@@ -52,12 +52,11 @@ func askingCall(ctx context.Context, request *mcp.CallToolRequest, call func(con
 	}
 }
 
-// canAsk: whether the AI app says that it can ask its user something.
-func canAsk(session *mcp.ServerSession) bool {
-	known := session.InitializeParams()
-	if known == nil || known.Capabilities == nil || known.Capabilities.Elicitation == nil {
+// canAsk: whether the AI app says that it can ask its user something. In the newer protocol each call says so.
+func canAsk(known *mcp.ClientCapabilities) bool {
+	if known == nil || known.Elicitation == nil {
 		return false
 	}
-	can := known.Capabilities.Elicitation
+	can := known.Elicitation
 	return can.Form != nil || can.URL == nil
 }

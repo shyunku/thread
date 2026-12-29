@@ -50,7 +50,7 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function press(text) {
   for (let i = 0; i < 80; i++) {
     const found = [...document.querySelectorAll("button, .settings-check input")].find((one) => !one.disabled && (one.closest("label") ?? one).textContent.includes(text));
-    if (found) { found.click(); await wait(80); return; }
+    if (found) { found.click(); await wait(560); return; } // new buttons take a press only after ARMED_MS
     await wait(50);
   }
   console.error(`askPreview: no ${text}`);

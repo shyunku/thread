@@ -7,11 +7,12 @@ const { oneLine } = require("./text");
 // { count, items: [{ title, due?, secret? }] }: due is null for a task without one, secret marks what
 // this connection sees only because the user allowed that category.
 function outline(tool, input, { rows, connection }) {
-  if (tool === "create_tasks") return { count: input.tasks.length, items: input.tasks.map((t) => ({ title: t.title })) };
   if (tool === "create_category") return { count: 1, items: [{ title: input.name }] };
   const ids = input.task_ids ?? input.tasks?.map((t) => t.task_id) ?? (input.task_id ? [input.task_id] : []);
   const count = input.subtask_ids?.length ?? (ids.length || 1);
   const seen = visible(indexRows(rows), connection.grants);
+  const intoSecret = (t) => (t.category_ids ?? []).some((cid) => seen.categories.has(cid) && isSecret(seen.categories.get(cid)));
+  if (tool === "create_tasks") return { count: input.tasks.length, items: input.tasks.map((t) => ({ title: t.title, ...(intoSecret(t) ? { secret: true } : {}) })) };
   const ofTask = (tid) => (seen.categoriesOf(tid).some(isSecret) ? { secret: true } : {});
   if (input.subtask_ids) return { count, items: input.subtask_ids.map((sid) => seen.find("subtask", sid, input.task_id)).filter(Boolean).map((row) => ({ title: oneLine(row.fields.title), ...ofTask(input.task_id) })) };
   const category = input.category_id && seen.categories.get(input.category_id);

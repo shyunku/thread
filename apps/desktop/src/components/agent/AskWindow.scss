@@ -5,6 +5,17 @@
 // The window is see-through around it: 18 px for the shadow (agentAskWindow.js MARGIN).
 html.ask-window {
   &, body, #root { background: transparent; }
+  // The window is narrower than some of its tips.
+  .thread-tooltip {
+    display: -webkit-box;
+    width: max-content;
+    max-width: 380px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 6;
+  }
 }
 .aw-room {
   display: flex;
@@ -17,7 +28,9 @@ html.ask-window {
 .aw {
   &, * { box-sizing: border-box; }
   // As high as it needs, also while the window is not yet: main sizes the window after it.
+  display: flex;
   flex: none;
+  flex-direction: column;
   border: 1px solid #3a4763;
   border-radius: 12px;
   background: #171b24;
@@ -30,6 +43,7 @@ html.ask-window {
 }
 .aw-h {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 8px;
   height: 36px;
@@ -53,7 +67,12 @@ html.ask-window {
   }
 }
 .aw-b {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
   padding: 4px 16px 16px;
+  > * { flex: none; }
+  > .aw-list, > .aw-cats, > .aw-why { flex: 0 1 auto; min-height: 40px; }
   > b { display: block; font-size: 15px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
   > p { margin: 4px 0 0; color: var(--secondary); font-size: 12.5px; line-height: 1.55; text-wrap: pretty; }
   > p.err { margin-top: 8px; color: var(--danger); font-size: 12px; }
@@ -90,14 +109,16 @@ html.ask-window {
   .more { font-size: 12.5px; }
 }
 .aw-why {
+  display: flex;
+  flex-direction: column;
   margin: 12px 0 0;
   padding: 9px 12px;
   border-radius: 9px;
   background: var(--surface);
   color: var(--secondary);
   font-size: 12.5px;
-  small { display: block; color: var(--muted); font-size: 11.5px; }
-  span { display: block; max-height: 132px; overflow-y: auto; overflow-wrap: anywhere; }
+  small { display: block; flex: none; color: var(--muted); font-size: 11.5px; }
+  span { display: block; min-height: 0; max-height: 132px; overflow-y: auto; overflow-wrap: anywhere; }
   .none { color: var(--muted); }
 }
 .aw-cats {

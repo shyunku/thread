@@ -57,6 +57,8 @@ function Categories({ list, picked, busy, onPick }) {
   );
 }
 
+// On a low screen the lists give way: main makes the window no higher than this (agentAskWindow.js bounds).
+const highest = () => (window.screen?.availHeight > 300 ? window.screen.availHeight - 36 : undefined);
 const FRESH = { offer: null, picked: [], password: null, typed: "", error: null, busy: false };
 
 function Question() {
@@ -71,7 +73,11 @@ function Question() {
     if (next && next.id !== seen.current.id) {
       seen.current = { ...seen.current, id: next.id, since: performance.now() };
       setState(FRESH);
-    } else if (next?.kind === "secret" && !next.checked) setState((was) => (was.offer ? FRESH : was)); // the check was too long ago
+    } else if (next?.kind === "secret") {
+      // The categories as they are now, or none: the check was too long ago.
+      const { categories } = next, free = new Set((categories ?? []).filter((category) => !category.had).map((category) => category.id));
+      setState((was) => (!was.offer ? was : categories ? { ...was, offer: categories, picked: was.picked.filter((id) => free.has(id)) } : FRESH));
+    }
     if (next) setView(next);
   }, () => {}), []);
   useEffect(() => {
@@ -96,7 +102,7 @@ function Question() {
   }, [view, measure]);
 
   const { offer, picked, password, typed, error, busy } = state, secret = view?.kind === "secret";
-  const buttons = offer ? "pick" : password ? "password" : "ask", escape = useRef(null);
+  const buttons = offer ? "pick" : password ? "password" : "ask", escape = useRef(null), field = useRef(null);
   useLayoutEffect(() => { seen.current.since = performance.now(); }, [buttons]);
   // Of the whole window: nothing in it has the focus when it was only clicked.
   useEffect(() => {
@@ -104,6 +110,8 @@ function Question() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, []);
+  // A wrong password is typed over.
+  useEffect(() => { if (error && !busy) field.current?.select(); }, [error, busy]);
   escape.current = null;
   if (!view) return null;
 
@@ -132,7 +140,7 @@ function Question() {
     const free = offer.filter((category) => !category.had);
     title = !offer.length ? "보여 줄 비밀 카테고리가 없어요" : free.length ? "보여 줄 비밀 카테고리를 골라 주세요" : "이미 모두 볼 수 있어요";
     note = !offer.length ? "지금은 비밀 카테고리가 없어서 보여 줄 것이 없어요." : `직접 끌 때까지 ${view.name}에 계속 보여요. 고른 카테고리의 할 일은 AI 앱을 만든 회사로 전송돼요.`;
-    if (offer.length) body = <Categories list={offer} picked={picked} busy={busy} onPick={(next) => patch({ picked: next })} />;
+    if (offer.length) body = <Categories key={view.id} list={offer} picked={picked} busy={busy} onPick={(next) => patch({ picked: next })} />;
     foot = !free.length ? ok : (
       <>
         {deny}
@@ -150,7 +158,7 @@ function Question() {
     );
     foot = <>{deny}<span /><SettingsButton variant="primary" className="ag-sm" disabled={busy} onClick={() => answer("check")}>확인하기</SettingsButton></>;
   } else {
-    body = <Items view={view} prefs={prefs} />;
+    body = <Items key={view.id} view={view} prefs={prefs} />;
     foot = (
       <>
         {deny}
@@ -176,7 +184,7 @@ function Question() {
   };
   return (
     <div className="aw-room">
-      <div ref={box} className="main-scope aw" role="dialog" aria-label="Thread 권한 요청" aria-busy={busy}>
+      <div ref={box} className="main-scope aw" style={{ maxHeight: highest() }} role="dialog" aria-label="Thread 권한 요청" aria-busy={busy}>
         <div className="aw-h">
           <img src={process.env.PUBLIC_URL + "/logo192.png"} alt="" />
           Thread
@@ -188,7 +196,7 @@ function Question() {
           {body}
           {view.late && !offer && <div className="aw-late"><AlertIcon size={13} /><span>AI 앱은 더 기다리지 않아요. 허용한 뒤 다시 시켜 주세요.</span></div>}
           {password && (
-            <input type="password" className={error ? "bad" : undefined} autoFocus autoComplete="off" placeholder="보관함 비밀번호" aria-label="보관함 비밀번호" value={typed} disabled={busy}
+            <input ref={field} type="password" className={error ? "bad" : undefined} autoFocus autoComplete="off" placeholder="보관함 비밀번호" aria-label="보관함 비밀번호" value={typed} readOnly={busy}
               onChange={(event) => patch({ typed: event.target.value, error: null })} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) check(); }} />
           )}
           {error && <p className="err" role="alert">{error}</p>}

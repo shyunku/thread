@@ -196,6 +196,7 @@ func TestLostAnswers(t *testing.T) {
 		"applied":            {frame{State: "applied", Text: "change 7"}, true, "change 7", false, "call check"},
 		"applied, no detail": {frame{State: "applied"}, true, sayApplied, false, "call check"},
 		"never arrived":      {frame{State: "not_applied"}, true, "create_tasks{}", false, "call check call"},
+		"refused meanwhile":  {frame{State: "not_applied", Error: true, Text: "the user said no", Data: json.RawMessage(`{"error":"refused_by_user"}`)}, true, "the user said no", true, "call check"},
 		"locked":             {frame{State: "unknown"}, true, sayUnknown, true, "call check"},
 		"reading":            {frame{}, false, "create_tasks{}", false, "call call"},
 	} {
@@ -272,6 +273,16 @@ func TestSlowAndCancelled(t *testing.T) {
 	l.answerWait, l.greetWait = 50*time.Millisecond, 100*time.Millisecond
 	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), sayMaybeLater, true)
 	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), saySlow, true)
+
+	// Out of time while it waited in Thread: the AI app took nothing back, and may try again.
+	startApp(t, folder, func(_ *fakeApp, conn net.Conn, message frame) {
+		if message.T == "cancel" {
+			reply(conn, frame{T: "result", ID: message.ID, Error: true, Data: json.RawMessage(`{"error":"cancelled","message":"This call was taken back"}`)})
+		}
+	})
+	l = newLink(folder)
+	l.answerWait = 50 * time.Millisecond
+	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), saySlow, true)
 }
 
 // Taken back while the helper asks whether a lost change was applied: still not known.

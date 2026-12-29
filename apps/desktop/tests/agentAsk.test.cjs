@@ -409,6 +409,78 @@ test("calls taken back at once open no windows", async (t) => {
   assert.ok(w.opened.length <= 1, String(w.opened.length));
 });
 
+test("a no in the window ends what was allowed before for the same call and not used", async (t) => {
+  for (const answer of ["deny", "later"]) await t.test(answer, async (t) => {
+    const w = await setup(t), { ask } = await w.h.call(...w.remove("A"), chat);
+    await wait(QUICK_MS);
+    await w.rights({ read: false });
+    const call = w.h.start(...w.remove("A"), undefined, { ...chat, asked: { token: ask.token, action: "accept" } });
+    await w.press(await w.question(), answer);
+    refused(await w.h.answer(call), answer === "deny" ? "refused_by_user" : "closed_by_user");
+    await w.rights({});
+    assert.ok((await w.h.call(...w.remove("A"), chat)).ask, "asked again");
+    assert.deepEqual(w.gone(), []);
+  });
+});
+
+test("the window asks already: the same call is not asked in the chat as well, and one allowed there takes the window away", async (t) => {
+  const w = await setup(t, { askMs: 120 });
+  w.vault.put(row({ write: false, delete: false }));
+  const add = ["create_tasks", { tasks: [{ title: "NEW" }] }], first = (await w.h.call(...add, chat)).ask, second = (await w.h.call(...add, chat)).ask;
+  refused(await w.h.call(...add, { ...chat, asked: { token: first.token, action: "accept" } }), "not_allowed_yet"); // too quick
+  const view = await w.question();
+  refused(await w.h.call(...add, chat), "not_allowed_yet");
+  assert.equal((await w.shown()).id, view.id);
+  await wait(QUICK_MS);
+  fine(await w.h.call(...add, { ...chat, asked: { token: second.token, action: "accept" } }));
+  await w.quiet();
+});
+
+test("the window does not go while the user is at the password: the call taken back, the task gone", async (t) => {
+  const w = await setup(t);
+  w.verdict = { code: "OS_AUTH_UNAVAILABLE", passwordAvailable: true };
+  let call = w.h.start(...w.remove("A")), view = await w.question();
+  const window = await w.pane();
+  assert.deepEqual(await w.press(view, "always"), { password: true });
+  w.h.cancel(call);
+  assert.equal((await w.h.answer(call)).data.error, "cancelled");
+  assert.deepEqual([w.asked(), (await w.shown()).id, (await w.shown()).late], [window, view.id, true]);
+  await w.press(view, "deny");
+  call = w.h.start(...w.remove("B"));
+  view = await w.question();
+  await w.press(view, "always");
+  w.vault.world.user(["task/deleteTask", ["B"]]);
+  w.service.rowsChanged(w.entry);
+  refused(await w.h.answer(call), "not_found");
+  const now = await w.shown();
+  assert.deepEqual([now.id, now.late, now.items], [view.id, true, []]);
+  w.verdict = { verified: true };
+  assert.deepEqual(await w.press(view, "always", { password: "right one" }), { done: true });
+  assert.equal(w.vault.connection(ID).delete, true);
+  await w.quiet();
+});
+
+test("a new task for an allowed secret category: its title is not shown while Thread's own lock is on", async (t) => {
+  const w = await setup(t);
+  w.category("S", true);
+  w.vault.put(row({ write: false, delete: false, grants: ["S"] }));
+  void w.h.start("create_tasks", { tasks: [{ title: "SECRET new", category_ids: ["S"] }, { title: "Plain" }] });
+  assert.deepEqual((await w.question()).items, [{ title: null }, { title: "Plain" }]);
+  w.secretOpen = true;
+  assert.equal((await w.shown()).items[0].title, "SECRET new");
+});
+
+test("the pipe breaks while the user is asked: the helper hears what they said, and does not send the call again", async (t) => {
+  const w = await setup(t);
+  for (const [answer, code] of [["deny", "refused_by_user"], ["later", "closed_by_user"]]) {
+    const call = w.h.start(...w.remove("A")), view = await w.question(), next = await helper(w.folder), verdict = next.checked(call);
+    await next.heard();
+    await w.press(view, answer);
+    const { state, error, data } = await verdict;
+    assert.deepEqual([state, error, data.error], ["not_applied", true, code]);
+  }
+});
+
 /* ------------------------------ The secret categories ------------------------------ */
 
 const secret = "request_secret_access";
@@ -530,4 +602,30 @@ test("what became of a secret request does not show in the answers about rights"
   await w.h.heard();
   refused(await w.h.call(...w.remove("A")), "asking_already");
   assert.equal(w.service.questions.asks.length, MAX_ASKS + 1);
+});
+
+test("a new secret category after there was nothing to show: a refusal does not come early, a yes does", async (t) => {
+  const askMs = 400, w = await setup(t, { askMs }), asked = async (press) => { const begun = performance.now(), call = w.h.start(secret); await press(await w.question()); fine(await w.h.answer(call)); return performance.now() - begun; };
+  await asked(async (view) => { await w.press(view, "check"); await w.press(view, "done"); });
+  w.category("S", true);
+  const no = await asked((view) => w.press(view, "deny"));
+  assert.ok(no >= askMs - 5, String(no));
+  w.now += SECRET_REFUSED_MS;
+  w.vault.put(row({ delete: false, grants: ["S"] }));
+  await asked(async (view) => { await w.press(view, "check"); await w.press(view, "done"); });
+  w.category("S2", true);
+  const yes = await asked(async (view) => { await w.press(view, "check"); await w.press(view, "allow", { categories: ["S2"] }); });
+  assert.ok(yes < askMs - 50, String(yes));
+});
+
+test("the categories to pick from are those of now", async (t) => {
+  const w = await withSecrets(t);
+  void w.h.start(secret);
+  const view = await w.question();
+  assert.equal("categories" in view, false);
+  await w.press(view, "check");
+  assert.deepEqual((await w.shown()).categories.map((one) => one.id), ["S", "S2"]);
+  for (const [key, one] of w.vault.world.rows) if (one.entityType === "category" && one.entityId === "S") w.vault.world.rows.set(key, { ...one, fields: { ...one.fields, secret: false } });
+  w.service.rowsChanged(w.entry);
+  assert.deepEqual((await w.shown()).categories.map((one) => one.id), ["S2"]);
 });

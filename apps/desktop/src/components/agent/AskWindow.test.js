@@ -215,8 +215,13 @@ test("secret categories: the names go when the check was too long ago", async ()
   later();
   main.answer = { categories: [HEALTH] };
   await press("확인하기");
-  await main.next(secret({ checked: true, late: true }));
-  expect(box("건강")).toBeInTheDocument();
+  fireEvent.click(box("건강"));
+  await main.next(secret({ checked: true, categories: [HEALTH, MONEY] }));
+  expect(box("건강")).toBeChecked();
+  expect(box("재무")).not.toBeChecked();
+  await main.next(secret({ checked: true, late: true, categories: [MONEY] })); // 건강 is not secret any more
+  expect(screen.queryByRole("checkbox", { name: /건강/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "허용" })).toBeDisabled();
   await main.next(secret({ checked: false, late: true }));
   expect(screen.queryByRole("checkbox")).toBeNull();
   expect(screen.getByRole("button", { name: "확인하기" })).toBeEnabled();
@@ -228,4 +233,24 @@ test("a page that cannot be drawn tells main, which makes another one", async ()
   expect(container).toBeEmptyDOMElement();
   expect(main.sizes).toEqual([0]);
   quiet.mockRestore();
+});
+
+test("a wrong password is typed over at once, and each question starts at the top of its list", async () => {
+  await show();
+  const list = screen.getByText("우유 사기").parentElement.parentElement;
+  later();
+  main.answer = { password: true };
+  await press("계속 허용");
+  const field = screen.getByLabelText("보관함 비밀번호");
+  fireEvent.change(field, { target: { value: "nope" } });
+  later();
+  main.answer = { wrong: true };
+  fireEvent.keyDown(field, { key: "Enter" });
+  expect(field).toHaveAttribute("readonly");
+  expect(field).toHaveFocus();
+  await settle();
+  expect(field).toHaveFocus();
+  expect([field.selectionStart, field.selectionEnd]).toEqual([0, 4]);
+  await main.next(right({ id: "q2" }));
+  expect(screen.getByText("우유 사기").parentElement.parentElement).not.toBe(list);
 });

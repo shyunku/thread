@@ -167,7 +167,7 @@ function listCategories(view) {
 
 // Always the same words, whether there is a secret category, what the user chose or whether they were asked.
 const requestSecret = () => ({
-  reply: { message: `Thread asked the user, unless they refused a request in the last hour or turned requests off; this answer does not tell which, nor what they chose. Read the lists again now: what they allowed is in them. If what you need is not there, tell the user: Thread may still be asking them at the bottom right of the screen, and they can allow a category themselves in ${PLACE}. Do not repeat the request on your own.` },
+  reply: { message: `Thread asked the user, unless they answered or closed an earlier request not long ago or turned requests off; this answer does not tell which, nor what they chose. Read the lists again now: what they allowed is in them. If what you need is not there, tell the user: Thread may still be asking them at the bottom right of the screen, and they can allow a category themselves in ${PLACE}. Do not repeat the request on your own.` },
   seen: { tasks: [], memos: [] },
 });
 

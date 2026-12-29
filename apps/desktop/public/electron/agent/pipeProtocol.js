@@ -30,9 +30,10 @@
 //     that read only text, so it crosses the pipe (and counts against the 256 KB) once.
 //   helper > { t:"cancel", id }                      nobody waits any more; drop it if not started
 //   helper > { t:"check", id }                       asked after a lost answer, on a new pipe
-//   app    > { t:"checked", id, state, text?, data? }
+//   app    > { t:"checked", id, state, text?, data?, error?, ask? }
 //     state "applied", "not_applied" or "unknown" (e.g. locked). A call still running is answered
-//     when it ends. "not_applied" is a promise: main refuses that id if it still turns up.
+//     when it ends, "not_applied" then with its answer: what the user refused is not sent again.
+//     "not_applied" is a promise: main refuses that id if it still turns up.
 //   app    > { t:"bye", code, min?, max? }           then closes: "version" or "full" in place of
 //                                                    welcome, "closing" at any time
 // Old helper, new app and the reverse: hello, welcome and bye keep this shape in every version, and

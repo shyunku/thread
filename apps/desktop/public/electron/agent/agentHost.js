@@ -396,7 +396,7 @@ class AgentHost {
     try {
       if (not && job.watchers.size) this.settle(lane, job.id, null);
       this.send(job.session, { t: "result", id: job.id, ...answer }, change);
-      for (const session of job.watchers) this.send(session, { t: "checked", id: job.id, ...(not ? { state: "not_applied" } : { state: "applied", ...answer }) }, change);
+      for (const session of job.watchers) this.send(session, { t: "checked", id: job.id, state: not ? "not_applied" : "applied", ...answer }, change);
       job.resolve();
     } catch (error) { job.reject(error); }
   }

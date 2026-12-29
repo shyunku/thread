@@ -519,7 +519,7 @@ test("check on a call that still runs is answered when it ends, with its result"
     w.vault.busy = null;
     held.resolve();
     const answer = await checked;
-    if (code) assert.deepEqual(answer, { t: "checked", id, state: "not_applied" });
+    if (code) { assert.equal(answer.state, "not_applied"); refused(answer, code); }
     else { assert.equal(answer.state, "applied"); assert.equal(answer.data.tasks[0].title, "A"); }
     refused(await again.answer(again.start(...call, id)), "repeated_call");
   }
