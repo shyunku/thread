@@ -6,7 +6,7 @@
 <title>Thread PC 2.8.0 AI 앱 권한 요청 시안</title>
 <meta name="doc-kind" content="mock">
 <meta name="doc-task" content="117">
-<meta name="doc-state" content="open">
+<meta name="doc-state" content="fixed">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -991,10 +991,9 @@ const olderActs = () => [
 ];
 
 // ---------- State ----------
-const NAMES_M = { old: '앱 연결', plugin: '플러그인', ai: 'AI 앱 연결' };
-const MN = () => NAMES_M[s.name];
+const MN = () => 'MCP';
 const s = {
-  time: 'left', perm: 'float', grant: 'keep', check: 'one', name: 'plugin', ai: null,
+  time: 'left', perm: 'chat', grant: 'keep', check: 'one', ai: null,
   // Picks (defaults are the recommended ones).
   menu: 'own', add: 'one', note: 'undo', req: 'card', act: 'line',
   // Window and notes.
@@ -1251,11 +1250,11 @@ function aiPage(withPart) {
       ${srow('', '추가 전에 확인', 'AI가 정리한 할 일을 추가하기 전에 한 번 보여 줘요', toggleBtn(true))}
     </div></section>
     <div class="privacy">${I.lock(14)}<span>적은 글과 붙인 사진은 이 PC에서 바로 <b>Anthropic</b>으로 보내요. Thread 서버를 거치지 않고, 보낸 내용은 기록에 남기지 않아요. 비밀 카테고리의 이름은 보내지 않아요.</span></div>
-    ${withPart ? `<div class="ag-divider"></div><div class="ag-part "><h3>앱 연결</h3><p>이 PC의 AI 앱이 Thread의 할 일을 읽고 바꿀 수 있게 해요.</p>${agentBody()}</div>` : ''}
+    ${withPart ? `<div class="ag-divider"></div><div class="ag-part "><h3>MCP</h3><p>이 PC의 AI 앱이 Thread의 할 일을 읽고 바꿀 수 있게 해요.</p>${agentBody()}</div>` : ''}
   </div>`;
 }
 const menuMode = () => s.menu === 'none' ? (s.peek ? 'own' : 'none') : s.menu;
-const setMenu = () => [['general', '일반', I.sGen], ['ai', 'AI', I.spark(16)], ...(menuMode() === 'own' ? [['agent', MN(), I.plug(16)]] : []), ['photo', '사진', I.sPhoto], ['data', '데이터 및 보안', I.sData], ['system', '시스템', I.sSys], ['account', '계정', I.sAcc], ['about', '정보', I.sInfo]];
+const setMenu = () => [['general', '일반', I.sGen], ['data', '데이터 및 보안', I.sData], ['photo', '사진', I.sPhoto], ['ai', 'AI', I.spark(16)], ...(menuMode() === 'own' ? [['agent', MN(), I.plug(16)]] : []), ['system', '시스템', I.sSys], ['account', '계정', I.sAcc], ['about', '정보', I.sInfo]];
 const curPage = () => s.settings === 'agent' && menuMode() !== 'own' ? 'ai' : s.settings;
 function settingsHtml() {
   if (!s.settings) return '';
@@ -1392,7 +1391,7 @@ function lockWin() {
   return `<div class="lock-stage"><div class="lock-win win"><div class="lock-bar"><img src="${ICON}" alt=""><div class="wc"><span>${I.min}</span><span>${I.x10}</span></div></div>
     <div class="lock-card"><div class="lock-screen"><div class="lock-screen__icon">${I.lock(24)}</div><h1>Thread가 잠겨 있어요</h1><p>Windows Hello로 잠금을 푸세요.</p><button class="lock-screen__primary" data-act="unlock">Windows Hello로 잠금 풀기</button></div></div>
     ${s.settings ? `<div class="set-wrap"><div class="set-scrim"></div><div class="set-modal"><button class="set-close" data-act="setX">${I.close(18)}</button><aside class="settings-sidebar"><nav class="set-menu">${setMenu().map(([k, , ic]) => `<span class="set-mi na ${cur === k ? 'on' : ''}">${ic}</span>`).join('')}</nav></aside>
-      <main class="menu-content"><div class="settings-page"><header class="settings-page__head"><div><h2>${cur === 'agent' ? '앱 연결' : 'AI'}</h2></div></header><div class="ag-cover "><span class="i">${I.lock(20)}</span><b>Thread가 잠겨 있어요</b><p>잠금을 풀면 연결과 최근 활동이 다시 보여요. 잠겨 있는 동안에는 AI 앱도 할 일을 볼 수 없어요.</p>${btn('잠금 풀기', 'unlock', 'primary sm')}</div></div></main></div></div>` : ''}${helloHtml()}</div></div>`;
+      <main class="menu-content"><div class="settings-page"><header class="settings-page__head"><div><h2>${cur === 'agent' ? 'MCP' : 'AI'}</h2></div></header><div class="ag-cover "><span class="i">${I.lock(20)}</span><b>Thread가 잠겨 있어요</b><p>잠금을 풀면 연결과 최근 활동이 다시 보여요. 잠겨 있는 동안에는 AI 앱도 할 일을 볼 수 없어요.</p>${btn('잠금 풀기', 'unlock', 'primary sm')}</div></div></main></div></div>` : ''}${helloHtml()}</div></div>`;
 }
 const awayWin = () => `<div class="desk win" style="width:${s.winW}px;height:${s.winH}px"><div class="bar"><span></span><span></span><span class="me"><img src="${ICON}" alt=""></span><span></span></div>
   ${s.toastOff || s.req === 'none' ? '' : `<div class="wtoast " data-act="toast"><div class="h"><img src="${ICON}" alt="">Thread<button data-act="toastx" aria-label="알림 닫기">${I.close(14)}</button></div><b>${esc(REQ_LINE().t)}</b><p>눌러서 Thread에서 확인해 주세요.</p></div>`}</div>`;
@@ -1433,29 +1432,11 @@ const mainWin = () => `<div class="win" style="width:${s.winW}px;height:${s.winH
 
 // ---------- Notes ----------
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
-const OPTS = [
-  { key: 'time', title: '최근 활동의 시간', at: '.ag-act__h', show: () => go('act'), items: [
-    ['old', '오른쪽', '지금처럼 되돌리기 버튼 앞에 보여요.', 'old'],
-    ['left', '맨 왼쪽에 작게', '시간만 세로로 훑을 수 있어요. 말씀하신 모습이에요.', 'rec'],
-    ['name', '앱 이름 앞에 작게', '시간과 앱 이름이 한 덩어리로 보여요. 줄마다 시작 위치가 달라요.', '']] },
-  { key: 'perm', title: '권한이 모자랄 때', at: '.pop, .aiw .ask, .aiw .tool', show: () => go(s.ai && s.ai.kind === 'sec' ? 'sec' : 'del'), items: [
-    ['old', 'Thread 설정에서 켜기', 'AI 앱이 설정에서 켜라고 알려 줘요. 켠 뒤 다시 시켜야 해요.', 'old'],
-    ['float', 'AI 앱 위에 Thread 창 띄우기', '대화하던 자리에서 바로 허용하고, AI가 이어서 해요. 창을 Thread가 띄워서 AI가 대신 누를 수 없어요.', 'rec'],
-    ['chat', 'AI 앱 대화 안에서 묻기', '지원하는 AI 앱에서만 떠요. 자동 승인을 켠 앱에서는 묻지 않고 지나갈 수 있고, 비밀 카테고리는 이렇게 고를 수 없어요.', '']] },
-  { key: 'grant', title: '허용할 때 본인 확인', at: '.pop .pf', show: () => go('del'), items: [
-    ['all', '허용할 때마다', '이번만 허용해도 Windows Hello가 떠요. 지금 권한을 늘릴 때와 같아요.', 'old'],
-    ['keep', '계속 허용할 때만', '이번만 허용은 한 번 눌러 끝나요. 계속 허용과 비밀 카테고리는 확인해요.', 'rec']] },
-  { key: 'check', title: '본인 확인 창', at: '.hello, .pw-dlg', show: () => go('hello'), items: [
-    ['old', '창 두 개', '뒤에 Thread 창, 앞에 Windows 창이 떠요. Windows 창에는 영어가 나와요.', 'old'],
-    ['one', 'Windows 창 하나만', '왜 확인하는지도 Windows 창에 한국어로 나와요. Windows Hello를 못 쓰는 PC에서는 Thread의 비밀번호 창만 떠요.', 'rec']] },
-  { key: 'name', title: '설정 메뉴 이름', at: '.set-mi.on, .settings-page__head', show: () => go('top'), items: [
-    ['old', '앱 연결', '지금 이름이에요.', 'old'],
-    ['plugin', '플러그인', '짧고 AI 앱에서 보던 말이에요. Thread에 기능을 더하는 곳으로 읽힐 수 있어요.', ''],
-    ['ai', 'AI 앱 연결', '무엇을 연결하는 곳인지 이름만 보고 알 수 있어요.', 'rec']] },
-];
+// Everything was picked on 2026-12-29: ask in the AI app's chat, else in Thread's window over it.
+const OPTS = [];
 const VIEWS = [
   ['설정', [['act', '최근 활동'], ['top', '연결 목록']]],
-  ['삭제를 시킴', [['del', '요청이 옴'], ['deldone', '허용함'], ['delno', '거절함'], ['dellate', '답이 없음']]],
+  ['삭제를 시킴', [['del', '대화에서 물음'], ['delwin', '대화에서 못 물을 때'], ['deldone', '허용함'], ['delno', '거절함'], ['dellate', '답이 없음']]],
   ['비밀 요청', [['sec', '요청이 옴'], ['secpick', '고르기'], ['secdone', '허용함']]],
   ['본인 확인', [['hello', '새로 연결할 때']]],
 ];
@@ -1575,11 +1556,12 @@ function codexChanges() {
 const note = (...acts) => { s.agNote = s.note === 'none' || s.note === 'quiet' ? null : { aids: acts.map(a => a.id), at: Date.now() }; if (s.note === 'quiet') { s.settings = 'agent'; s.peek = true; s.fresh = acts.map(a => a.id).join(); s.scrollAct = true; } };
 const ask = (why = WHY) => { base(); resetData(); conn('c1').secret = ['money']; s.req1 = { cid: 'c1', why }; };
 const WHY = '이번 주 병원 예약이 회의와 겹치는지 확인하려고 합니다. 병원 일정이 목록에 없어서 비밀 카테고리를 요청합니다.';
-const aiScene = (kind, st) => { const p = s.perm; base(); resetData(); s.perm = p; s.ai = { kind, st, pick: [] }; };
+// The chat asks about a deletion where the AI app can; Thread's window does the rest.
+const aiScene = (kind, st, perm = kind === 'del' && st !== 'late' ? 'chat' : 'float') => { base(); resetData(); s.perm = perm; s.ai = { kind, st, pick: [] }; };
 const SIMS = {
   act() { SIMS.conns(); s.scrollPart = false; s.scrollAct = true; s.open = { a1: true }; },
   top() { SIMS.conns(); s.scrollPart = false; s.scrollTop = true; },
-  del() { aiScene('del', 'ask'); }, deldone() { aiScene('del', 'done'); }, delno() { aiScene('del', 'no'); }, dellate() { aiScene('del', 'late'); },
+  del() { aiScene('del', 'ask'); }, delwin() { aiScene('del', 'ask', 'float'); }, deldone() { aiScene('del', 'done'); }, delno() { aiScene('del', 'no'); }, dellate() { aiScene('del', 'late'); },
   sec() { aiScene('sec', 'ask'); }, secpick() { aiScene('sec', 'pick'); }, secdone() { aiScene('sec', 'done'); },
   hello() { SIMS.top(); ACT.addconn(); },
   off() { base(); s.agOn = false; s.conns = []; s.acts = []; s.settings = 'agent'; s.peek = true; s.scrollPart = true; },
@@ -1824,7 +1806,7 @@ function reveal(el) {
 }
 document.addEventListener('input', e => { if (e.target.matches('.n-cm')) reveal(e.target); });
 function resultText() {
-  if (!OPTS.length) return 'PC 2.8.0 앱 연결 시안 (확정)\n정할 것은 모두 정했어요.';
+  if (!OPTS.length) return 'PC 2.8.0 AI 앱 권한 요청 시안 (확정)\n정할 것은 모두 정했어요.';
   return 'PC 2.8.0 AI 앱 권한 요청 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]), c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
