@@ -283,6 +283,22 @@ func TestSlowAndCancelled(t *testing.T) {
 	l = newLink(folder)
 	l.answerWait = 50 * time.Millisecond
 	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), saySlow, true)
+
+	// The same after the pipe broke, while Thread was asked what became of the call.
+	app = startApp(t, folder, func(_ *fakeApp, conn net.Conn, message frame) {
+		switch message.T {
+		case "call":
+			conn.Close()
+		case "cancel":
+			reply(conn, frame{T: "checked", ID: message.ID, State: "not_applied", Error: true, Text: "This call was taken back", Data: json.RawMessage(`{"error":"cancelled","message":"This call was taken back"}`)})
+		}
+	})
+	l = newLink(folder)
+	l.answerWait = 300 * time.Millisecond
+	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), saySlow, true)
+	if app.kinds() != "call check cancel" {
+		t.Error("Thread saw", app.kinds())
+	}
 }
 
 // Taken back while the helper asks whether a lost change was applied: still not known.

@@ -109,6 +109,8 @@ func (l *link) call(ctx context.Context, tool string, changes bool, args json.Ra
 				return refused(sayMaybeDone)
 			case err != nil:
 				return refused(sayLost)
+			case takenBack(verdict):
+				return refused(saySlow)
 			case verdict.State == "applied" && verdict.Text == "" && verdict.Data == nil:
 				return answer{text: sayApplied}
 			case verdict.State == "applied":
@@ -158,7 +160,7 @@ func (l *link) ask(ctx context.Context, message frame, patient bool) (frame, err
 	// moment: "nothing was changed" is better than "maybe".
 	select {
 	case got := <-reply:
-		if takenBack(got) {
+		if message.T == "call" && takenBack(got) {
 			return frame{}, errSlow // by this helper, not by the AI app
 		}
 		return got, nil
@@ -169,7 +171,7 @@ func (l *link) ask(ctx context.Context, message frame, patient bool) (frame, err
 	}
 }
 
-// takenBack: Thread's answer to a cancel of a call that had not started.
+// takenBack: Thread's answer to a cancel of a call that had not started, or to a check of that call.
 func takenBack(f frame) bool {
 	var said struct {
 		Error string `json:"error"`

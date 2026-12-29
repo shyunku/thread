@@ -15,6 +15,9 @@ html.ask-window {
     text-wrap: pretty;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 6;
+    // Without this the top of a seventh line shows in the padding.
+    overflow: clip;
+    overflow-clip-margin: content-box;
   }
 }
 .aw-room {

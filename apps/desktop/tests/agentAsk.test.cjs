@@ -555,7 +555,11 @@ test("nothing to show: quiet for an hour, or until there is a new secret categor
   assert.deepEqual(fine(await w.h.call(secret)), always);
   assert.equal(w.asked(), undefined);
   w.category("S", true);
+  // One timer like the quiet answer: a second one, however short, would tell by its time that there is a new one.
+  const waits = [], wait = w.service.questions.wait;
+  w.service.questions.wait = function (...args) { waits.push(args[0]?.kind); return wait.apply(this, args); };
   assert.deepEqual(fine(await w.h.call(secret)), always);
+  assert.deepEqual(waits, ["secret"]);
   await w.question();
 });
 

@@ -163,7 +163,8 @@ class AgentAsk {
     if (row.ask === false || (quiet && !(slow && this.offer(row).some((category) => !category.had)))) return void await this.wait(null, signal);
     const ask = this.asks.find((one) => one.kind === "secret" && one.connection === row.id) ?? this.add({ kind: "secret", key: null, connection: row.id, reason: oneLine(reason) });
     const answer = await this.wait(ask, signal);
-    if (slow && answer !== "allowed") await this.wait(null, signal, Math.max(0, this.askMs() - (elapsed() - begun)));
+    // Not after a full wait: even an empty timer more could be measured.
+    if (slow && answer !== "allowed" && answer !== "not_allowed_yet") await this.wait(null, signal, Math.max(0, this.askMs() - (elapsed() - begun)));
   }
 
   /* ---------------- Waiting ---------------- */
