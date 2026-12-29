@@ -116,7 +116,7 @@ test("a session passes calls, cancels and checks on and answers by id", async (t
   let session;
   const { server, pipe } = await serve(t, {
     open: (opened) => { session = opened; seen.push(["open", opened.connection, opened.client.name, opened.v]); },
-    call: (s, call) => { seen.push(["call", call.tool, call.args]); s.send({ t: "result", id: call.id, text: "ok" }); },
+    call: (s, call) => { seen.push(["call", call.tool, call.args, call.chat, call.asked]); s.send({ t: "result", id: call.id, text: "ok" }); },
     cancel: (s, id) => seen.push(["cancel", id]),
     check: (s, id) => s.send({ t: "checked", id, state: "applied" }),
     close: () => seen.push(["close"]),
@@ -125,6 +125,13 @@ test("a session passes calls, cancels and checks on and answers by id", async (t
   await h.greet();
   h.send({ t: "call", id: callId(1), tool: "get_task", args: { task_id: "a" }, later: 1 });
   assert.deepEqual(await h.next(), { t: "result", id: callId(1), text: "ok" });
+  // Whether the AI app can ask its user, and the answer to a question; what is no answer is left out.
+  h.send({ t: "call", id: callId(6), tool: "delete_tasks", args: {}, chat: true, asked: { token: callId(9), action: "accept", more: 1 } });
+  assert.equal((await h.next()).id, callId(6));
+  for (const asked of [{ token: "x", action: "accept" }, { token: callId(9), action: "yes" }, "accept", null]) {
+    h.send({ t: "call", id: callId(7), tool: "delete_tasks", args: {}, chat: 1, asked });
+    assert.equal((await h.next()).id, callId(7));
+  }
   h.send({ t: "something_new", id: 5 });
   h.send({ t: "cancel", id: callId(1) });
   h.send({ t: "check", id: callId(2) });
@@ -138,7 +145,7 @@ test("a session passes calls, cancels and checks on and answers by id", async (t
   await h.gone;
   await new Promise((resolve) => setTimeout(resolve, 20));
   session.send({ t: "result", id: callId(5), text: "nobody is there" });
-  assert.deepEqual(seen, [["open", CONNECTION, "test", 1], ["call", "get_task", { task_id: "a" }], ["cancel", callId(1)], ["close"]]);
+  assert.deepEqual(seen, [["open", CONNECTION, "test", 1], ["call", "get_task", { task_id: "a" }, false, null], ["call", "delete_tasks", {}, true, { token: callId(9), action: "accept" }], ...Array(4).fill(["call", "delete_tasks", {}, false, null]), ["cancel", callId(1)], ["close"]]);
   assert.equal(server.size, 0);
 });
 

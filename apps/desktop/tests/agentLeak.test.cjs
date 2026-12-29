@@ -53,7 +53,10 @@ function randomCall(rnd,B,sent){
 function play(seed,{hide}){
  const rnd=rng(seed),{A,B,both,hidden,secretTask}=pair(rnd),sent=[],used=new Map(),codes=new Set();let quiet=0,split=false;
  let i=0;
+ // What a question to the user says of the call (#117.6).
+ const says=(w,tool,args,conn)=>{try{return JSON.stringify(agent.outline(tool,agent.check(tool,clone(args)),{rows:w.rows,connection:conn}));}catch(error){if(!error.agent)throw error;return error.agent.error;}};
  const same=(tool,args,conn=X)=>{
+  assert.equal(says(A,tool,args,conn),says(B,tool,args,conn),`seed ${seed}: asked of ${tool} ${JSON.stringify(args)}`);
   const a=A.call(tool,clone(args),conn),b=B.call(tool,clone(args),conn);
   assert.equal(JSON.stringify(a),JSON.stringify(b),`seed ${seed}: ${tool} ${JSON.stringify(args)}`);
   const text=JSON.stringify(a);for(const word of ["비밀 하나","비밀 둘","비밀 1","S1","hs","z"+i+"-"])if(!JSON.stringify(args).includes(word))assert.ok(!text.includes(word),text);

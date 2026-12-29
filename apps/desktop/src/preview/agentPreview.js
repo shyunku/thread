@@ -7,15 +7,13 @@
 //   settings   off, askon, os, pw, pwbad, empty, conns, noact, locked, left (off, the last connection cut)
 //   connecting add, copied, again, joined, addread (+ agentapp=codex|desktop|other, agentfold=1)
 //   changes    changed, later, both, noticedone, noticeresult
-//   requests   request, folded, reqopen, noreason, nosecret, allhad, reqset, answered
 //   undo       chain, result, resultlong (30 tasks), resultdel, resultsec, reveal, view, open
 //   blocked    limit, full, problem
 //   dialogs    menu, rename, rights, secret, secretlist, command, cut, clear
 // agentconns=<n> has n connections (one with a name of 40 characters), agentrows=<n> that many
-// changes, agentreason=long a request with 200 characters. vault=password asks for the password
+// changes. What an AI app asks for has a window of its own (askPreview.js). vault=password asks for the password
 // ("preview"), agentlong=1 gives the first connection a name of 40 characters.
-// window.__agentPreview: change(), codex(), join(), request(reason), press(id) (the Windows
-// notification), lock(), hide(), show().
+// window.__agentPreview: change(), codex(), join(), lock(), hide(), show().
 const DAY = 86400000, MINUTE = 60000;
 const MOCK_NOW = new Date(2026, 11, 28, 14, 30).getTime();
 const day = (n, h = 23, m = 59) => { const d = new Date(); d.setHours(h, m, h === 23 && m === 59 ? 59 : 0, 0); d.setDate(d.getDate() + n); return d.getTime(); };
@@ -29,8 +27,6 @@ const CATEGORIES = [
 const TAX = ["급여 명세서", "의료비 영수증", "기부금 영수증", "보험료 납입 증명서"];
 const LONG = "주말에 가족 일정 정리할 때 쓰는 Claude Desktop 채팅";
 const KEY = "t7Qx2mVb9KpLr4Zs8WcYhg", CODEX = "Jd5nRw1XeT6uHc3PqGz0Mk", DESKTOP = "bN8sFy4LoA7iVk2DxE9wUt", CURSOR = "Zm3gCq6BvS1hKj9TfR5pYd";
-const WHY = "이번 주 병원 예약이 회의와 겹치는지 확인하려고 합니다. 병원 일정이 목록에 없어서 비밀 카테고리를 요청합니다.";
-const LONG_WHY = "이번 주 병원 예약이 회의와 겹치는지 확인하려고 합니다. 병원 일정이 목록에 없어서 비밀 카테고리를 요청합니다. https://example.com/reports/2026/12/very-long-address-without-any-space-in-it?view=all 화면에 나온 일정과 비교한 뒤 겹치는 회의만 알려 드릴게요. 다른 내용은 읽지 않습니다. 감사합니다.";
 
 // The scenes that need other tasks than the mock's first screen.
 const CHANGED = ["changed", "later", "both", "noticedone", "noticeresult", "view"];
@@ -125,7 +121,7 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
   const blank = ["", "off", "askon", "os", "pw", "pwbad", "empty", "add", "copied", "joined", "addread"].includes(scene);
   const state = {
     on: !["", "off", "askon", "os", "pw", "pwbad", "left"].includes(scene), problem: scene === "problem" ? "AGENT_FOLDER_OPEN" : null, locked: scene === "locked", visible: true,
-    connections: blank || scene === "left" ? [] : sampleConnections(), requests: [], activity: blank || scene === "noact" ? [] : sampleActivity(scene),
+    connections: blank || scene === "left" ? [] : sampleConnections(), activity: blank || scene === "noact" ? [] : sampleActivity(scene),
   };
   const connection = (id) => state.connections.find((item) => item.id === id);
   if (scene === "noact") { state.connections.length = 1; Object.assign(connection(KEY), { client: null, lastUsedAt: null, grants: [] }); }
@@ -134,23 +130,19 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
   if (scene === "full") connection(KEY).full = true;
   for (let i = state.connections.length; i < Number(params.get("agentconns")); i++) state.connections.push(row(`more${i}`.padEnd(22, "x"), i % 3 ? `Claude Code ${i}` : "가".repeat(39) + i % 10, ["claude", "codex", "desktop", "other"][i % 4], { client: { name: "x", version: "1" }, lastUsedAt: Date.now() - i * DAY / 3 }));
   for (let i = state.activity.length; i < Number(params.get("agentrows")); i++) state.activity.push(change(`row${i}`, i % 2 ? KEY : CODEX, when(26, 9, 0) - i * 50 * MINUTE, "update_tasks", "changed", [[`r${i}`, i % 5 ? `샘플 할 일 ${i}` : "다음 주 월요일 회의 전까지 분기별 마케팅 성과 보고서 초안 작성해서 팀에 공유하기", { fields: ["memo"] }]]));
-  const request = (reason = params.get("agentreason") === "long" ? LONG_WHY : WHY) => { state.requests = [{ id: KEY, reason, at: Date.now() }]; };
-  if (["request", "folded", "reqopen", "noreason", "nosecret", "allhad", "reqset", "answered"].includes(scene)) {
-    request(scene === "noreason" ? "" : undefined);
-    connection(KEY).grants = scene === "allhad" ? ["health", "diary", "money", "care"] : scene === "nosecret" ? [] : ["money"];
-  }
+  if (scene === "nosecret") connection(KEY).grants = [];
 
   // Whether names of secret tasks go out is what photo/secretSession said, as in main.
   let secretOpen = false;
   const session = IpcSender.photo?.secretSession;
   if (session) IpcSender.photo.secretSession = (unlocked, callback) => { secretOpen = unlocked === true; session(unlocked, callback); };
 
-  const listeners = { state: new Set(), changes: new Set(), open: new Set() };
+  const listeners = { state: new Set(), changes: new Set() };
   const emit = (topic, data) => listeners[topic].forEach((fn) => fn(data));
   const copy = (value) => JSON.parse(JSON.stringify(value));
   const place = { server: "thread", helper: "C:\\Users\\haneul\\AppData\\Local\\Thread\\agent\\thread-mcp.exe", home: "C:\\Users\\haneul" };
-  const view = () => copy(state.locked ? { on: state.on, problem: null, locked: true, visible: state.visible, ...place, connections: [], requests: [] }
-    : { on: state.on, problem: state.on ? state.problem : null, locked: false, visible: state.visible, ...place, connections: state.connections, requests: state.requests });
+  const view = () => copy(state.locked ? { on: state.on, problem: null, locked: true, visible: state.visible, ...place, connections: [] }
+    : { on: state.on, problem: state.on ? state.problem : null, locked: false, visible: state.visible, ...place, connections: state.connections });
   const changed = () => { const data = view(); setTimeout(() => emit("state", data), 60); return data; };
   // The names as main would send them now.
   const shown = (entry) => {
@@ -216,17 +208,6 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
       return { changes: list.map(shown), skipped: ids.filter((id) => !list.some((entry) => entry.id === id)).map((id) => ({ id, code: "CHANGE_FINISHED" })) };
     },
     clear: () => { state.activity = []; state.connections.forEach((item) => { item.full = false; }); return changed(); },
-    answer: ({ id, answer, categories = [], ticket }) => {
-      const had = known(id);
-      if (answer === "allow") {
-        need(ticket);
-        had.grants = [...new Set([...had.grants, ...categories])];
-        state.activity.unshift({ kind: "grant", id: `grant${Date.now()}`, at: Date.now(), by: id, count: categories.length, categories });
-      }
-      if (answer === "never") had.ask = false;
-      state.requests = [];
-      return changed();
-    },
   };
   const call = (name) => (...args) => {
     const callback = args.pop();
@@ -241,7 +222,7 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
     }, 15);
   };
   const listen = (topic) => (fn) => { listeners[topic].add(fn); return () => listeners[topic].delete(fn); };
-  IpcSender.agent = { ...Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, call(name)])), onState: listen("state"), onChanges: listen("changes"), onOpen: listen("open") };
+  IpcSender.agent = { ...Object.fromEntries(Object.keys(ACTIONS).map((name) => [name, call(name)])), onState: listen("state"), onChanges: listen("changes") };
 
   const happened = (entry) => {
     state.activity = [entry, ...state.activity.filter((other) => other.id !== entry.id)];
@@ -264,8 +245,7 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
   window.__agentPreview = {
     change: () => happened(agentChanges()), codex: () => happened(codexChanges()),
     join: () => { const made = state.connections.find((item) => !item.client); if (!made) return; Object.assign(made, { client: { name: { claude: "claude-code", codex: "codex", desktop: "claude-desktop", other: "cursor" }[made.app], version: "1.0.0" }, lastUsedAt: Date.now() }); changed(); },
-    request: (reason) => { request(reason); changed(); }, press: (id = KEY) => emit("open", { id }),
-    lock: () => { state.locked = true; tickets.clear(); state.requests = []; window.__previewLock?.(); emit("state", view()); },
+    lock: () => { state.locked = true; tickets.clear(); window.__previewLock?.(); emit("state", view()); },
     hide: () => { state.visible = false; changed(); }, show: () => { state.visible = true; changed(); },
   };
 }
@@ -291,19 +271,17 @@ const type = (selector, value) => async () => {
 const agent = (name) => async () => { window.__agentPreview[name](); await wait(80); };
 const menu = (item, name = "") => [press(".device-menu__more", `${name} 더 보기`), press("[role=menuitem]", item)];
 const entryOf = (id, selector) => press(`[data-entry="${id}"] ${selector}`);
-const SETTINGS = ["off", "askon", "os", "pw", "pwbad", "empty", "conns", "noact", "locked", "left", "add", "copied", "again", "joined", "addread", "reqset", "chain", "result", "resultlong", "resultdel", "resultsec", "reveal", "open", "limit", "full", "problem", "menu", "rename", "rights", "secret", "secretlist", "command", "cut", "clear"];
+const SETTINGS = ["off", "askon", "os", "pw", "pwbad", "empty", "conns", "noact", "locked", "left", "add", "copied", "again", "joined", "addread", "chain", "result", "resultlong", "resultdel", "resultsec", "reveal", "open", "limit", "full", "problem", "menu", "rename", "rights", "secret", "secretlist", "command", "cut", "clear"];
 
 export const agentSceneSettings = (scene) => SETTINGS.includes(scene);
 export async function playAgentScene(scene, params = new URLSearchParams()) {
   const ask = [press(".agent-settings .settings-toggle")], app = params.get("agentapp");
   const connect = [button("연결 추가"), ...(app ? [press(".ag-app", { claude: "Claude Code", codex: "Codex", desktop: "Claude Desktop", other: "그 밖의 앱" }[app])] : []), ...(params.get("agentfold") ? [press(".ag-fold > button")] : [])];
-  const open = [press(".req-card .settings-button", "확인하기")];
   const steps = {
     askon: ask, os: [...ask, inDialog("켜기")], pw: [...ask, inDialog("켜기")], pwbad: [...ask, inDialog("켜기"), type(".tp-dialog input", "nope"), press(".tp-dialog button", "확인")],
     add: connect, again: connect, copied: [...connect, inDialog("복사")], joined: [...connect, inDialog("복사"), agent("join")], addread: [...connect, press(".ag-perms input")],
     changed: [agent("change")], later: [agent("change"), agent("codex")], both: [agent("change")],
     noticedone: [agent("change"), press(".ag-note .u")], noticeresult: [agent("change"), press(".ag-note .u")], view: [agent("change"), press(".ag-note button", "보기")],
-    folded: [press(".req-card .settings-button", "나중에")], reqopen: open, noreason: open, allhad: open, answered: [press(".req-card .settings-button", "거절")],
     result: [entryOf("a3", ".ag-undo")], resultlong: [entryOf("a3", ".ag-undo")], resultdel: [entryOf("a4", ".ag-undo")], resultsec: [entryOf("a5", ".ag-undo")], reveal: [entryOf("a5", ".ag-undo")],
     chain: [press(".ag-acts .ag-undo.held")], open: ["a1", "a2", "a9"].map((id) => entryOf(id, ".ag-act__x")),
     menu: [press(".device-menu__more")], rename: menu("이름 바꾸기"), rights: menu("권한 바꾸기"), secret: menu("비밀 카테고리"), secretlist: [...menu("비밀 카테고리"), inDialog("이름 보고 고르기")],

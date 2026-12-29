@@ -67,13 +67,20 @@ type answer struct {
 	text   string
 	data   json.RawMessage
 	failed bool
+	ask    *question // in place of all that: the user is to be asked first
 }
 
 func refused(text string) answer { return answer{text: text, failed: true} }
 
-func answerOf(f frame) answer { return answer{f.Text, f.Data, f.Error} }
+// consent is what goes with a call: whether the AI app can ask its user, and what the user said.
+type consent struct {
+	chat  bool
+	asked *asked
+}
 
-func (l *link) call(ctx context.Context, tool string, changes bool, args json.RawMessage) answer {
+func answerOf(f frame) answer { return answer{f.Text, f.Data, f.Error, f.Ask} }
+
+func (l *link) call(ctx context.Context, tool string, changes bool, args json.RawMessage, with consent) answer {
 	args, err := tidy(args)
 	if err != nil {
 		return refused(sayBadArguments)
@@ -82,7 +89,7 @@ func (l *link) call(ctx context.Context, tool string, changes bool, args json.Ra
 	defer stop()
 	for retry := false; ; retry = true {
 		id := randomHex(16)
-		got, err := l.ask(ctx, frame{T: "call", ID: id, Tool: tool, Args: args}, retry)
+		got, err := l.ask(ctx, frame{T: "call", ID: id, Tool: tool, Args: args, Chat: with.chat, Asked: with.asked}, retry)
 		switch {
 		case err == nil:
 			return answerOf(got)

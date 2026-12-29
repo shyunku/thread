@@ -27,9 +27,3 @@ export const lockNote = (where) => `위쪽 자물쇠로 비밀 카테고리를 �
 
 // The secret categories in the order of the sidebar.
 export const secretCategories = (categories) => sortCategories(Object.values(categories ?? {}).filter((category) => category?.secret));
-
-// Counted by characters, so an emoji is never cut in half.
-export function shorten(text, max) {
-  const chars = Array.from(text ?? "");
-  return chars.length > max ? `${chars.slice(0, max - 1).join("").trimEnd()}…` : text;
-}

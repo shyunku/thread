@@ -10,6 +10,8 @@
 //   - Reads take turns between the connections, one at a time, and after each the app has the main
 //     process to itself for as long as the read took. Changes of one connection run one after another;
 //     AgentVault puts those of all connections behind the user's own.
+//   - A call that lacks a right, and a request for the secret categories, first wait for the user
+//     (agentAsk.js), beside the queue: what the connection may do goes on meanwhile.
 //   - One connection may have MAX_WAITING calls waiting or running; more are told to try again. A pipe
 //     that says more than MAX_SAID in ten seconds is cut. So whoever floods it slows down only itself.
 // Nothing that was asked, answered or thrown is ever logged.
@@ -18,7 +20,7 @@ const path = require("node:path");
 const { randomBytes } = require("node:crypto");
 const pipeProtocol = require("./pipeProtocol");
 require("../e2ee/platform");
-const { check, refusal, limits } = require("@thread/e2ee/src/agent");
+const { check, missing, refusal, limits } = require("@thread/e2ee/src/agent");
 const { PLACE } = require("@thread/e2ee/src/agent/errors");
 const { timeText } = require("@thread/e2ee/src/agent/dates");
 
@@ -46,10 +48,16 @@ const SAY = {
   unknown_connection: `Thread does not know this connection. The user cut it, or it belongs to another account. Nothing was changed. The user can make a new one in ${PLACE}. The old registration of Thread has to be removed from this AI app before the new command is used.`,
   busy: "Thread is busy. Nothing was changed. Try again in a moment.",
   read_only_device: "This PC may only look at the tasks in Thread, not change them. Nothing was changed.",
-  turned_off: `The user turned MCP off in Thread. Nothing was changed. They can turn them on again in ${PLACE}.`,
+  turned_off: `The user turned MCP off in Thread. Nothing was changed. They can turn it on again in ${PLACE}.`,
   closing: "Thread is closing. Nothing was changed. Ask the user to open Thread again, then try again.",
   cancelled: "This call was taken back before it started. Nothing was changed.",
   repeated_call: "Thread has already dealt with this call and does not run it again. Read the tasks again before you send a new one.",
+  // The user was asked (agentAsk.js). None of these is said of the secret categories.
+  refused_by_user: "The user said no. Nothing was changed. Do not ask again unless the user tells you to.",
+  closed_by_user: "The user closed the question without an answer. Nothing was changed. Do not ask again unless the user tells you to.",
+  not_allowed_yet: "The user has not answered yet. Nothing was changed. Thread's window at the bottom right of the screen still asks them. Tell them to allow it there and to tell you then; after that send the same call again.",
+  refused_often: `The user said no several times just now, so Thread does not ask again for some minutes. Nothing was changed. They can turn this on for the connection in ${PLACE}.`,
+  asking_already: "Thread is already asking the user about other calls of this connection. Nothing was changed. Try again when they have answered.",
   too_long: "The answer is too long to send. Ask for less at a time: a lower limit, a narrower filter or a single task.",
 };
 const say = (error, message = SAY[error]) => ({ error: true, data: { error, message } });
@@ -68,9 +76,9 @@ class AgentHost {
   //   changed({ change, undone })     an AI app changed something, or took that change back
   //   limited(until)                  a connection reached a limit that lasts until then (ms)
   //   full()                          a change found no room for its record
-  //   asked(connection row, reason)   request_secret_access of a connection that may read, once it is answered
-  constructor({ folder, source, vault, whyClosed, events = {}, wire = pipeProtocol, now = Date.now, wait = WAIT_MS, gone = GONE_MS }) {
-    Object.assign(this, { folder, source, vault, whyClosed, events, wire, now, wait, gone });
+  // asks: AgentAsk, or null when nobody can be asked: then a missing right is only told.
+  constructor({ folder, source, vault, whyClosed, events = {}, asks = null, wire = pipeProtocol, now = Date.now, wait = WAIT_MS, gone = GONE_MS }) {
+    Object.assign(this, { folder, source, vault, whyClosed, events, asks, wire, now, wait, gone });
     this.helper = path.join(folder, HELPER);
     this.problem = null; // why it does not run although it should
     this.wanted = false;
@@ -228,7 +236,8 @@ class AgentHost {
 
   // A promise that ends with the answer; a rejection ends the pipe (pipeProtocol.js attach). There is
   // no await before the call is in its lane, so a "cancel" right behind it finds it.
-  call(run, session, { id, tool, args }) {
+  // chat: the AI app can ask the user itself. asked: the answer it brings (agentAsk.js right).
+  call(run, session, { id, tool, args, chat, asked }) {
     const answer = (message) => this.send(session, { t: "result", id, ...message });
     let input, row;
     // First of all, because it costs nothing: a full lane is not looked at any closer.
@@ -239,10 +248,20 @@ class AgentHost {
     if (!row) return answer(say("unknown_connection"));
     const lane = this.laneOf(row.id);
     if (lane.jobs.has(id) || lane.settled.has(id)) return answer(say("repeated_call"));
+    const lacks = missing(tool, row), secret = tool === "request_secret_access";
+    const no = asked && !secret && this.asks?.saidNo({ row, tool, input, lacks, asked });
+    if (no) return answer(say(no));
     const job = { id, tool, input, row, session, at: elapsed(), stop: new AbortController(), why: null, waits: true, watchers: new Set() };
     job.done = new Promise((resolve, reject) => { job.resolve = resolve; job.reject = reject; });
     lane.jobs.set(id, job);
-    const { changes, deletions } = limits.cost(tool, input);
+    if (secret && !lacks.length) void this.askSecret(lane, job);
+    // A connection that may not read has no use for a secret category; it is told what it lacks.
+    else if (lacks.length && !secret && this.asks) void this.askRight(lane, job, lacks, { chat, asked });
+    else this.queue(lane, job);
+    return job.done;
+  }
+  queue(lane, job) {
+    const { changes, deletions } = limits.cost(job.tool, job.input);
     if (changes + deletions) {
       lane.changes.push(job);
       void this.runChanges(lane);
@@ -251,7 +270,34 @@ class AgentHost {
       if (lane.reads.length === 1) this.readers.push(lane);
       this.nextRead();
     }
-    return job.done;
+  }
+
+  // Only what would work is asked: a wrong id, a full record or a reached limit is answered at once.
+  async askRight(lane, job, lacks, said) {
+    let answer;
+    try {
+      const { until } = limits.take(lane.times, job.tool, job.input, this.now());
+      if (until) return this.end(lane, job, this.limited(lane, until));
+      const what = this.vault.preview(lane.id, job.tool, job.input, lacks, this.now());
+      answer = await this.asks.right({ row: job.row, tool: job.tool, input: job.input, lacks, what, ...said, signal: job.stop.signal });
+    } catch (error) {
+      if (error?.agent?.error === "history_full") this.events.full?.();
+      return this.end(lane, job, await this.refusalOf(error, job));
+    }
+    if (!job.waits) return; // taken back meanwhile
+    if (answer.ask) return this.end(lane, job, { ask: answer.ask });
+    if (answer.code) return this.end(lane, job, say(answer.code));
+    job.at = elapsed();
+    job.allowed = answer;
+    this.queue(lane, job);
+  }
+  async askSecret(lane, job) {
+    try {
+      await this.asks?.secret({ row: job.row, reason: job.input.reason ?? "", signal: job.stop.signal });
+      if (!job.waits) return;
+      job.waits = false;
+      this.end(lane, job, { data: this.vault.read(lane.id, job.tool, job.input, this.now()).reply });
+    } catch (error) { this.end(lane, job, await this.refusalOf(error, job)); }
   }
 
   nextRead() {
@@ -267,12 +313,13 @@ class AgentHost {
   }
   runRead(lane, job) {
     try {
-      const { reply } = this.vault.read(lane.id, job.tool, job.input, this.now());
+      const { reply } = this.vault.read(lane.id, job.tool, job.input, this.now(), { pass: job.allowed?.pass() });
+      job.allowed?.spent();
       this.end(lane, job, { data: reply });
-      // Behind the answer: a card and a Windows notification take time, and how long the answer took would
-      // tell whether the user got to see them.
-      if (job.tool === "request_secret_access") this.events.asked?.(job.row, job.input.reason ?? "");
-    } catch (error) { this.refusalOf(error).then((answer) => this.end(lane, job, answer)); }
+    } catch (error) {
+      if (error?.agent) job.allowed?.spent();
+      this.refusalOf(error).then((answer) => this.end(lane, job, answer));
+    }
   }
 
   async runChanges(lane) {
@@ -287,28 +334,34 @@ class AgentHost {
   async runChange(lane, job) {
     if (elapsed() - job.at >= this.wait) return this.end(lane, job, say("busy"));
     const now = this.now(), taken = limits.take(lane.times, job.tool, job.input, now);
-    if (taken.until) {
-      if (lane.until !== taken.until) { lane.until = taken.until; this.events.limited?.(taken.until); }
-      // Rounded up to the minute: a clock that shows this time is past it.
-      return this.end(lane, job, say("rate_limited", `This connection has changed as much as it may in ten minutes. Nothing was changed. It works again from ${timeText(taken.until + 59999)} (local time). Tell the user, and do not try before then.`));
-    }
+    if (taken.until) return this.end(lane, job, this.limited(lane, taken.until));
     let done;
-    try { done = await this.vault.change(lane.id, job.tool, job.input, { request: job.id, now, signal: job.stop.signal }); }
+    try { done = await this.vault.change(lane.id, job.tool, job.input, { request: job.id, now, signal: job.stop.signal, pass: job.allowed?.pass() }); }
     catch (error) {
       // Something may have failed after it was stored, and then "nothing was changed" would be wrong.
       const change = this.changeOf(lane.id, job.id);
       if (!change) {
         if (error?.agent?.error === "history_full") this.events.full?.();
+        if (error?.agent) job.allowed?.spent();
         return this.end(lane, job, await this.refusalOf(error, job));
       }
       done = { reply: { change_id: change, message: applied(change, "Thread could not put the answer together") }, change };
     }
+    // What the user allowed once is used up, also by a call the rules refuse. One that did not get its turn
+    // may come again with it.
+    job.allowed?.spent();
     if (done.change) {
       lane.times = taken.times;
       this.settle(lane, job.id, done.change);
       this.events.changed?.({ change: done.change, undone: job.tool === "undo_change" });
     }
     this.end(lane, job, { data: done.reply }, done.change);
+  }
+
+  limited(lane, until) {
+    if (lane.until !== until) { lane.until = until; this.events.limited?.(until); }
+    // Rounded up to the minute: a clock that shows this time is past it.
+    return say("rate_limited", `This connection has changed as much as it may in ten minutes. Nothing was changed. It works again from ${timeText(until + 59999)} (local time). Tell the user, and do not try before then.`);
   }
 
   // What a failure is called. Only the rules' own refusals say more than a fixed sentence.
@@ -339,10 +392,11 @@ class AgentHost {
   }
   end(lane, job, answer, change = null) {
     if (!lane.jobs.delete(job.id)) return;
+    const not = !!answer.error || !!answer.ask;
     try {
-      if (answer.error && job.watchers.size) this.settle(lane, job.id, null);
+      if (not && job.watchers.size) this.settle(lane, job.id, null);
       this.send(job.session, { t: "result", id: job.id, ...answer }, change);
-      for (const session of job.watchers) this.send(session, { t: "checked", id: job.id, ...(answer.error ? { state: "not_applied" } : { state: "applied", ...answer }) }, change);
+      for (const session of job.watchers) this.send(session, { t: "checked", id: job.id, ...(not ? { state: "not_applied" } : { state: "applied", ...answer }) }, change);
       job.resolve();
     } catch (error) { job.reject(error); }
   }

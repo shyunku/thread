@@ -42,7 +42,7 @@ export const agentError = (code, fallback = "처리하지 못했어요. 다시 �
 export const MAX_CONNECTIONS = 20;
 export const EMPTY_VIEW = Object.freeze({
   on: false, problem: null, locked: false, server: "thread", helper: "", home: "",
-  connections: Object.freeze([]), requests: Object.freeze([]), loaded: false,
+  connections: Object.freeze([]), loaded: false,
 });
 let view = EMPTY_VIEW;
 let loading = null;
@@ -59,7 +59,7 @@ export const agentView = () => view;
 export function setAgentView(next) {
   if (!next || typeof next !== "object") return;
   const list = (value) => (Array.isArray(value) ? value : []), was = view;
-  view = { ...EMPTY_VIEW, ...next, connections: list(next.connections), requests: list(next.requests), loaded: true };
+  view = { ...EMPTY_VIEW, ...next, connections: list(next.connections), loaded: true };
   if (view.locked) forget();
   // A read and an allowed category come without agent/changes.
   else if (was.loaded && !was.locked && JSON.stringify(was.connections) !== JSON.stringify(view.connections)) reloadSoon();
@@ -117,24 +117,6 @@ export function showAgentChanges(ids) {
 export const useAgentFocus = () => useSyncExternalStore(subscribe, () => focus);
 export const clearAgentFocus = () => { if (focus) { focus = null; changed(); } };
 
-// One line of the app's own after an answer to a request ("요청을 거절했어요…"), for 5 s.
-export const SAY_TIME = 5000;
-let said = null;
-let sayTimer = 0;
-export function sayAgent(text, tone = "ok") {
-  clearTimeout(sayTimer);
-  said = { text, tone, over: !!document.querySelector(".modal.active:not(.closing)"), seq: (said?.seq ?? 0) + 1 };
-  sayTimer = setTimeout(() => { said = null; changed(); }, SAY_TIME);
-  changed();
-}
-export const useAgentSaid = () => useSyncExternalStore(subscribe, () => said);
-
-// The Windows notification of a request was pressed: the connection it is about, until the main
-// screen has taken it.
-let opened = null;
-export const useAgentOpened = () => useSyncExternalStore(subscribe, () => opened);
-export const clearAgentOpened = () => { if (opened) { opened = null; changed(); } };
-
 // Whether the user can see the window. Main says it (view.visible); without that, a minimised window
 // is the only one known to be out of sight.
 let minimised = false;
@@ -166,8 +148,6 @@ export function startAgent() {
     reloadActivity();
     changeListeners.forEach((fn) => fn(ids));
   }));
-  // The request may be newer than the view: that first.
-  listen(() => IpcSender.agent?.onOpen?.(({ id }) => { void loadAgentView().then(() => { if (!view.locked) { opened = id; changed(); } }); }));
   listen(() => IpcSender.vault?.onLocked?.(null, lockAgent));
   listen(() => {
     const listener = IpcSender.onAll?.("win_state_changed", ({ success, data } = {}) => {
@@ -184,15 +164,12 @@ function forget() {
   generation += 1;
   loading = null;
   focus = null;
-  said = null;
-  opened = null;
-  clearTimeout(sayTimer);
   clearTimeout(reloadTimer);
 }
 export function lockAgent() {
   forget();
   home = null; // the main screen goes too, a moment later
-  view = { ...view, locked: true, connections: EMPTY_VIEW.connections, requests: EMPTY_VIEW.requests };
+  view = { ...view, locked: true, connections: EMPTY_VIEW.connections };
   changed();
 }
 // Tests, the preview.

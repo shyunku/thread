@@ -296,6 +296,11 @@ function connectionOn(store, state, id, rows) {
   state.fell = true;
   return putConnectionRow(store, { ...row, grants });
 }
+// A change was refused because the records of this connection are full: the settings say so (full()).
+const noteFull = (store, state, id, error) => { if (error?.agent?.error === "history_full") state.full.set(id, agent.bytesUsed(headsIn(store, state), id)); };
+// The connection with rights the user gave it for one call. One that may not read has seen no secret
+// category, whatever it was allowed when it could.
+const allowed = (row, pass) => (pass?.length ? { ...row, ...Object.fromEntries(pass.map((right) => [right, true])), ...(row.read ? {} : { grants: [] }) } : row);
 const connectionIn = (store, id) => (typeof id === "string" && CONNECTION_ID.test(id) ? store.get(BUCKET, connectionKey(id)) : null);
 
 /* ---------------- Reading ---------------- */
@@ -484,10 +489,11 @@ class AgentVault {
   /* ---------------- Calls of an AI app ---------------- */
 
   // Rows, connection and rights in one turn; what was shown goes into the day's record before the
-  // answer leaves. Throws the errors of the rules (refusal) or AGENT_NOT_FOUND.
-  read(id, tool, input, now) {
+  // answer leaves. Throws the errors of the rules (refusal) or AGENT_NOT_FOUND. pass: rights the user gave
+  // for this one call (agentAsk.js).
+  read(id, tool, input, now, { pass } = {}) {
     return this.#use((store, state, adapter) => {
-      const rows = new Map([...rowMap(adapter), ...lateSecrets(adapter)]), connection = connectionOn(store, state, id, rows);
+      const rows = new Map([...rowMap(adapter), ...lateSecrets(adapter)]), connection = allowed(connectionOn(store, state, id, rows), pass);
       const shown = tool === "list_changes" ? historyToShow(store, state, rows) : { rows };
       const { reply, seen } = agent.read(tool, input, { ...shown, connection, now });
       if (seen.tasks.length) noteRead(store, connection, seen, rows, now);
@@ -495,10 +501,26 @@ class AgentVault {
     });
   }
 
+  // Whether a call would work if it had the rights it lacks (pass), and what it is about (outline), for the
+  // question to the user. Throws what the call itself would answer, but not to a connection that may not
+  // read: it would learn what is there. The titles in the outline are for the user's eyes then.
+  preview(id, tool, input, pass, now) {
+    const entry = this.#entry();
+    return this.#use((store, state, adapter) => {
+      if (!agent.reads(tool) && !mayWrite(entry, store, state)) throw Error("AGENT_READONLY");
+      const rows = new Map([...rowMap(adapter), ...lateSecrets(adapter)]), row = connectionOn(store, state, id, rows), connection = allowed(row, pass);
+      if (agent.reads(tool) || pass.includes("read")) return agent.outline(tool, input, { rows, connection });
+      const history = tool === "undo_change" ? historyIn(store, state) : headsIn(store, state);
+      try { agent.change(tool, input, { rows, connection, history, accountId: store.scope().accountId, now }); }
+      catch (error) { noteFull(store, state, id, error); throw error; }
+      return agent.outline(tool, input, { rows, connection });
+    });
+  }
+
   // Resolves with { reply, change }: change is the id of the record, null when nothing changed.
   // Connection, rights, grants, rows and records are looked at only when its turn has come, in the
   // transaction that also queues the changed rows and stores the record.
-  async change(id, tool, input, { request, now, signal } = {}) {
+  async change(id, tool, input, { request, now, signal, pass } = {}) {
     const entry = this.#entry();
     const { reply, change } = await require("../e2ee/applicationRouting").changeForAgent(this.workspace, entry, (adapter, store) => {
       const state = stateOf(store), undo = tool === "undo_change";
@@ -511,7 +533,7 @@ class AgentVault {
         // the transaction as an answer: thrown, it would bring those back, and make the store read
         // every row again.
         try {
-          const connection = connectionOn(store, state, id, rows), history = undo ? historyIn(store, state) : headsIn(store, state);
+          const connection = allowed(connectionOn(store, state, id, rows), pass), history = undo ? historyIn(store, state) : headsIn(store, state);
           result = agent.change(tool, input, { rows, connection, history, accountId: store.scope().accountId, now, request });
         } catch (error) {
           return { error };
@@ -527,7 +549,7 @@ class AgentVault {
         }
         return { rows: result.rows, reply: result.reply, record };
       });
-      if (done.error?.agent?.error === "history_full") state.full.set(id, agent.bytesUsed(headsIn(store, state), id));
+      noteFull(store, state, id, done.error);
       if (done.error) throw done.error;
       return { changed: !!done.record, reply: done.reply, change: done.record?.id ?? null };
     }, { signal });

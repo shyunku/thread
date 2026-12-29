@@ -1,6 +1,6 @@
 // 설정 > MCP in main (#117, electron/agent/agentService.js): the switch, the user checks, the
-// connections, requests for the secret categories and what the window hears. First on a stand-in for
-// the vault, then on the real workspace service with the real AgentVault, synthetic accounts and an
+// connections and what the window hears (what the user is asked: agentAsk.test.cjs). First on a stand-in
+// for the vault, then on the real workspace service with the real AgentVault, synthetic accounts and an
 // in-memory server. No Electron, no network, no real folder of Thread.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -8,57 +8,26 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const Module = require("node:module");
-const { AgentService, ACTIONS, CODES, subject } = require("../public/electron/agent/agentService");
+const { AgentService, ACTIONS, ASK_ACTIONS, CODES, subject } = require("../public/electron/agent/agentService");
 const { HELPER } = require("../public/electron/agent/agentHost");
 const { REQUEST_TOPICS, EVENT_TOPICS } = require("../public/electron/modules/preload");
 const settingsStore = require("../public/electron/modules/appSettings");
 const { NOW, ID, OTHER, row, wait, deferred, until, folderFor, plainWire, helper, StandInVault, agent } = require("./agentHostFixtures.cjs");
-const { PASSWORD, windowOf, notifications, realApp } = require("./agentAppFixtures.cjs");
+const { PASSWORD, standInApp: setup, realApp } = require("./agentAppFixtures.cjs");
 
 const RIGHTS = { read: true, write: true, delete: false };
 const create = (...titles) => ["create_tasks", { tasks: titles.map((title) => ({ title })) }];
 const read = (file) => fs.readFileSync(path.join(__dirname, "..", file), "utf8");
-
-function setup(t, { on = false, wire = plainWire } = {}) {
-  const sent = [], w = { ...folderFor(t), now: NOW, sent, saved: { agentAccess: on }, checks: [], verdict: { verified: true, method: "os" }, account: "fixture", tokens: true, secretOpen: false, ...notifications() };
-  w.window = windowOf(sent);
-  w.vault = new StandInVault({ now: () => w.now });
-  w.entry = { uid: "fixture", unlocked: true, applicationActive: true };
-  w.workspace = {
-    active: w.entry, leftAccount: null,
-    runtime: () => ({ getAccount: () => w.account, getWindow: () => w.window, signedIn: async (uid) => { w.askedFor = uid; return w.tokens; } }),
-    verifyUser: async (input) => { w.checks.push({ ...input }); await w.asking?.promise; return w.verdict; },
-    photoService: () => ({
-      secretUnlocked: () => w.secretOpen,
-      lists: () => ({ categories: [...w.vault.world.rows.values()].filter((one) => one.entityType === "category").map((one) => ({ cid: one.entityId, secret: one.fields.secret === true })) }),
-    }),
-  };
-  w.service = new AgentService(w.workspace, {
-    places: { folder: w.folder, source: w.source, server: "thread-dev", home: "C:\\Users\\synthetic" }, vault: w.vault, electron: w.electron, now: () => w.now,
-    settings: () => w.saved, saveAccess: (value) => { w.saved = { agentAccess: value }; }, host: { wire },
-  });
-  t.after(async () => { clearTimeout(w.service.timer); await w.service.pipe?.stop(); });
-  w.ask = async (action, input) => { const reply = await w.service.request(action, input === undefined ? [] : [input]); assert.equal(typeof reply.success, "boolean"); return reply; };
-  w.ok = async (action, input) => { const reply = await w.ask(action, input); assert.equal(reply.success, true, action + " " + JSON.stringify(reply.data)); return reply.data; };
-  w.no = async (code, action, input) => { const reply = await w.ask(action, input); assert.deepEqual([reply.success, reply.data.code], [false, code], action); return reply.data; };
-  w.ticket = async (purpose, connection) => { const reply = await w.ok("verify", { purpose, connection, method: "os" }); assert.equal(reply.verified, true); return reply; };
-  w.turnOn = async () => { const { ticket, newId } = await w.ticket("on"); const view = await w.ok("switch", { on: true, ticket }); assert.deepEqual([view.on, view.problem], [true, null]); return { ticket, newId }; };
-  // The view the window got last, once everything that is due was sent.
-  w.events = (topic) => sent.filter(([name]) => name === topic).map(([, id, reply]) => { assert.equal(id, null); assert.equal(reply.success, true); return reply.data; });
-  w.heard = async () => { await wait(230); return w.events("agent/state").at(-1); };
-  w.lock = () => { w.entry.unlocked = false; w.vault.lock(); w.service.locked(); };
-  w.unlock = () => { w.entry = w.workspace.active = { ...w.entry, unlocked: true }; w.vault.locked = false; w.service.rowsChanged(w.entry); };
-  w.category = (cid, secret) => w.vault.world.user(["category/createCategory", [{ cid, title: secret ? "SECRET " + cid : cid, ...(secret ? { secret: true, locked: true } : {}) }]]);
-  return w;
-}
 
 /* ------------------------------ The contract around it ------------------------------ */
 
 test("preload, main and the service name the same actions; the events are let through", () => {
   const listed = JSON.parse(read("public/electron/configures/ipc.config.js").match(/for\(const action of (\[[^\]]+\])\)s\.register\("agent\/"/)[1]);
   assert.deepEqual(listed, ACTIONS);
-  assert.deepEqual(REQUEST_TOPICS.filter((topic) => topic.startsWith("agent/")), ACTIONS.map((action) => "agent/" + action));
-  assert.deepEqual(EVENT_TOPICS.filter((topic) => topic.startsWith("agent/")).sort(), ["agent/changes", "agent/open", "agent/state"]);
+  const asking = JSON.parse(read("public/electron/configures/ipc.config.js").match(/for\(const action of (\["ask"[^\]]+\])\)s\.register\("agent\/"/)[1]);
+  assert.deepEqual(asking, ASK_ACTIONS);
+  assert.deepEqual(REQUEST_TOPICS.filter((topic) => topic.startsWith("agent/")), [...ACTIONS, ...ASK_ACTIONS].map((action) => "agent/" + action));
+  assert.deepEqual(EVENT_TOPICS.filter((topic) => topic.startsWith("agent/")).sort(), ["agent/ask", "agent/changes", "agent/state"]);
 });
 
 // The real handlers with nothing behind them but what a test puts there.
@@ -81,6 +50,22 @@ test("only the main window is answered, and a window that is gone is not", async
   w.gone = true;
   await own["agent/state"]({ sender: main }, "r3");
   assert.equal(w.sent.length, 1);
+});
+
+test("the window that asks is answered on its own topics only, and nobody else on those", async (t) => {
+  const w = setup(t), answers = [], sender = (name) => ({ send: (topic, id, reply) => answers.push([name, topic, reply.success, reply.data?.code ?? reply.data]), isDestroyed: () => false }), main = sender("main");
+  await w.turnOn();
+  w.vault.put(row({ delete: false }));
+  w.category("N", false);
+  const own = handlers({ windowService: { mainWindow: { webContents: main } }, vaultWorkspaceService: { agentService: () => w.service } });
+  for (const action of ASK_ACTIONS) await own["agent/" + action]({ sender: main }, "r1", 100);
+  assert.deepEqual(answers.splice(0), ASK_ACTIONS.map((action) => ["main", "agent/" + action, false, "IPC_FORBIDDEN"]));
+  void (await helper(w.folder)).call("delete_category", { category_id: "N" });
+  const window = await until(() => w.asked());
+  Object.assign(window.webContents, sender("asks"));
+  await own["agent/ask-size"]({ sender: window.webContents }, "r2", 100);
+  for (const action of ACTIONS) await own["agent/" + action]({ sender: window.webContents }, "r3", {});
+  assert.deepEqual(answers, [["asks", "agent/ask-size", true, true], ...ACTIONS.map((action) => ["asks", "agent/" + action, false, "IPC_FORBIDDEN"])]);
 });
 
 test("the switch is a setting of this PC that only agent/switch changes: off by default, settings/set refuses it", async (t) => {
@@ -131,12 +116,12 @@ test("installer: the helper's folder goes on a real uninstall only", () => {
 
 test("the view has exactly the fields of the contract, and only the frame of it while locked", async (t) => {
   const w = setup(t), frame = { on: false, problem: null, visible: true, server: "thread-dev", helper: path.join(w.folder, HELPER), home: "C:\\Users\\synthetic" };
-  assert.deepEqual(await w.ok("state"), { ...frame, locked: false, connections: [], requests: [] });
+  assert.deepEqual(await w.ok("state"), { ...frame, locked: false, connections: [] });
   w.vault.put(row(), row({ id: OTHER, createdAt: NOW + 1 }));
   w.vault.fullOnes.add(OTHER);
   const view = await w.ok("state");
   assert.deepEqual(view.connections, [{ ...row({ id: OTHER, createdAt: NOW + 1 }), limited: null, full: true }, { ...row(), limited: null, full: false }]);
-  const locked = { ...frame, locked: true, connections: [], requests: [] };
+  const locked = { ...frame, locked: true, connections: [] };
   w.lock();
   assert.deepEqual(await w.ok("state"), locked);
   w.unlock();
@@ -156,10 +141,10 @@ test("whatever goes wrong inside is one code, and the rest of the codes are the 
   await w.no("VAULT_LOCKED", "activity");
   await w.no("INVALID_AGENT_INPUT", "nothing");
   for (const [action, input] of [["verify", {}], ["verify", { purpose: "toString", method: "os" }], ["verify", { purpose: "on", method: "sms" }], ["switch", {}], ["switch", { on: 1 }], ["connect", { app: "cursor", ...RIGHTS }],
-    ["connect", { app: "claude", read: true }], ["update", { id: ID }], ["cut", undefined], ["cut", "../x"], ["activity", { limit: 0 }], ["activity", { limit: 501 }], ["activity", { ids: "x" }], ["activity", []], ["undo", { ids: [] }], ["undo", {}], ["answer", { id: ID, answer: "later" }]])
+    ["connect", { app: "claude", read: true }], ["update", { id: ID }], ["cut", undefined], ["cut", "../x"], ["activity", { limit: 0 }], ["activity", { limit: 501 }], ["activity", { ids: "x" }], ["activity", []], ["undo", { ids: [] }], ["undo", {}], ["answer", { id: ID, answer: "deny" }], ["ask-answer", undefined], ["ask-answer", []]])
     await w.no("INVALID_AGENT_INPUT", action, input);
   w.lock();
-  for (const [action, input] of [["verify", { purpose: "on", method: "os" }], ["switch", { on: true, ticket: "x" }], ["connect", { app: "claude", ...RIGHTS, ticket: "x" }], ["update", { id: ID, patch: { name: "x" } }], ["cut", ID], ["activity", undefined], ["undo", { ids: ["a"] }], ["clear", undefined], ["answer", { id: ID, answer: "deny" }]])
+  for (const [action, input] of [["verify", { purpose: "on", method: "os" }], ["switch", { on: true, ticket: "x" }], ["connect", { app: "claude", ...RIGHTS, ticket: "x" }], ["update", { id: ID, patch: { name: "x" } }], ["cut", ID], ["activity", undefined], ["undo", { ids: ["a"] }], ["clear", undefined], ["ask-answer", { id: ID, answer: "deny" }]])
     await w.no("VAULT_LOCKED", action, input);
 });
 
@@ -203,7 +188,7 @@ test("a check that failed gives no ticket and passes on what verifyUser says; th
   w.verdict = refusal;
   const input = { purpose: "on", method: "password", password: "synthetic password" };
   assert.deepEqual(await w.ok("verify", input), refusal);
-  assert.deepEqual(w.checks, [{ method: "password", password: "synthetic password" }]);
+  assert.deepEqual(w.checks, [{ method: "password", password: "synthetic password", reason: undefined }]);
   assert.equal(input.password, undefined);
   assert.equal(w.service.tickets.size, 0);
   // Locked while Windows asked: the answer is worth nothing any more, also when it is open again.
@@ -378,124 +363,12 @@ test("activity, undo and clear: whether secret names may go out is main's own kn
   assert.equal((await w.ok("activity")).undoable, 0);
 });
 
-/* ------------------------------ Requests for the secret categories ------------------------------ */
-
-test("a request: one per connection, answered by the user, and never seen in the AI app's answer", async (t) => {
-  const w = setup(t);
-  await w.turnOn();
-  w.category("S", true);
-  w.category("N", false);
-  w.vault.put(row(), row({ id: OTHER, name: "Codex", createdAt: NOW + 1 }));
-  const h = await helper(w.folder), other = await helper(w.folder, { id: OTHER });
-  const asks = async (one = h, reason = "to plan\nyour week") => (await one.call("request_secret_access", { reason })).data;
-  const always = await asks();
-  assert.deepEqual((await w.heard()).requests, [{ id: ID, reason: "to plan your week", at: NOW }]);
-  w.now += 1000;
-  assert.deepEqual(await asks(h, "another reason"), always);
-  assert.deepEqual(await asks(other), always);
-  assert.deepEqual((await w.ok("state")).requests.map((one) => [one.id, one.reason]), [[ID, "to plan your week"], [OTHER, "to plan your week"]], "the first of each, oldest first");
-  // Allowed: a check for just this request, and at least one category that is secret.
-  await w.no("AGENT_CHECK_NEEDED", "answer", { id: ID, answer: "allow", categories: ["S"] });
-  const { ticket } = await w.ticket("request", ID);
-  await w.no("AGENT_CHECK_NEEDED", "answer", { id: OTHER, answer: "allow", categories: ["S"], ticket });
-  await w.no("INVALID_AGENT_INPUT", "answer", { id: ID, answer: "allow", categories: ["N"], ticket });
-  await w.no("INVALID_AGENT_INPUT", "answer", { id: ID, answer: "allow", ticket });
-  const view = await w.ok("answer", { id: ID, answer: "allow", categories: ["S", "N"], ticket });
-  assert.deepEqual([view.connections.find((one) => one.id === ID).grants, view.requests.map((one) => one.id)], [["S"], [OTHER]]);
-  assert.deepEqual(w.vault.grants, [[ID, ["S"], w.now]]);
-  await w.no("AGENT_NOT_FOUND", "answer", { id: ID, answer: "deny" });
-  await w.no("AGENT_NOT_FOUND", "verify", { purpose: "request", connection: ID, method: "os" });
-  // Refused: quiet for an hour, and the AI app cannot tell.
-  await w.ok("answer", { id: OTHER, answer: "deny" });
-  w.now += 59 * 60000;
-  assert.deepEqual(await asks(other), always);
-  assert.deepEqual((await w.ok("state")).requests, []);
-  w.now += 60000;
-  await asks(other);
-  assert.equal((await w.ok("state")).requests.length, 1);
-  // Nothing to show: no answer of the user, so the next one comes through.
-  await w.ok("answer", { id: OTHER, answer: "done" });
-  await asks(other);
-  assert.equal((await w.ok("state")).requests.length, 1);
-  // Never again, until the user turns it on again.
-  assert.equal((await w.ok("answer", { id: OTHER, answer: "never" })).connections.find((one) => one.id === OTHER).ask, false);
-  w.now += 2 * 60 * 60000;
-  assert.deepEqual(await asks(other), always);
-  assert.deepEqual((await w.ok("state")).requests, []);
-  await w.ok("update", { id: OTHER, patch: { ask: true } });
-  await asks(other);
-  assert.equal((await w.ok("state")).requests.length, 1);
-  assert.deepEqual((await w.ok("update", { id: OTHER, patch: { ask: false } })).requests, [], "turned off while one waits");
-  // Without reading there is nothing to show any more; what else it may do says nothing.
-  await w.ok("update", { id: OTHER, patch: { ask: true } });
-  await asks(other);
-  assert.equal((await w.ok("update", { id: OTHER, patch: { read: true, write: true, delete: false } })).requests.length, 1);
-  assert.deepEqual((await w.ok("update", { id: OTHER, patch: { read: false, write: true, delete: false } })).requests, []);
-  await w.no("AGENT_NOT_FOUND", "answer", { id: OTHER, answer: "deny" });
-});
-
-test("a request goes with a lock, a cut or the switch; a refusal outlives a lock", async (t) => {
-  const w = setup(t);
-  await w.turnOn();
-  w.vault.put(row(), row({ id: OTHER, name: "Codex" }));
-  const h = await helper(w.folder), other = await helper(w.folder, { id: OTHER }), waiting = async () => (await w.ok("state")).requests.map((one) => one.id);
-  await h.call("request_secret_access");
-  await other.call("request_secret_access");
-  await w.ok("cut", OTHER);
-  assert.deepEqual(await waiting(), [ID]);
-  w.lock();
-  w.unlock();
-  assert.deepEqual(await waiting(), []);
-  await h.call("request_secret_access");
-  await w.ok("answer", { id: ID, answer: "deny" });
-  w.lock();
-  w.unlock();
-  await h.call("request_secret_access");
-  assert.deepEqual(await waiting(), []);
-  w.now += 61 * 60000;
-  await h.call("request_secret_access");
-  assert.deepEqual(await waiting(), [ID]);
-  assert.deepEqual((await w.ok("switch", { on: false })).requests, []);
-});
-
-test("the name in the notification has the particle the window gives it", async () => {
+test("a name in a question has the particle the window gives it", async () => {
   const { subjectParticle } = await import("data:text/javascript," + encodeURIComponent(read("src/molecules/pickers/deleteConfirm.js")));
   const letters = [..."abcdefghijklmnopqrstuvwxyzAKLRTZ0136789 가각힣)"], names = ["", "Claude Code", "Codex", "Claude Desktop", "Claude Desktop 채팅", "연결 1", "Claude Code 2", "커서 (개인 프로젝트)", "GitHub Copilot", "Gemini CLI", "새 연결 🙂"];
   for (const a of letters) for (const b of letters) for (const c of letters) names.push(a + b + c, "My " + c + b + a + ".");
   for (const name of names) assert.equal(subject(name), name + subjectParticle(name));
   assert.equal(subject("Claude Desktop"), "Claude Desktop이");
-});
-
-test("Windows tells of a request only while nobody can see the window; a click opens it", async (t) => {
-  const w = setup(t);
-  await w.turnOn();
-  w.category("S", true);
-  w.vault.put(row({ name: "회사 연결" }), row({ id: OTHER, name: "Codex" }));
-  const h = await helper(w.folder), other = await helper(w.folder, { id: OTHER });
-  await h.call("request_secret_access", { reason: "SECRET S" });
-  assert.equal(w.notes.length, 0, "the window is there and shows it");
-  await w.ok("answer", { id: ID, answer: "done" });
-  w.window.hide();
-  await h.call("request_secret_access", { reason: "SECRET S" });
-  await h.call("request_secret_access", { reason: "again" });
-  assert.deepEqual(w.notes.map((note) => [note.title, note.body, note.shown]), [["회사 연결이 비밀 카테고리를 보게 해 달라고 요청했어요", "눌러서 Thread에서 확인해 주세요.", true]]);
-  w.notes[0].emit("click");
-  assert.deepEqual([w.window.visible, w.window.focused], [true, 1]);
-  assert.deepEqual(w.events("agent/open"), [{ id: ID }]);
-  // Minimised counts as well. Answered elsewhere, the notification goes.
-  w.window.minimize();
-  await other.call("request_secret_access");
-  assert.equal(w.notes[1].title, "Codex가 비밀 카테고리를 보게 해 달라고 요청했어요");
-  await w.ok("answer", { id: OTHER, answer: "deny" });
-  assert.equal(w.notes[1].closed, true);
-  // Pressed after a lock: the window comes, and there is nothing to open in it.
-  await w.ok("answer", { id: ID, answer: "done" });
-  await h.call("request_secret_access");
-  w.lock();
-  assert.equal(w.notes[2].closed, true);
-  w.notes[2].emit("click");
-  assert.equal(w.window.minimized, false);
-  assert.equal(w.events("agent/open").length, 1);
 });
 
 /* ------------------------------ What the window hears ------------------------------ */

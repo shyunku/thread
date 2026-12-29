@@ -83,7 +83,9 @@ func newServer(thread *link, app *atomic.Pointer[client]) (*mcp.Server, error) {
 					return result(refused(sayNoConnection)), nil
 				}
 				// Main checks the arguments; an older helper must not refuse what a newer app takes.
-				return result(thread.call(ctx, request.Params.Name, changes, request.Params.Arguments)), nil
+				return askingCall(ctx, request, func(with consent) answer {
+					return thread.call(ctx, request.Params.Name, changes, request.Params.Arguments, with)
+				}), nil
 			})
 	}
 	// Clients before 2026-07-28 name themselves in initialize, later ones in every request.

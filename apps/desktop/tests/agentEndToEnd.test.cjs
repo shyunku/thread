@@ -6,7 +6,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { HELPER } = require("../public/electron/agent/agentHost");
-const { EXE, until, agent, wire } = require("./agentHostFixtures.cjs");
+const { EXE, wait, until, agent, wire } = require("./agentHostFixtures.cjs");
 const { PASSWORD, realApp, aiApp } = require("./agentAppFixtures.cjs");
 const { rng } = require("./agentWorld.cjs");
 
@@ -37,6 +37,8 @@ async function app(t, options) {
   };
   w.row = (id) => w.lists().tasks.find((task) => task.tid === id);
   w.ticket = async (purpose, connection) => (await w.ok("verify", { purpose, connection, method: "os" })).ticket;
+  // The call waits for the user, who answers in Thread's window.
+  w.answered = async (answer, call) => { const pending = call(), { id } = await until(() => w.ok("ask"), "nothing is asked"); await w.ok("ask-answer", { id, answer }); return pending; };
   // Lets the queue behind a hanging sync take in what was sent.
   w.waiting = (count) => until(() => (w.s.mutationQueue?.length ?? 0) >= count, "nothing waits");
   return w;
@@ -109,10 +111,13 @@ test("from the switch to the last of the 15 tools: each change is in the window,
   const [milk, eggs] = task.subtasks.map((one) => one.subtask_id);
   const { subtasks } = await change("update_subtasks", { task_id: shop, add: ["치즈"], change: [{ subtask_id: milk, done: true }] });
   assert.deepEqual(subtasks.map((one) => [one.title, one.done]), [["우유", true], ["달걀", undefined], ["치즈", undefined]]);
-  assert.match((await read("request_secret_access", { reason: "" })).message, /passed the request on/);
+  w.s.agentService().options.askMs = 50;
+  assert.match((await read("request_secret_access", { reason: "" })).message, /Thread asked the user, unless/);
+  await w.ok("ask-answer", { id: (await w.ok("ask")).id, answer: "deny" });
+  w.s.agentService().options.askMs = 10000;
 
   // Deleting is a right of its own, and works in the running AI app as soon as the user gives it.
-  assert.match(await ai.no("not_allowed", "delete_tasks", { task_ids: [waste] }), WHERE);
+  await w.answered("deny", () => ai.no("refused_by_user", "delete_tasks", { task_ids: [waste] }));
   await w.no("AGENT_CHECK_NEEDED", "update", { id: newId, patch: { read: true, write: true, delete: true } });
   await w.ok("update", { id: newId, patch: { read: true, write: true, delete: true }, ticket: await w.ticket("rights", newId) });
   await change("delete_subtasks", { task_id: shop, subtask_ids: [eggs] });
@@ -153,12 +158,12 @@ test("rights and the connection itself count at the moment a change is made, not
   const made = await ai.ok(...create("A")), [{ task_id: a }] = made.tasks;
   // Between two calls of the same running AI app; less needs no check.
   await update({ read: true, write: false, delete: false });
-  assert.match(await ai.no("not_allowed", ...create("B")), WHERE);
-  await ai.no("not_allowed", "undo_change", { change_id: made.change_id });
+  await w.answered("deny", () => ai.no("refused_by_user", ...create("B")));
+  await w.answered("later", () => ai.no("closed_by_user", "undo_change", { change_id: made.change_id }));
   assert.equal((await ai.ok("list_tasks")).total, 1);
   await update({ read: false, write: true, delete: false }, await w.ticket("rights", id));
-  await ai.no("not_allowed", "list_tasks");
-  await ai.no("not_allowed", "update_tasks", { tasks: [{ task_id: a, title: "B" }] });
+  await w.answered("deny", () => ai.no("refused_by_user", "list_tasks"));
+  assert.match(await ai.no("refused_often", "update_tasks", { tasks: [{ task_id: a, title: "B" }] }), WHERE);
   const [{ task_id: b }] = (await ai.ok(...create("B"))).tasks;
   await update({ read: true, write: true, delete: true }, await w.ticket("rights", id));
   await w.settle();
@@ -193,6 +198,32 @@ test("rights and the connection itself count at the moment a change is made, not
   assert.equal((await (await w.ai(again)).ok("list_tasks")).total, 1);
 });
 
+test("a call without the right: asked in the AI app's chat, or in Thread's window when that cannot be believed", real, async (t) => {
+  const w = await app(t), id = await w.connect("desktop", { read: true, write: true, delete: false }), asked = [];
+  let press = async () => { await wait(1100); return "accept"; };
+  const ai = await w.ai(id, { says: (message) => { asked.push(message); return press(message); } }), silent = await w.ai(id);
+  await w.edit("category/createCategory", { cid: "S", title: "SECRET diary", secret: true, locked: true });
+  await w.edit("task/addTask", { tid: "hidden", title: "SECRET task", categories: ["S"] });
+  for (const tid of ["a", "b", "c", "d", "e"]) await w.edit("task/addTask", { tid, title: "Task " + tid });
+  // A person said yes: this call happens and the next one is asked again.
+  await ai.ok("delete_tasks", { task_ids: ["a"] });
+  assert.deepEqual([w.titles(), w.asked()], [["SECRET task", "Task b", "Task c", "Task d", "Task e"], undefined]);
+  assert.match(asked[0], /^Thread가 물어봐요: 할 일 1개를 지울까요\?\n• Task a\n이 연결은 삭제가 꺼져 있어요\./);
+  press = async () => { await wait(1100); return "decline"; };
+  await ai.no("refused_by_user", "delete_tasks", { task_ids: ["b"] });
+  // What the AI app cannot see is not in a question, nor is it asked about.
+  await ai.no("not_found", "delete_tasks", { task_ids: ["b", "hidden"] });
+  assert.equal(asked.length, 2);
+  // Approved by a program: Thread asks by itself.
+  press = async () => "accept";
+  await w.answered("once", () => ai.ok("delete_tasks", { task_ids: ["b"] }));
+  // An AI app that cannot ask, and more than once: 계속 허용 turns the right on for both.
+  await w.answered("always", () => silent.ok("delete_tasks", { task_ids: ["c"] }));
+  await ai.ok("delete_tasks", { task_ids: ["d"] });
+  assert.deepEqual([w.titles(), asked.length, (await w.ok("state")).connections[0].delete], [["SECRET task", "Task e"], 3, true]);
+  for (const line of [...ai.heard, ...asked]) assert.doesNotMatch(line, /SECRET/);
+});
+
 test("a secret category: not there until the user allows it on request, then for this connection only, and gone at once when taken away", real, async (t) => {
   const w = await app(t), id = await w.connect(), ai = await w.ai(id), other = await w.ai(await w.connect("codex"));
   await w.edit("category/createCategory", { cid: "S", title: "SECRET diary", secret: true, locked: true });
@@ -207,21 +238,18 @@ test("a secret category: not there until the user allows it on request, then for
     for (const [tool, args] of [["get_task", { task_id: "hidden" }], ["list_tasks", { category_id: "S" }], ["update_tasks", { tasks: [{ task_id: "hidden", title: "x" }] }], ["update_tasks", { tasks: [{ task_id: "plain", add_category_ids: ["S"] }] }], ["delete_tasks", { task_ids: ["hidden"] }], ["delete_category", { category_id: "S" }]]) await one.no("not_found", tool, args);
   };
   await nothing(ai);
-  // It asks while nobody can see the window: Windows tells the user, without a word of what there is.
-  w.window.hide();
-  const answer = await ai.ok("request_secret_access", { reason: "오늘 일기를\n정리하려고요" });
-  assert.deepEqual(w.notes.map((note) => [note.title, note.shown]), [["Claude Code가 비밀 카테고리를 보게 해 달라고 요청했어요", true]]);
-  assert.doesNotMatch(JSON.stringify([answer, w.notes[0].title, w.notes[0].body]), /SECRET|diary/);
-  w.notes[0].emit("click");
-  assert.deepEqual([w.window.visible, w.told("agent/open")], [true, [{ id }]]);
-  assert.deepEqual((await w.ok("state")).requests.map((one) => [one.id, one.reason]), [[id, "오늘 일기를 정리하려고요"]]);
-  assert.deepEqual(await ai.ok("request_secret_access"), answer, "asking again says the same");
+  // It asks: Thread's window comes up, without a word of what there is, and the call waits for the user.
+  const asked = ai.ok("request_secret_access", { reason: "오늘 일기를\n정리하려고요" }), view = await until(() => w.ok("ask"));
+  assert.deepEqual([view.title, view.reason, (await until(() => w.asked())).role], ["Claude Code가 비밀 카테고리를 보게 해 달라고 요청했어요", "오늘 일기를 정리하려고요", "ask"]);
+  assert.doesNotMatch(JSON.stringify(view), /SECRET|diary/);
   await nothing(ai);
-  // The user looks at it and allows one of the two.
-  await w.no("AGENT_CHECK_NEEDED", "answer", { id, answer: "allow", categories: ["S"] });
-  await w.no("AGENT_CHECK_NEEDED", "answer", { id, answer: "allow", categories: ["S"], ticket: await w.ticket("secret", id) });
-  const view = await w.ok("answer", { id, answer: "allow", categories: ["S"], ticket: await w.ticket("request", id) });
-  assert.deepEqual([view.requests, view.connections.find((one) => one.id === id).grants], [[], ["S"]]);
+  // The user looks at it, after the check, and allows one of the two.
+  await w.no("INVALID_AGENT_INPUT", "ask-answer", { id: view.id, answer: "allow", categories: ["S"] });
+  assert.deepEqual((await w.ok("ask-answer", { id: view.id, answer: "check" })).categories.map((one) => [one.id, one.title, one.had]), [["S", "SECRET diary", false], ["S2", "SECRET other", false]]);
+  assert.deepEqual(await w.ok("ask-answer", { id: view.id, answer: "allow", categories: ["S"] }), { done: true });
+  const answer = await asked;
+  assert.doesNotMatch(JSON.stringify(answer), /SECRET|diary/);
+  assert.deepEqual([w.asked(), (await w.ok("state")).connections.find((one) => one.id === id).grants], [undefined, ["S"]]);
   assert.deepEqual((await ai.ok("list_categories")).categories, [{ category_id: "S", name: "SECRET diary", secret: true, open_tasks: 1 }], "a task that is in the other one too is not counted");
   assert.equal((await ai.ok("get_task", { task_id: "hidden" })).memo, "SECRET memo");
   await ai.no("not_found", "get_task", { task_id: "both" });
@@ -242,10 +270,12 @@ test("a secret category: not there until the user allows it on request, then for
   assert.equal((await w.ok("undo", { ids: [edited.change_id] })).changes.length, 1);
   assert.equal(w.row("hidden").title, "SECRET task");
   // The user says no: the same answer, and nothing more to see for an hour.
+  const again = ai.ok("request_secret_access");
+  await w.ok("ask-answer", { id: (await until(() => w.ok("ask"))).id, answer: "deny" });
+  assert.deepEqual(await again, answer);
+  w.s.agentService().options.askMs = 150;
   assert.deepEqual(await ai.ok("request_secret_access"), answer);
-  await w.ok("answer", { id, answer: "deny" });
-  assert.deepEqual(await ai.ok("request_secret_access"), answer);
-  assert.deepEqual((await w.ok("state")).requests, []);
+  assert.equal(w.asked(), undefined);
   for (const line of other.heard) assert.doesNotMatch(line, /SECRET/);
 });
 
@@ -262,7 +292,7 @@ test("lock, unlock, sign out, another account and back: one running AI app hears
   const locked = await waiting;
   assert.deepEqual([locked.data.error, locked.data.message], ["locked", await ai.no("locked", "list_tasks")]);
   assert.match(locked.text, /unlock Thread/);
-  assert.deepEqual(await w.ok("state"), { ...(await w.ok("state")), locked: true, connections: [], requests: [] });
+  assert.deepEqual(await w.ok("state"), { ...(await w.ok("state")), locked: true, connections: [] });
   release();
   await w.settle();
   await w.come("first");
@@ -274,7 +304,6 @@ test("lock, unlock, sign out, another account and back: one running AI app hears
   await w.signUp("second");
   await w.edit("task/addTask", { title: "of the second" });
   for (const call of [["list_tasks"], create("C"), ["request_secret_access"]]) await ai.no("unknown_connection", ...call);
-  assert.deepEqual((await w.ok("state")).requests, []);
   const theirs = await w.ai(await w.connect("codex"));
   assert.deepEqual((await theirs.ok("list_tasks")).tasks.map((task) => task.title), ["of the second"]);
   w.s.leaveAccount();
@@ -432,7 +461,7 @@ const UUID = /[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g;
 // another connection go on changing. Without it those steps are left out, and what turns secret in the
 // one account is deleted in the other. Both throw the same dice; the hidden steps have their own.
 async function play(t, seed, secret, turns) {
-  const w = await app(t), start = w.now, said = [], dice = rng(seed), apart = rng(seed + 1000), own = new Set();
+  const w = await app(t, { askMs: 20 }), start = w.now, said = [], dice = rng(seed), apart = rng(seed + 1000), own = new Set();
   const ai = await w.ai(await w.connect()), codex = await w.connect("codex"), their = await w.ai(codex, { name: "codex" });
   const pick = (roll, list) => list[roll(list.length)], some = (n, make) => [...new Set(Array.from({ length: 1 + dice(n) }, make))];
   const call = async (tool, args = {}) => {

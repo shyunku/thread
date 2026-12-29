@@ -41,17 +41,19 @@ function isTrustedEvent(event, windows, entry) {
 
 function canRequest(role, topic) {
   if (!REQUEST_TOPICS.includes(topic)) return false;
-  if (role === "main") return topic !== "update_check@continue";
+  if (role === "main") return topic !== "update_check@continue" && !topic.startsWith("agent/ask");
   if (topic === "system/subscribe") return !!role;
   if (role === "updater") return topic === "update_check@continue";
+  if (role === "ask") return topic.startsWith("agent/ask");
   return role === "popup" && ["system/close_window", "system/computer_idle_time",
     "system/inner-modal", "system/close-inner-modal"].includes(topic);
 }
 
 function canSubscribe(role, topic) {
   if (!canReceive(topic)) return false;
-  if (role === "main") return true;
+  if (role === "main") return !topic.startsWith("agent/ask");
   if (role === "updater") return UPDATE_EVENTS.includes(topic);
+  if (role === "ask") return topic.startsWith("agent/ask");
   return role === "popup" && ["__window_param__", "inner-modal", "close-inner-modal"].includes(topic);
 }
 

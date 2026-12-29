@@ -20,7 +20,7 @@ function world(t, { exe, wire: own = plainWire, ...more } = {}) {
     const note = (name) => (...args) => w.events.push([name, ...args]);
     const host = new AgentHost({
       folder: w.folder, source: w.source, vault: w.vault, whyClosed: async () => w.why, wire: own, now: () => w.now,
-      events: { used: note("used"), changed: note("changed"), limited: note("limited"), full: note("full"), asked: note("asked") }, ...more, ...options,
+      events: { used: note("used"), changed: note("changed"), limited: note("limited"), full: note("full") }, ...more, ...options,
     });
     t.after(() => host.stop());
     return host;
@@ -548,24 +548,60 @@ test("what is remembered of a connection has an end", async (t) => {
   assert.equal(lane.settled.has(first), false);
 });
 
-test("a request for the secret categories is passed on once it is allowed to ask, and always answered alike", async (t) => {
+test("nobody can be asked: a missing right is told, and a request for the secret categories has its usual answer", async (t) => {
   const w = world(t);
   await w.on();
-  const h = await w.join();
-  const first = fine(await h.call("request_secret_access", { reason: "to\nplan your week" }));
+  const h = await w.join(), first = fine(await h.call("request_secret_access", { reason: "to\nplan your week" }));
   assert.deepEqual(fine(await h.call("request_secret_access")), first);
-  assert.deepEqual(w.events.filter(([name]) => name === "asked").map(([, one, reason]) => [one.id, reason]), [[ID, "to plan your week"], [ID, ""]]);
   w.vault.put(row({ read: false, delete: false }));
   refused(await h.call("request_secret_access"), "not_allowed");
-  assert.equal(w.events.filter(([name]) => name === "asked").length, 2);
+  refused(await h.call("delete_tasks", { task_ids: ["a"] }), "not_allowed");
 });
 
-test("a request is answered before the app does anything with it, so the time to the answer tells nothing", async (t) => {
-  const order = [], w = world(t), host = w.make({ events: { asked: () => order.push("asked") } }), { send } = host;
-  host.send = function (session, message, ...rest) { send.call(this, session, message, ...rest); order.push(message.t); };
-  await host.start();
-  fine(await (await w.join()).call("request_secret_access"));
-  assert.deepEqual(order, ["result", "asked"]);
+// What is asked is in agentAsk.test.cjs; here only what the host does with it.
+test("a call that has to be asked waits beside the others, is looked at first and counts from the answer", async (t) => {
+  const asked = [], said = [], asks = { right: (one) => { asked.push(one); return new Promise((resolve) => said.push(resolve)); }, secret: async () => {}, saidNo: ({ asked: { action } }) => (action === "decline" ? "refused_by_user" : null) };
+  const w = world(t, { asks, wait: 60 });
+  await w.on();
+  w.vault.put(row({ delete: false }));
+  const h = await w.join(), ids = fine(await h.call(...create("A", "B"))).tasks.map((task) => task.task_id), remove = (...task_ids) => ["delete_tasks", { task_ids }];
+  const call = h.start(...remove(ids[0]), undefined, { chat: true, asked: { token: "f".repeat(32), action: "accept" } });
+  await until(() => asked.length);
+  assert.deepEqual([asked[0].tool, asked[0].lacks, asked[0].what, asked[0].chat, asked[0].asked], ["delete_tasks", ["delete"], { count: 1, items: [{ title: "A", due: null }] }, true, { token: "f".repeat(32), action: "accept" }]);
+  fine(await h.call(...create("C"))); // goes on meanwhile
+  refused(await h.call(...remove("nobody")), "not_found");
+  assert.equal(asked.length, 1);
+  await wait(80); // longer than a change may stand in its queue
+  let spent = 0;
+  said[0]({ pass: () => ["delete"], spent: () => { spent++; } });
+  fine(await h.answer(call));
+  assert.deepEqual([w.vault.titles().sort(), spent], [["B", "C"], 1]);
+  // The question for the chat goes out as it is, and the call has not happened.
+  const other = h.start(...remove(ids[1]), undefined, { chat: true });
+  await until(() => asked.length === 2);
+  said[1]({ ask: { token: "e".repeat(32), message: "?" } });
+  assert.deepEqual(await h.answer(other), { t: "result", id: other, ask: { token: "e".repeat(32), message: "?" } });
+  assert.equal((await h.checked(other)).state, "not_applied");
+  // Taken back while it is asked: the asker is told, and an answer that still comes does nothing.
+  const gone = h.start(...remove(ids[1]));
+  await until(() => asked.length === 3);
+  h.cancel(gone);
+  refused(await h.answer(gone), "cancelled");
+  assert.equal(asked[2].signal.aborted, true);
+  said[2]({ pass: () => ["delete"], spent: () => {} });
+  await wait(20);
+  assert.deepEqual(w.vault.titles().sort(), ["B", "C"]);
+});
+
+test("a limit that is reached is told before anybody is asked", async (t) => {
+  let asked = 0;
+  const w = world(t, { asks: { right: async () => { asked++; return { pass: () => ["delete"], spent: () => {} }; }, secret: async () => {} } });
+  await w.on();
+  const h = await w.join(), { CHANGES } = agent.limits;
+  for (let left = CHANGES; left > 0; left -= 20) fine(await h.call(...create(...Array.from({ length: 20 }, (_, i) => "t" + i))));
+  w.vault.put(row({ write: false }));
+  refused(await h.call(...create("one more")), "rate_limited");
+  assert.equal(asked, 0);
 });
 
 /* ------------------------------ The helper in the installer ------------------------------ */

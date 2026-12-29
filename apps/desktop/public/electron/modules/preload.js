@@ -95,7 +95,9 @@ const REQUEST_TOPICS = Object.freeze([
   "ai/settings", "ai/key", "ai/extract", "ai/cancel", "ai/transfer",
   // AI apps connected from outside (#117): main's agentService ACTIONS.
   "agent/state", "agent/verify", "agent/release", "agent/switch", "agent/connect", "agent/update", "agent/cut", "agent/activity",
-  "agent/undo", "agent/clear", "agent/answer",
+  "agent/undo", "agent/clear",
+  // The small window that asks for an AI app (#117.6): main's agentService ASK_ACTIONS.
+  "agent/ask", "agent/ask-answer", "agent/ask-size",
   "release-alert/get",
   "release-alert/download",
   "release-alert/install",
@@ -118,7 +120,7 @@ const EVENT_TOPICS = Object.freeze([
   "photo/state",
   "agent/state",
   "agent/changes",
-  "agent/open",
+  "agent/ask",
   "release-alert/available",
   "release-alert/open",
   "reminder/open",

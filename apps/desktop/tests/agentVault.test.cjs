@@ -406,6 +406,10 @@ test("records go after 14 days, a full connection says so, and heads read before
  const last=await add(later+2000);assert.deepEqual(a.store.entries("agent","change/",256).filter(x=>/^change\/\d+$/.test(x.id)).map(x=>[x.value.seq,x.value.id]),[[3,days[2]],[4,days[3]],[5,next],[6,other],[7,last]]);
  // 50 MB of one connection.
  assert.equal(vault.full(ID),false);const head=a.store.get("agent","change/000000000007");a.store.put("agent","change/000000000007",{...head,bytes:agent.HISTORY_BYTES-vault.used(ID)+head.bytes-100});
+ // A question to the user finds it out as well, before the change does (AgentHost.askRight).
+ const one=agent.check("create_tasks",{tasks:[{title:"One"}]});
+ assert.equal(vault.full(ID),false);assert.throws(()=>vault.preview(ID,"create_tasks",one,["write"],later+3000),refusal("history_full"));assert.equal(vault.full(ID),true);
+ vault.clear();assert.equal(vault.full(ID),false);await add(later+2500);const newest=a.store.entries("agent","change/",256).filter(x=>/^change\/\d+$/.test(x.id)).at(-1);a.store.put("agent",newest.id,{...newest.value,bytes:agent.HISTORY_BYTES-vault.used(ID)+newest.value.bytes-90});
  assert.equal(vault.full(ID),false);await assert.rejects(add(later+3000),refusal("history_full"));assert.equal(vault.full(ID),true);assert.equal(vault.full(OTHER),false);
  assert.ok(await add(later+3000,OTHER));assert.equal(vault.full(ID),true);vault.clear();assert.equal(vault.full(ID),false);assert.ok(await add(later+4000));
  assert.deepEqual(vault.connections().length,2);

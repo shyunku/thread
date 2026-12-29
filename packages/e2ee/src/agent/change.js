@@ -25,9 +25,10 @@ const WORDS = { read: "reading tasks", write: "adding and editing", delete: "del
 
 // Throws unless the user turned on everything this tool needs. Without reading, only adding is
 // possible: an edit needs to know what is there, and its answer would tell.
+const missing = (tool, connection) => toolOf(tool).needs.filter((right) => connection?.[right] !== true);
 function allow(tool, connection) {
-  const missing = toolOf(tool).needs.filter((right) => connection?.[right] !== true);
-  if (missing.length) throw fail("not_allowed", `The user has not allowed ${missing.map((m) => WORDS[m]).join(" and ")} for this connection. They can turn it on in ${PLACE}, and it works at once. Nothing was changed.`);
+  const lacks = missing(tool, connection);
+  if (lacks.length) throw fail("not_allowed", `The user has not allowed ${lacks.map((right) => WORDS[right]).join(" and ")} for this connection. They can turn it on in ${PLACE}, and it works at once. Nothing was changed.`);
 }
 
 // The next colour no category uses, of those this connection sees: skipping one would tell of a
@@ -294,4 +295,4 @@ function read(tool, input, { rows, connection, history, now }) {
   return READS[tool](visible(indexRows(rows), connection.grants), input, now);
 }
 
-module.exports = { allow, change, undo, read };
+module.exports = { allow, missing, reads, change, undo, read };

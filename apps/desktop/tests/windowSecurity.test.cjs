@@ -83,6 +83,13 @@ test("window roles cannot subscribe to auth data or issue other-window commands"
   assert.equal(policy.canSubscribe("main", "arbitrary/channel"), false);
 });
 
+test("the window that asks for an AI app has its own topics and nothing else, and nobody else has them", () => {
+  const own = (topic) => /^agent\/ask/.test(topic), roles = ["main", "popup", "updater", undefined];
+  assert.deepEqual(contract.REQUEST_TOPICS.filter((topic) => policy.canRequest("ask", topic)), ["system/subscribe", ...contract.REQUEST_TOPICS.filter(own)].sort((a, b) => contract.REQUEST_TOPICS.indexOf(a) - contract.REQUEST_TOPICS.indexOf(b)));
+  assert.deepEqual(contract.EVENT_TOPICS.filter((topic) => policy.canSubscribe("ask", topic)), ["agent/ask"]);
+  for (const role of roles) assert.ok(![...contract.REQUEST_TOPICS, ...contract.EVENT_TOPICS].filter(own).some((topic) => policy.canRequest(role, topic) || policy.canSubscribe(role, topic)), role);
+});
+
 test("renderer window options cannot override preload, sandbox, parent or URL", () => {
   assert.deepEqual(policy.rendererWindowOptions({
     width: 500, height: -1, parent: 42, preload: "/evil",

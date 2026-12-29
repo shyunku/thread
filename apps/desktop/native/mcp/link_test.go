@@ -104,21 +104,21 @@ func expectAnswer(t *testing.T, got answer, text string, failed bool) {
 func TestCallsAndThreadComingAndGoing(t *testing.T) {
 	folder := t.TempDir()
 	l := newLink(folder)
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), sayOff, true)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), sayOff, true)
 	first := startApp(t, folder, echo)
-	expectAnswer(t, l.call(t.Context(), "get_task", false, json.RawMessage(`{"task_id":"\ud55c\uae00 <a>"}`)), `get_task{"task_id":"한글 <a>"}`, false)
-	expectAnswer(t, l.call(t.Context(), "list_tasks", false, nil), `list_tasks{}`, false)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, json.RawMessage(`{"task_id":"\ud55c\uae00 <a>"}`), consent{}), `get_task{"task_id":"한글 <a>"}`, false)
+	expectAnswer(t, l.call(t.Context(), "list_tasks", false, nil, consent{}), `list_tasks{}`, false)
 	if first.pipes.Load() != 1 {
 		t.Error("two calls in a row must share a pipe, got", first.pipes.Load())
 	}
 	// Closed without removing endpoint.json (a crash), then started again with a new pipe.
 	first.listen.Close()
 	l.live.close()
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), sayOff, true)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), sayOff, true)
 	startApp(t, folder, echo)
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), `get_task{}`, false)
-	expectAnswer(t, l.call(t.Context(), "create_tasks", true, json.RawMessage(`[1]`)), sayBadArguments, true)
-	expectAnswer(t, l.call(t.Context(), "create_tasks", true, json.RawMessage(`{"a":"`+strings.Repeat("x", maxFrame)+`"}`)), sayTooLong, true)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), `get_task{}`, false)
+	expectAnswer(t, l.call(t.Context(), "create_tasks", true, json.RawMessage(`[1]`), consent{}), sayBadArguments, true)
+	expectAnswer(t, l.call(t.Context(), "create_tasks", true, json.RawMessage(`{"a":"`+strings.Repeat("x", maxFrame)+`"}`), consent{}), sayTooLong, true)
 }
 
 func TestAnswersFindTheirCalls(t *testing.T) {
@@ -141,7 +141,7 @@ func TestAnswersFindTheirCalls(t *testing.T) {
 	for i := range 20 {
 		wait.Go(func() {
 			args := fmt.Sprintf(`{"n":%d}`, i)
-			expectAnswer(t, l.call(t.Context(), "get_task", false, json.RawMessage(args)), args, false)
+			expectAnswer(t, l.call(t.Context(), "get_task", false, json.RawMessage(args), consent{}), args, false)
 		})
 	}
 	wait.Wait()
@@ -158,13 +158,13 @@ func TestIdlePipeIsLetGo(t *testing.T) {
 	})
 	l := newLink(folder)
 	l.idleWait = 60 * time.Millisecond
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), `get_task{}`, false)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), `get_task{}`, false)
 	select {
 	case <-l.live.gone:
 	case <-time.After(time.Second):
 		t.Fatal("the pipe stayed open")
 	}
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), `get_task{}`, false)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), `get_task{}`, false)
 	if app.pipes.Load() != 2 {
 		t.Error("pipes", app.pipes.Load())
 	}
@@ -202,7 +202,7 @@ func TestLostAnswers(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			folder := t.TempDir()
 			app := startApp(t, folder, lost(&test.verdict))
-			expectAnswer(t, newLink(folder).call(t.Context(), "create_tasks", test.changes, nil), test.text, test.failed)
+			expectAnswer(t, newLink(folder).call(t.Context(), "create_tasks", test.changes, nil, consent{}), test.text, test.failed)
 			if app.kinds() != test.kinds {
 				t.Errorf("Thread saw %q, want %q", app.kinds(), test.kinds)
 			}
@@ -217,7 +217,7 @@ func TestLostAnswers(t *testing.T) {
 	t.Run("Thread is gone for good", func(t *testing.T) {
 		folder := t.TempDir()
 		startApp(t, folder, func(a *fakeApp, conn net.Conn, _ frame) { a.listen.Close(); conn.Close() })
-		expectAnswer(t, newLink(folder).call(t.Context(), "create_tasks", true, nil), sayLost, true)
+		expectAnswer(t, newLink(folder).call(t.Context(), "create_tasks", true, nil, consent{}), sayLost, true)
 	})
 	t.Run("Thread starts again meanwhile", func(t *testing.T) {
 		folder := t.TempDir()
@@ -226,12 +226,12 @@ func TestLostAnswers(t *testing.T) {
 			conn.Close()
 			time.AfterFunc(150*time.Millisecond, func() { startApp(t, folder, lost(&frame{State: "applied", Text: "found in the record"})) })
 		})
-		expectAnswer(t, newLink(folder).call(t.Context(), "create_tasks", true, nil), "found in the record", false)
+		expectAnswer(t, newLink(folder).call(t.Context(), "create_tasks", true, nil, consent{}), "found in the record", false)
 	})
 	t.Run("breaks every time", func(t *testing.T) {
 		folder := t.TempDir()
 		startApp(t, folder, func(_ *fakeApp, conn net.Conn, _ frame) { conn.Close() })
-		expectAnswer(t, newLink(folder).call(t.Context(), "get_task", false, nil), sayBroken, true)
+		expectAnswer(t, newLink(folder).call(t.Context(), "get_task", false, nil, consent{}), sayBroken, true)
 	})
 }
 
@@ -245,12 +245,12 @@ func TestSlowAndCancelled(t *testing.T) {
 	app := startApp(t, folder, stops)
 	l := newLink(folder)
 	l.answerWait = 100 * time.Millisecond
-	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil), "stopped before it started", true)
+	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), "stopped before it started", true)
 
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(30*time.Millisecond, cancel)
 	begun := time.Now()
-	expectAnswer(t, l.call(ctx, "create_tasks", true, nil), sayMaybeDone, true)
+	expectAnswer(t, l.call(ctx, "create_tasks", true, nil, consent{}), sayMaybeDone, true)
 	if time.Since(begun) > 90*time.Millisecond {
 		t.Error("a call taken back by the AI app was waited for")
 	}
@@ -261,8 +261,8 @@ func TestSlowAndCancelled(t *testing.T) {
 	// Reading, and a change that was never sent.
 	ctx, cancel = context.WithCancel(t.Context())
 	time.AfterFunc(30*time.Millisecond, cancel)
-	expectAnswer(t, l.call(ctx, "get_task", false, nil), sayTakenBack, true)
-	expectAnswer(t, l.call(ctx, "create_tasks", true, nil), sayTakenBack, true)
+	expectAnswer(t, l.call(ctx, "get_task", false, nil, consent{}), sayTakenBack, true)
+	expectAnswer(t, l.call(ctx, "create_tasks", true, nil, consent{}), sayTakenBack, true)
 	if app.kinds() != "call cancel call cancel call cancel" {
 		t.Error("Thread saw", app.kinds())
 	}
@@ -270,8 +270,8 @@ func TestSlowAndCancelled(t *testing.T) {
 	startApp(t, folder, func(*fakeApp, net.Conn, frame) {}) // hangs
 	l = newLink(folder)
 	l.answerWait, l.greetWait = 50*time.Millisecond, 100*time.Millisecond
-	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil), sayMaybeLater, true)
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), saySlow, true)
+	expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), sayMaybeLater, true)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), saySlow, true)
 }
 
 // Taken back while the helper asks whether a lost change was applied: still not known.
@@ -285,7 +285,7 @@ func TestTakenBackDuringCheck(t *testing.T) {
 			cancel()
 		}
 	})
-	expectAnswer(t, newLink(folder).call(ctx, "create_tasks", true, nil), sayMaybeDone, true)
+	expectAnswer(t, newLink(folder).call(ctx, "create_tasks", true, nil, consent{}), sayMaybeDone, true)
 }
 
 // A pipe that accepts and then says nothing (Thread hangs) must not hold a call longer than the
@@ -312,11 +312,11 @@ func TestSilentPipe(t *testing.T) {
 	go l.announce()
 	var wait sync.WaitGroup
 	for range 16 {
-		wait.Go(func() { expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil), saySlow, true) })
+		wait.Go(func() { expectAnswer(t, l.call(t.Context(), "create_tasks", true, nil, consent{}), saySlow, true) })
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(100*time.Millisecond, cancel)
-	expectAnswer(t, l.call(ctx, "create_tasks", true, nil), sayTakenBack, true)
+	expectAnswer(t, l.call(ctx, "create_tasks", true, nil, consent{}), sayTakenBack, true)
 	if took := time.Since(begun); took > 300*time.Millisecond {
 		t.Error("a call taken back while connecting was held for", took)
 	}
@@ -338,8 +338,8 @@ func TestSearchOutlivesItsFirstCall(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	time.AfterFunc(30*time.Millisecond, cancel)
 	var wait sync.WaitGroup
-	wait.Go(func() { expectAnswer(t, l.call(ctx, "get_task", false, nil), sayTakenBack, true) })
+	wait.Go(func() { expectAnswer(t, l.call(ctx, "get_task", false, nil, consent{}), sayTakenBack, true) })
 	time.Sleep(10 * time.Millisecond)
-	expectAnswer(t, l.call(t.Context(), "get_task", false, nil), "get_task{}", false)
+	expectAnswer(t, l.call(t.Context(), "get_task", false, nil, consent{}), "get_task{}", false)
 	wait.Wait()
 }

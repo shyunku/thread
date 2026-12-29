@@ -1,0 +1,122 @@
+@import "styles/constants.scss";
+@import "./agent.scss";
+// The small window that asks for an AI app (#117.6, .pop in docs/designs/pc-2.8.0-agent-approval-mock.html).
+
+// The window is see-through around it: 18 px for the shadow (agentAskWindow.js MARGIN).
+html.ask-window {
+  &, body, #root { background: transparent; }
+}
+.aw-room {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 18px;
+}
+.aw {
+  &, * { box-sizing: border-box; }
+  // As high as it needs, also while the window is not yet: main sizes the window after it.
+  flex: none;
+  border: 1px solid #3a4763;
+  border-radius: 12px;
+  background: #171b24;
+  box-shadow: 0 4px 16px #000a;
+  color: var(--text);
+  font-size: 13.5px;
+  line-height: 1.5;
+  overflow: hidden;
+  user-select: none;
+}
+.aw-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 6px 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  -webkit-app-region: drag;
+  img { width: 18px; height: 18px; }
+  button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-left: auto;
+    padding: 0;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    color: var(--muted);
+    &:hover { background: var(--hover); color: var(--text); }
+  }
+}
+.aw-b {
+  padding: 4px 16px 16px;
+  > b { display: block; font-size: 15px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
+  > p { margin: 4px 0 0; color: var(--secondary); font-size: 12.5px; line-height: 1.55; text-wrap: pretty; }
+  > p.err { margin-top: 8px; color: var(--danger); font-size: 12px; }
+  > input {
+    display: block;
+    width: 100%;
+    height: 36px;
+    margin: 12px 0 0;
+    padding: 0 12px;
+    border: 1px solid #2b303b;
+    border-radius: 8px;
+    background: var(--canvas);
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    &:focus { border-color: var(--accent); }
+    &.bad { border-color: var(--danger); }
+    &::placeholder { color: var(--muted); }
+  }
+}
+.aw .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.aw-list {
+  max-height: 264px;
+  margin: 12px 0 0;
+  padding: 4px 0;
+  border-radius: 9px;
+  background: var(--surface);
+  overflow-y: auto;
+  > div { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 12px; }
+  svg { flex: none; color: var(--secondary); }
+  &.delete svg { color: #e0949a; }
+  .hid, .more, small { color: var(--muted); }
+  small { flex: none; font-size: 12px; }
+  .more { font-size: 12.5px; }
+}
+.aw-why {
+  margin: 12px 0 0;
+  padding: 9px 12px;
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--secondary);
+  font-size: 12.5px;
+  small { display: block; color: var(--muted); font-size: 11.5px; }
+  span { display: block; max-height: 132px; overflow-y: auto; overflow-wrap: anywhere; }
+  .none { color: var(--muted); }
+}
+.aw-cats {
+  max-height: 296px;
+  margin-top: 4px;
+  overflow-y: auto;
+  .settings-check { align-items: center; margin: 8px 0 0; padding: 11px 12px; }
+  .settings-check--disabled { opacity: .55; cursor: default; }
+  .settings-check__box { margin-top: 0; }
+  .settings-check__text { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+  .sh { display: grid; flex: none; }
+  small { flex: none; color: var(--muted); font-size: 12px; }
+}
+.aw-late { display: flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--muted); font-size: 12px; svg { flex: none; } }
+.aw-f {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  > span { flex: 1; }
+  > .settings-button--ghost:first-child { margin-left: -8px; }
+}

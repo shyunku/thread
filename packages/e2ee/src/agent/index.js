@@ -15,6 +15,10 @@
 //
 //   undo(id, { rows, connection: null, history, now })  the user's button, also in one transaction
 //
+// missing(tool, connection) names the rights a call lacks. When the user allows just that call (#117.6),
+// the caller hands read() and change() the connection with these rights for once; outline() is what the
+// question to the user shows. A right for once never opens a secret category.
+//
 // Rows in: `rows` is a Map of identity(row) -> row with every row the vault shows, secret ones too:
 // what ApplicationAdapter.objects() has, with the secret categories another device deleted while a
 // task was still in them (secretCategories.js), so such a task stays hidden. They are never changed in place. Pass all of them; what the
@@ -45,7 +49,8 @@
 // request: the helper's number for the call, kept in the record, so that after a cut answer main can
 // find whether it was applied (history.find((c) => c.by.id === id && c.request === number)).
 const { TOOLS, check } = require("./input");
-const { change, undo, read, allow } = require("./change");
+const { change, undo, read, allow, missing, reads } = require("./change");
+const { outline } = require("./outline");
 const { refusal, fail } = require("./errors");
 const { keepGrants } = require("./view");
 const { KEEP_DAYS, HISTORY_BYTES, bytesUsed, keyOf, toRows, fromRows, expired } = require("./record");
@@ -53,6 +58,6 @@ const { activity } = require("./activity");
 const limits = require("./limits");
 
 module.exports = {
-  TOOLS, check, allow, read, change, undo, activity, refusal, fail, keepGrants,
+  TOOLS, check, allow, missing, reads, outline, read, change, undo, activity, refusal, fail, keepGrants,
   KEEP_DAYS, HISTORY_BYTES, bytesUsed, keyOf, toRows, fromRows, expired, limits,
 };

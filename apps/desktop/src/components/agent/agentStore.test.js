@@ -2,8 +2,8 @@ import { act, renderHook } from "@testing-library/react";
 import IpcSender from "../../utils/IpcSender";
 import { openSettingsPage } from "../photo/photoStore";
 import {
-  agentAction, agentCall, agentView, loadAgentView, lockAgent, onAgentChanges, resetAgentStore, sayAgent, SAY_TIME, setAgentHome, showAgentChanges, undoChanges,
-  useAgentActivity, useAgentFocus, useAgentOpened, useAgentSaid, useAgentSeen, useAgentView,
+  agentAction, agentCall, agentView, loadAgentView, lockAgent, onAgentChanges, resetAgentStore, setAgentHome, showAgentChanges, undoChanges,
+  useAgentActivity, useAgentFocus, useAgentSeen, useAgentView,
 } from "./agentStore";
 import { change, CLAUDE, connection, installAgentMain, settle, task } from "./agentTestMain";
 
@@ -48,20 +48,19 @@ test("without an answer the view stays unloaded and can be asked for again", asy
   await expect(loadAgentView()).resolves.toMatchObject({ loaded: true });
 });
 
-test("a lock empties the view, what was said and shown, and drops the answers on their way", async () => {
-  const { result } = renderHook(() => ({ view: useAgentView(), focus: useAgentFocus(), said: useAgentSaid(), opened: useAgentOpened(), list: useAgentActivity() }));
+test("a lock empties the view, what was shown, and drops the answers on their way", async () => {
+  const { result } = renderHook(() => ({ view: useAgentView(), focus: useAgentFocus(), list: useAgentActivity() }));
   await settle();
-  act(() => { showAgentChanges(["a1"]); sayAgent("허용했어요"); });
-  await main.emit("open", { id: CLAUDE });
+  act(() => { showAgentChanges(["a1"]); });
   await settle();
   expect(openSettingsPage).toHaveBeenCalledWith("AGENT");
-  expect(result.current).toMatchObject({ focus: { ids: ["a1"] }, said: { text: "허용했어요" }, opened: CLAUDE });
+  expect(result.current).toMatchObject({ focus: { ids: ["a1"] } });
   expect(result.current.list.items[0].items[0].title).toBe("우유 사기");
   let late;
   act(() => { late = agentAction("update", { id: CLAUDE, patch: { name: "새 이름" } }); lockAgent(); });
   await act(async () => { await late; });
-  expect(result.current.view).toMatchObject({ locked: true, connections: [], requests: [] });
-  expect(result.current).toMatchObject({ focus: null, said: null, opened: null });
+  expect(result.current.view).toMatchObject({ locked: true, connections: [] });
+  expect(result.current).toMatchObject({ focus: null });
   expect(result.current.list.items).toEqual([]);
   expect(JSON.stringify(agentView())).not.toContain(CLAUDE);
   // Main says itself when it is open again.
@@ -150,20 +149,6 @@ test("changed connections and tasks load the list again a moment later, once", a
     act(() => { jest.advanceTimersByTime(200); });
     await settle();
     expect(main.called("activity")).toHaveLength(before + 1);
-  } finally { jest.useRealTimers(); }
-});
-
-test("what the app says goes after 5 s; a newer line starts again", () => {
-  jest.useFakeTimers();
-  try {
-    const { result } = renderHook(() => useAgentSaid());
-    act(() => sayAgent("하나"));
-    act(() => { jest.advanceTimersByTime(SAY_TIME - 100); });
-    act(() => sayAgent("둘", "no"));
-    act(() => { jest.advanceTimersByTime(SAY_TIME - 100); });
-    expect(result.current).toMatchObject({ text: "둘", tone: "no", seq: 2 });
-    act(() => { jest.advanceTimersByTime(200); });
-    expect(result.current).toBeNull();
   } finally { jest.useRealTimers(); }
 });
 

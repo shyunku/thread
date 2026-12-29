@@ -20,8 +20,12 @@
 //   the connection id only after the app's mac was right, so a program that took over the pipe name
 //   after a crash never sees one. min, max and v are in the mac: nobody can talk the two down.
 // After that (id = 32 hex, a new random number per call):
-//   helper > { t:"call", id, tool, args }            args is an object
-//   app    > { t:"result", id, text?, data?, error? } error:true marks a refusal or failure
+//   helper > { t:"call", id, tool, args, chat?, asked? }  args is an object
+//     chat:true says that the AI app can ask its user a question (MCP elicitation). asked is the answer
+//     to one: { token, action }, action "accept", "decline", "cancel", or "failed" when it was not shown.
+//   app    > { t:"result", id, text?, data?, error?, ask? } error:true marks a refusal or failure
+//     ask: { token, message } in place of an answer, only after chat:true: nothing was done, the helper
+//     asks the user in the AI app and sends the call again (another id) with asked.
 //     data is the JSON answer. Leave text out then: the helper gives the same JSON as text to AI apps
 //     that read only text, so it crosses the pipe (and counts against the 256 KB) once.
 //   helper > { t:"cancel", id }                      nobody waits any more; drop it if not started
@@ -148,7 +152,11 @@ function createHandshake({ secret, versions = VERSIONS, nonce = randomBytes(32).
   };
 }
 
-// One pipe from the first byte to the last. handlers: open(session), call(session, { id, tool, args }),
+// The answer to a question, as the helper brings it; anything else is no answer.
+const ACTIONS = ["accept", "decline", "cancel", "failed"];
+const answered = (value) => (plain(value) && typeof value.token === "string" && CALL_ID.test(value.token) && ACTIONS.includes(value.action) ? { token: value.token, action: value.action } : null);
+
+// One pipe from the first byte to the last. handlers: open(session), call(session, { id, tool, args, chat, asked }),
 // cancel(session, id), check(session, id), close(session); close only after open, and all but call and
 // check may be left out. session is { connection, client, helper, v, send(message), end(code) }. send
 // throws FRAME_TOO_LARGE (nothing was sent, so main can answer shorter) and does nothing once the pipe
@@ -189,7 +197,7 @@ function attach(socket, { secret, versions, handlers, handshakeMs = HANDSHAKE_MS
     if (typeof id !== "string" || !CALL_ID.test(id)) throw fault("BAD_FRAME");
     if (t !== "call") return void tell(t, id);
     if (typeof message.tool !== "string" || !TOOL_NAME.test(message.tool) || !plain(message.args)) throw fault("BAD_FRAME");
-    tell("call", { id, tool: message.tool, args: message.args });
+    tell("call", { id, tool: message.tool, args: message.args, chat: message.chat === true, asked: answered(message.asked) });
   };
   socket.on("data", (chunk) => {
     if (ending) return;

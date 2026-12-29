@@ -99,91 +99,6 @@
   small { display: block; color: var(--muted); font-size: 12px; }
 }
 
-// A request for secret categories: the dialog.
-.req-who {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  margin-bottom: 12px;
-  .settings-row__icon { width: 36px; height: 36px; flex-basis: 36px; }
-  > span:last-child { min-width: 0; }
-  b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; }
-  small { display: block; color: var(--secondary); font-size: 12.5px; }
-}
-.req-why {
-  margin: 0 0 14px;
-  padding: 10px 13px 11px;
-  border-left: 3px solid #4a5468;
-  border-radius: 0 9px 9px 0;
-  background: #11151b;
-  small { display: block; margin-bottom: 3px; color: var(--muted); font-size: 12px; }
-  span { display: block; color: var(--text); font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
-  .none { color: var(--muted); }
-}
-.req-list {
-  display: grid;
-  gap: 7px;
-  .settings-check { align-items: center; margin: 0; padding: 9px 12px; }
-  .settings-check--disabled { opacity: .55; cursor: default; }
-  .settings-check__box { margin-top: 0; }
-  .settings-check__text { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
-  .sh { display: grid; flex: none; }
-  .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
-  .c { flex: none; color: var(--muted); font-size: 12px; }
-}
-
-// The card in the corner, and the small button it folds to. Over the settings while they are open,
-// out of the way of a dialog there.
-.req-card, .req-mini {
-  position: fixed;
-  right: 20px;
-  bottom: 20px;
-  z-index: 90;
-  body:has(.modal.active) > & { z-index: 950; }
-  body:has(.modal.active .step-dialog__scrim) > & { display: none; }
-}
-.req-card {
-  box-sizing: border-box;
-  max-width: calc(100vw - 40px);
-  padding: 14px;
-  border: 1px solid #3c3656;
-  border-radius: 12px;
-  background: #1e2130;
-  box-shadow: 0 14px 36px #000a;
-  color: var(--text);
-  .h { display: flex; gap: 11px; > div { min-width: 0; } }
-  .req-i { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: #2d2744; color: #c9b0f7; }
-  b { display: block; font-size: 13.5px; font-weight: 600; line-height: 1.45; overflow-wrap: anywhere; }
-  p { margin: 3px 0 0; color: var(--secondary); font-size: 12.5px; line-height: 1.5; }
-  .f { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; > span { flex: 1; } }
-  .f > .settings-button--ghost:first-child { margin-left: -8px; }
-}
-.req-mini {
-  @include bare-button;
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 42px;
-  border: 1px solid #4a4268;
-  border-radius: 12px;
-  background: #2a2540;
-  box-shadow: 0 8px 22px #0009;
-  color: #c9b0f7;
-  &:hover { background: #342d4e; }
-  &::after {
-    content: "";
-    position: absolute;
-    top: -4px;
-    right: -4px;
-    width: 14px;
-    height: 14px;
-    box-sizing: border-box;
-    border: 2px solid var(--canvas);
-    border-radius: 50%;
-    background: var(--danger);
-  }
-}
-
 // AI apps changed something. The user's own undo notice keeps its place at the top.
 .ag-note {
   position: fixed;
@@ -246,12 +161,4 @@
     &.out { animation-name: undoNoticeFadeOut; }
   }
 }
-// The app's own short line after an answer looks like the undo notice without a button.
-.undo-notice.plain {
-  padding: 0 14px 0 12px;
-  .un-i.no { color: var(--success); }
-}
-// One under the other.
-body:has(> .undo-notice) > .ag-note,
-body:has(> .undo-notice:not(.plain)) > .undo-notice.plain { top: $top-bar-height + 44px; }
-body:has(> .undo-notice:not(.plain)):has(> .undo-notice.plain) > .ag-note { top: $top-bar-height + 84px; }
+body:has(> .undo-notice) > .ag-note { top: $top-bar-height + 44px; }

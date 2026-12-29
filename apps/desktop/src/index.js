@@ -23,6 +23,7 @@ import "styles/surfaces.scss";
 import ReleaseAlert from "./components/ReleaseAlert";
 import PatchNotes from "./components/PatchNotes";
 import SettingsModal from "./modals/Settings.modal";
+import AskWindow from "./components/agent/AskWindow";
 
 if (isDevMode()) {
   window.document.title = "Thread (Dev)";
@@ -57,10 +58,16 @@ if (settingsPreview || appPreview) {
   const { prefsFromParams, setPrefs } = require("./store/prefsSlice");
   store.dispatch(setPrefs(prefsFromParams(previewParams)));
 }
-const persistor = settingsPreview || appPreview ? null : persistStore(store);
+// The small window that asks for an AI app (#117.6) has a page of its own, without the store.
+const askPreview = process.env.NODE_ENV === "development" &&
+  window.location.hash.startsWith("#/__ask-preview");
+if (askPreview) require("./preview/askPreview").installAskPreviewIpc(require("./utils/IpcSender").default, previewParams);
+const askWindow = askPreview || window.location.hash.startsWith("#/agent-ask");
+if (askWindow) document.documentElement.classList.add("ask-window");
+const persistor = settingsPreview || appPreview || askWindow ? null : persistStore(store);
 const root = ReactDOM.createRoot(document.getElementById("root"));
 const AppPreview = appPreview ? require("./preview/appPreview").default : null;
-root.render(appPreview ? (
+root.render(askWindow ? <AskWindow /> : appPreview ? (
   <Provider store={store}>
     <AppPreview />
     {previewParams.get("patchNotes") && <PatchNotes preview={require("./preview/patchNotesPreview").patchNotesPreview(previewParams)} />}

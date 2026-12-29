@@ -74,10 +74,16 @@ module.exports = function (s) {
   // AI apps connected from outside (#117): main window only, answered to the asking window with
   // {success, data} (data: a result or {code}). The same list as agentService ACTIONS and the
   // preload's agent/* topics (tests/agentService.test.cjs).
-  for(const action of ["state","verify","release","switch","connect","update","cut","activity","undo","clear","answer"])s.register("agent/"+action,async(event,reqId,...args)=>{
+  for(const action of ["state","verify","release","switch","connect","update","cut","activity","undo","clear"])s.register("agent/"+action,async(event,reqId,...args)=>{
     const topic="agent/"+action;
     if(event.sender!==s.windowService.mainWindow?.webContents){event.sender.send(topic,reqId,{success:false,data:{code:"IPC_FORBIDDEN"}});return;}
     const reply=await s.vaultWorkspaceService.agentService().request(action,args);
+    if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
+  });
+  // The small window that asks for an AI app (#117.6), and nobody else: agentService ASK_ACTIONS.
+  for(const action of ["ask","ask-answer","ask-size"])s.register("agent/"+action,async(event,reqId,...args)=>{
+    const topic="agent/"+action,service=s.vaultWorkspaceService.agentService();
+    const reply=service.askWindow().is(event.sender)?await service.request(action,args):{success:false,data:{code:"IPC_FORBIDDEN"}};
     if(!event.sender.isDestroyed())event.sender.send(topic,reqId,reply);
   });
   for (const action of ["get", "download", "install", "update", "cancel"]) {

@@ -194,7 +194,7 @@ const IpcSender = {
   },
   // AI apps outside Thread (#117.3, main public/electron/agent/agentService.js). Every callback gets
   // {success, data}; a refusal's data is {code} (AGENT_*, VAULT_*). Most requests answer the whole
-  // view: {on, problem, locked, visible, server, helper, home, connections, requests}.
+  // view: {on, problem, locked, visible, server, helper, home, connections}.
   agent: {
     state: (callback) => sender("agent/state", callback),
     // The user check for {purpose, connection?}: input as vault.verifyUser with the purpose. The
@@ -217,8 +217,12 @@ const IpcSender = {
     // {ids, reveal?} -> {changes, skipped}; the code CHANGE_REVEALS comes with {count}.
     undo: (input, callback) => sender("agent/undo", callback, input),
     clear: (callback) => sender("agent/clear", callback),
-    // {id, answer: "allow" | "deny" | "never" | "done", categories?, ticket?}
-    answer: (input, callback) => sender("agent/answer", callback, input),
+    // Of the window that asks for an AI app (AskWindow.js), answered to nobody else: the question on
+    // the screen or null, {id, answer, password?, categories?} -> what agentAsk.js answer() says, and
+    // how high the page is.
+    ask: (callback) => sender("agent/ask", callback),
+    answerAsk: (input, callback) => sender("agent/ask-answer", callback, input),
+    askSize: (height, callback) => sender("agent/ask-size", callback, height),
     // Events; each returns a function that stops listening. onState also hears the answers of
     // state(), a refusal among them, so only a view gets through.
     onState: (callback) => {
@@ -230,10 +234,10 @@ const IpcSender = {
       const listener = IpcSender.onAll("agent/changes", ({ success, data } = {}) => success && data && callback(data));
       return () => IpcSender.off("agent/changes", listener);
     },
-    // {id}: the Windows notification of a request was pressed.
-    onOpen: (callback) => {
-      const listener = IpcSender.onAll("agent/open", ({ success, data } = {}) => success && data && callback(data));
-      return () => IpcSender.off("agent/open", listener);
+    // The question changed: ask again. Main sends no question with it.
+    onAsk: (callback) => {
+      const listener = IpcSender.onAll("agent/ask", ({ success, data } = {}) => success && data?.changed && callback());
+      return () => IpcSender.off("agent/ask", listener);
     },
   },
   // Due reminders (#91): main writes the notification text in the user's clock format.

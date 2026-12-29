@@ -13,7 +13,7 @@ class VaultWorkspaceService{
   return this.dependencies={enabled:true,baseDirectory:path.join(require("../modules/filesystem").getUserDataPath(),"e2ee"),
    environment:app.isPackaged?"production":"development",protector:require("../modules/keyProtection").createKeyProtection({app,safeStorage}),
    osAuth:require("./osAuth").createOSAuth({app,systemPreferences}),powerMonitor,
-   getWindow:()=>this.group.windowService.mainWindow,getAccount:()=>this.group.userService.getCurrent(),
+   getWindow:()=>this.group.windowService.mainWindow,openWindow:(route,properties,role)=>this.group.windowService.invokeWindow(route,properties,null,null,role),getAccount:()=>this.group.userService.getCurrent(),
    notify:data=>{const w=this.group.windowService.mainWindow;if(w&&!w.isDestroyed())w.webContents.send("vault/status",null,{success:true,data});},
    // Main's own record of the signed-in account (tokens kept by auth/registerAuthInfoSync). Without
    // a uid: of any account, for AI apps (#117) that ask before the window has named one.

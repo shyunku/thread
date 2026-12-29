@@ -1,5 +1,5 @@
 // 설정 > MCP in main (#117): the switch, the connections and what the window hears of them. The
-// window asks through agent/* (request) and gets agent/state, agent/changes and agent/open back.
+// window asks through agent/* (request) and gets agent/state and agent/changes back.
 // Rights are kept only in the vault (AgentVault, agentVault.js); the pipe is AgentHost (agentHost.js).
 //
 // What widens access needs the user: main checks it itself (workspace.verifyUser) and answers with a
@@ -7,15 +7,18 @@
 // minutes from its last use, in the vault that was open then; a lock drops them all. The window can
 // repeat an action with it as long as its dialog is open.
 //
-// A request for the secret categories (request_secret_access) waits here, in memory only. The AI app
-// always gets the same answer, so nothing here may depend on it the other way round either.
-// Nothing here is logged.
+// What an AI app may not do on its own is asked in a small window of its own (agentAsk.js,
+// agentAskWindow.js, agent/ask*), or in the AI app's chat. Nothing here is logged.
 const path = require("node:path");
 const { randomBytes } = require("node:crypto");
 const { AgentHost, HELPER } = require("./agentHost");
+const { AgentAsk } = require("./agentAsk");
+const { AgentAskWindow } = require("./agentAskWindow");
 const { oneLine } = require("@thread/e2ee/src/agent/text");
 
-const ACTIONS = ["state", "verify", "release", "switch", "connect", "update", "cut", "activity", "undo", "clear", "answer"];
+const ACTIONS = ["state", "verify", "release", "switch", "connect", "update", "cut", "activity", "undo", "clear"];
+// Of the window that asks.
+const ASK_ACTIONS = ["ask", "ask-answer", "ask-size"];
 // Codes the window may see; anything else is AGENT_FAILED.
 const CODES = new Set([
   "INVALID_AGENT_INPUT", "VAULT_LOCKED", "VAULT_BUSY", "AGENT_OFF", "AGENT_CHECK_NEEDED", "AGENT_NOT_FOUND", "AGENT_TOO_MANY",
@@ -24,10 +27,10 @@ const CODES = new Set([
 // The open vault is gone or another one, whatever the vault code calls it.
 const GONE = new Set(["VAULT_SESSION_CHANGED", "VAULT_SESSION_CLOSED", "VAULT_NOT_ENABLED", "AUTH_REQUIRED"]);
 // What a check can be for, and whether it is about one connection.
-const PURPOSES = { on: false, connect: false, rights: true, secret: true, request: true };
+const PURPOSES = { on: false, connect: false, rights: true, secret: true };
 const APPS = { claude: "Claude Code", codex: "Codex", desktop: "Claude Desktop", other: "새 연결" };
 const RIGHTS = ["read", "write", "delete"];
-const TICKET_MS = 10 * 60000, TICKETS = 20, REFUSED_MS = 60 * 60000, DAY_MS = 86400000, STATE_MS = 200;
+const TICKET_MS = 10 * 60000, TICKETS = 20, DAY_MS = 86400000, STATE_MS = 200;
 const MAX_CONNECTIONS = 20, MAX_NAME = 40, MAX_ACTIVITY = 500, ACTIVITY = 20;
 const ID = /^[A-Za-z0-9_-]{1,100}$/, TICKET = /^[0-9a-f]{32}$/;
 
@@ -79,9 +82,6 @@ class AgentService {
     this.options = options;
     this.now = options.now ?? Date.now;
     this.tickets = new Map(); // ticket -> { purpose, connection, entry, at, newId?, made? }
-    this.requests = new Map(); // connection id -> { reason, at }
-    this.refused = new Map(); // connection id -> when the user refused; outlives a lock
-    this.notes = new Map(); // connection id -> Notification: Electron drops one that nobody holds
     this.sent = null; // the last agent/state, as JSON
     this.sentAt = -Infinity;
     this.afterLock = false;
@@ -96,12 +96,12 @@ class AgentService {
   host() {
     return this.pipe ??= new AgentHost({
       ...this.options.host, now: this.now, folder: this.places().folder, source: this.places().source, vault: this.vault(), whyClosed: () => this.whyClosed(),
+      asks: this.asker(),
       events: {
         used: () => { this.tidy(); this.stateSoon(); },
         changed: ({ change, undone }) => { this.send("agent/changes", { added: undone ? [] : [change], updated: undone ? [change] : [] }); this.stateSoon(); },
         full: () => this.stateSoon(),
         limited: (until) => { this.stateSoon(); setTimeout(() => this.stateSoon(), until - this.now() + 50).unref?.(); },
-        asked: (row, reason) => this.asked(row.id, reason),
       },
     });
   }
@@ -138,13 +138,13 @@ class AgentService {
   }
   // The app ends (workspaceService saveBeforeExit), in one go.
   closing() {
-    this.dropRequests();
+    this.questions?.clear();
     this.pipe?.quit();
   }
   // The vault locked: a screen lock, by hand, signing out, another or a deleted account.
   locked() {
     this.tickets.clear();
-    this.dropRequests();
+    this.questions?.clear();
     this.pipe?.refuseWaiting("locked");
     this.afterLock = true;
     this.stateSoon();
@@ -154,6 +154,7 @@ class AgentService {
   rowsChanged(entry) {
     if (!entry || entry !== this.opened()) return;
     try { this.vault().keepGrants(); } catch { /* every read and change does it again */ }
+    try { this.questions?.rowsChanged(); } catch { /* the call itself looks again */ }
     this.tidy(entry);
     this.stateSoon();
   }
@@ -185,14 +186,13 @@ class AgentService {
     const { folder, server, home } = this.places(), on = this.on();
     const view = {
       on, problem: on ? this.pipe?.problem ?? null : null, locked: true, visible: this.seen(),
-      server, helper: path.join(folder, HELPER), home, connections: [], requests: [],
+      server, helper: path.join(folder, HELPER), home, connections: [],
     };
     if (!this.opened()) return view;
     const vault = this.vault();
     try {
       const connections = vault.connections().map((row) => ({ ...row, limited: this.pipe?.limitedUntil(row.id) ?? null, full: vault.full(row.id) }));
-      const requests = [...this.requests].map(([id, { reason, at }]) => ({ id, reason, at }));
-      return { ...view, locked: false, connections, requests };
+      return { ...view, locked: false, connections };
     } catch (error) {
       if (error?.message === "VAULT_LOCKED" || GONE.has(error?.message)) return view;
       throw error;
@@ -233,43 +233,44 @@ class AgentService {
     } catch { return false; }
   }
 
-  /* ------------------------------ Requests for the secret categories ------------------------------ */
-  // reason: cleaned and at most 200 characters long already (packages/e2ee/src/agent/input.js).
-  asked(id, reason) {
-    try {
-      const row = this.opened() && this.vault().connection(id), now = this.now();
-      if (!row || row.ask === false || this.requests.has(id)) return;
-      if (this.refused.has(id) && Math.abs(now - this.refused.get(id)) < REFUSED_MS) return;
-      this.requests.set(id, { reason: oneLine(reason), at: now });
-      this.stateSoon();
-      if (!this.seen()) this.notify(id, row.name);
-    } catch { /* the AI app is told the same either way */ }
+  /* ------------------------------ What the user is asked ------------------------------ */
+  asker() {
+    return this.questions ??= new AgentAsk(this, (ask) => { try { this.askWindow().update(!!ask); } catch { /* the AI app hears that nobody answered */ } });
   }
-  dropRequest(id) {
-    this.requests.delete(id);
-    const note = this.notes.get(id);
-    this.notes.delete(id);
-    try { note?.close?.(); } catch { /* it is gone already */ }
+  askWindow() {
+    if (this.pane) return this.pane;
+    const { screen } = this.options.electron?.() ?? require("electron");
+    return this.pane = new AgentAskWindow({
+      open: (...args) => this.runtime().openWindow(...args), screen,
+      ended: () => { const ask = this.questions?.current(); if (ask) void this.asker().answer({ id: ask.id, answer: "later" }).catch(() => {}); },
+    });
   }
-  dropRequests() { for (const id of [...this.requests.keys(), ...this.notes.keys()]) this.dropRequest(id); }
-  // Only while nobody can see the window. It says who asks, never what there is to see.
-  notify(id, name) {
-    const { Notification } = this.options.electron?.() ?? require("electron");
-    if (!Notification?.isSupported?.()) return;
-    const note = new Notification({ title: `${subject(name)} 비밀 카테고리를 보게 해 달라고 요청했어요`, body: "눌러서 Thread에서 확인해 주세요." });
-    const done = () => { if (this.notes.get(id) === note) this.notes.delete(id); };
-    this.notes.set(id, note);
-    note.on("click", () => { done(); this.open(id); });
-    note.on("close", done);
-    note.show();
+  // The window that asks: what it shows, the user's answer, and how high its page is.
+  async askRequest(action, input) {
+    if (action === "ask") return this.opened() ? this.asker().view() : null;
+    if (action === "ask-size") { this.askWindow().fit(input); return true; }
+    this.current();
+    if (!plain(input)) throw invalid();
+    return this.asker().answer(input);
   }
-  open(id) {
-    const window = this.window();
-    if (!window) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
-    if (this.requests.has(id)) this.send("agent/open", { id });
+  checkUser(asked, reason) { return this.workspace.verifyUser(asked, { window: this.askWindow().window, reason }); }
+  secretOpen() { return this.workspace.photoService().secretUnlocked(this.current()); }
+  secretCategories() {
+    return this.workspace.photoService().lists(this.current()).categories.filter((category) => category.secret === true).map((category) => ({ id: category.cid, title: category.title, color: category.color ?? null }));
+  }
+  // The user was checked in that window: more rights, or secret categories on top of those it has.
+  widen(id, rights) {
+    const row = this.known(id), next = { ...row, ...Object.fromEntries(rights.map((right) => [right, true])) };
+    this.vault().putConnection({ ...row, ...rightsOf(next) });
+    this.asker().rightsChanged(this.known(id));
+    this.stateSoon();
+  }
+  grant(id, categories) {
+    this.vault().keepGrants();
+    const row = this.known(id), chosen = this.secretOf(this.current(), categories);
+    if (!chosen.length) throw invalid();
+    this.allow(row, [...new Set([...row.grants, ...chosen])]);
+    this.stateSoon();
   }
 
   /* ------------------------------ Tickets ------------------------------ */
@@ -289,7 +290,6 @@ class AgentService {
     const { purpose, method } = input, entry = this.current(), connection = PURPOSES[purpose] ? this.known(input.connection).id : null;
     // Not worth a question to the user when it cannot be done afterwards.
     if (purpose === "connect") this.mayConnect();
-    if (purpose === "request" && !this.requests.has(connection)) throw Error("AGENT_NOT_FOUND");
     const asked = { method, password: input.password };
     input.password = undefined;
     const answer = await this.workspace.verifyUser(asked, { reason: typeof input.why === "string" ? oneLine(input.why) : undefined });
@@ -359,7 +359,8 @@ class AgentService {
       const rights = rightsOf(patch);
       if (RIGHTS.some((right) => rights[right] && !row[right])) this.need(input.ticket, ["rights"], row.id);
       vault.putConnection({ ...row, ...rights });
-      if (!rights.read) this.dropRequest(row.id); // nothing it could be shown any more
+      if (!rights.read) this.questions?.dropSecret(row.id); // nothing it could be shown any more
+      this.questions?.rightsChanged({ ...row, ...rights });
     } else if (keys === "grants") {
       const grants = this.secretOf(entry, patch.grants);
       if (grants.some((id) => !row.grants.includes(id))) this.need(input.ticket, ["secret"], row.id);
@@ -367,7 +368,7 @@ class AgentService {
     } else if (keys === "ask") {
       if (typeof patch.ask !== "boolean") throw invalid();
       vault.putConnection({ ...row, ask: patch.ask });
-      if (!patch.ask) this.dropRequest(row.id);
+      if (!patch.ask) this.questions?.dropSecret(row.id);
     } else throw invalid();
     return this.changedView();
   }
@@ -381,27 +382,7 @@ class AgentService {
     this.known(id);
     this.vault().removeConnection(id);
     this.pipe?.forget(id);
-    this.dropRequest(id);
-    this.refused.delete(id);
-    return this.changedView();
-  }
-  // The user's answer to a request. "later" is not one: the request stays, and the window hides it.
-  answer(input) {
-    if (!plain(input) || !["allow", "deny", "never", "done"].includes(input.answer)) throw invalid();
-    const entry = this.current(), vault = this.vault();
-    vault.keepGrants();
-    const row = this.known(input.id);
-    if (!this.requests.has(row.id)) throw Error("AGENT_NOT_FOUND");
-    if (input.answer === "allow") {
-      this.need(input.ticket, ["request"], row.id);
-      const chosen = this.secretOf(entry, input.categories);
-      if (!chosen.length) throw invalid();
-      this.allow(row, [...new Set([...row.grants, ...chosen])]);
-    } else if (input.answer !== "done") {
-      if (input.answer === "never") vault.putConnection({ ...row, ask: false });
-      this.refused.set(row.id, this.now());
-    }
-    this.dropRequest(row.id);
+    this.questions?.forget(id);
     return this.changedView();
   }
 
@@ -416,7 +397,7 @@ class AgentService {
     } else {
       // Off whatever else fails, also while locked.
       void this.pipe?.stop();
-      this.dropRequests();
+      this.questions?.clear();
       this.saveAccess(false);
     }
     return this.changedView();
@@ -444,10 +425,12 @@ class AgentService {
   }
 
   /* ------------------------------ IPC ------------------------------ */
-  // One agent/* request of the main window: {success, data}, data a result or {code}. Never throws.
+  // One agent/* request of the main window, or agent/ask* of the window that asks: {success, data}, data
+  // a result or {code}. Never throws.
   async request(action, args) {
     try {
-      const data = await this.dispatch(action, Array.isArray(args) ? args[0] : undefined);
+      const input = Array.isArray(args) ? args[0] : undefined;
+      const data = await (ASK_ACTIONS.includes(action) ? this.askRequest(action, input) : this.dispatch(action, input));
       return { success: true, data: data === undefined ? null : data };
     } catch (error) {
       const code = GONE.has(error?.message) ? "VAULT_LOCKED" : CODES.has(error?.message) ? error.message : "AGENT_FAILED";
@@ -466,10 +449,9 @@ class AgentService {
       case "activity": return this.activity(input);
       case "undo": return this.undo(input);
       case "clear": return this.clear();
-      case "answer": return this.answer(input);
       default: throw invalid();
     }
   }
 }
 
-module.exports = { AgentService, ACTIONS, CODES, subject };
+module.exports = { AgentService, ACTIONS, ASK_ACTIONS, CODES, subject };

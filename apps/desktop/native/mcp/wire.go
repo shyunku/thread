@@ -47,11 +47,25 @@ type frame struct {
 	ID         string          `json:"id,omitempty"`
 	Tool       string          `json:"tool,omitempty"`
 	Args       json.RawMessage `json:"args,omitempty"`
+	Chat       bool            `json:"chat,omitempty"`
+	Asked      *asked          `json:"asked,omitempty"`
+	Ask        *question       `json:"ask,omitempty"`
 	Text       string          `json:"text,omitempty"`
 	Data       json.RawMessage `json:"data,omitempty"`
 	Error      bool            `json:"error,omitempty"`
 	State      string          `json:"state,omitempty"`
 	Code       string          `json:"code,omitempty"`
+}
+
+// question is what Thread wants to know from the user before a call, and asked what they said: "accept",
+// "decline", "cancel", or "failed" when the AI app did not show it.
+type question struct {
+	Token   string `json:"token"`
+	Message string `json:"message"`
+}
+type asked struct {
+	Token  string `json:"token"`
+	Action string `json:"action"`
 }
 
 // client is the AI app as it names itself.

@@ -130,12 +130,27 @@ test("where Windows asks, its window is the only one, and it says why", async ()
   expect(behind).toHaveFocus();
   expect(fireEvent.keyDown(behind, { key: "Enter" })).toBe(false);
   fireEvent.keyDown(behind, { key: "Escape" });
+  fireEvent.mouseDown(document.querySelector(".tp-scrim")); // the second press of a double click
   expect(behind).toBeInTheDocument();
   await act(async () => answer({ verified: false, method: "os", code: "OS_AUTH_CANCELLED", osAvailable: true, passwordAvailable: true }));
   await settle();
   expect(behind).not.toBeInTheDocument();
   expect(screen.getByRole("dialog")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "켜기" })).toHaveFocus();
+});
+test("a check that is answered after the lock gives its ticket back", async () => {
+  await page({ on: false });
+  let answer;
+  main.answer.verify = ({ method }) => (method === "password" ? { verified: false, method, code: "PASSWORD_REJECTED", osAvailable: true, passwordAvailable: true } : new Promise((resolve) => { answer = resolve; }));
+  await flip(SWITCH);
+  await press("켜기");
+  act(() => lockAgent());
+  await settle();
+  expect(document.querySelector(".ag-system")).toBeNull();
+  await act(async () => answer({ verified: true, ticket: "late" }));
+  await settle();
+  expect(main.called("release")).toEqual(["late"]);
+  expect(main.called("toggle")).toEqual([]);
 });
 test("with a password the check asks in the same dialog; a wrong one says so", async () => {
   await page({ on: false, os: false });

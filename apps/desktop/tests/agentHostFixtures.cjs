@@ -66,9 +66,10 @@ async function helper(folder, { id = ID, client = { name: "claude-code", version
   send({ t: "open", mac: wire.proof(secret, "thread-agent/helper", { min: 1, max: 1, v: welcome.v, helperNonce: nonce, appNonce: welcome.nonce }), connection: id, client, helper: "1.0.0" });
   const self = {
     socket, gone, got, next, send,
-    start(tool, args = {}, call = callId()) { send({ t: "call", id: call, tool, args }); return call; },
+    // more: chat and asked, as from an AI app that can show a question.
+    start(tool, args = {}, call = callId(), more = {}) { send({ t: "call", id: call, tool, args, ...more }); return call; },
     answer: (call) => next((message) => message.t === "result" && message.id === call),
-    call: async (tool, args) => self.answer(self.start(tool, args)),
+    call: async (tool, args, more) => self.answer(self.start(tool, args, undefined, more)),
     checked: async (call) => { send({ t: "check", id: call }); return next((message) => message.t === "checked" && message.id === call); },
     cancel: (call) => send({ t: "cancel", id: call }),
     // Main has read everything sent so far: it answers in order, and a check of a new number at once.
@@ -124,13 +125,21 @@ class StandInVault {
     return fell;
   }
   mine(id) { const found = this.rows.get(id); if (!found) throw Error("AGENT_NOT_FOUND"); return found; }
-  read(id, tool, input, now) {
+  passed(id, pass) { return { ...this.mine(id), ...Object.fromEntries((pass ?? []).map((right) => [right, true])) }; }
+  read(id, tool, input, now, { pass } = {}) {
     this.open("read");
     this.log.push(["read", id, tool]);
     this.world.now = now;
-    return { reply: agent.read(tool, input, this.world.ctx(this.mine(id))).reply };
+    return { reply: agent.read(tool, input, this.world.ctx(this.passed(id, pass))).reply };
   }
-  async change(id, tool, input, { request, now, signal } = {}) {
+  preview(id, tool, input, pass, now) {
+    this.open("preview");
+    this.world.now = now;
+    const ctx = this.world.ctx(this.passed(id, pass));
+    if (!agent.reads(tool) && !pass.includes("read")) agent.change(tool, input, ctx);
+    return agent.outline(tool, input, ctx);
+  }
+  async change(id, tool, input, { request, now, signal, pass } = {}) {
     this.open("change");
     this.log.push(["change", id, tool]);
     if (this.busy) await new Promise((resolve, reject) => {
@@ -143,7 +152,7 @@ class StandInVault {
     this.open("begin");
     if (this.readOnly) throw Error("AGENT_READONLY");
     this.world.now = now;
-    const done = agent.change(tool, input, { ...this.world.ctx(this.mine(id)), request });
+    const done = agent.change(tool, input, { ...this.world.ctx(this.passed(id, pass)), request });
     this.world.save(done);
     this.fails.stored?.();
     return { reply: done.reply, change: done.record?.id ?? null };

@@ -124,8 +124,9 @@ class WindowService {
 
     window.loadURL(refinedUrl);
     window.on("ready-to-show", () => {
-      // The main window waits for its first screen (awaitFirstScreen).
-      if (role !== "main") window.show();
+      // The main window waits for its first screen (awaitFirstScreen), the one that asks for an AI app
+      // for its height (agentAskWindow.js).
+      if (role !== "main" && role !== "ask") window.show();
       if (shown) shown(window);
       // window.blur();
       // window.focus();
