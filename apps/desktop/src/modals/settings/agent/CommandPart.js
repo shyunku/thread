@@ -122,10 +122,12 @@ export default function CommandPart({ app, id, place, again = false, copied, onC
       <>
         <div className="ag-lb"><span>넣는 방법</span></div>
         <ol className="ag-steps">
-          <li>Claude Desktop에서 <b>Settings &gt; Developer &gt; Edit Config</b>를 눌러 설정 파일을 여세요.</li>
+          <li>Claude Desktop의 <b>설정 &gt; 데스크톱 앱 &gt; 확장 프로그램</b>에서 <b>관리</b>를 누르고 <b>구성 편집</b>을 누르세요. 설정 파일이 있는 폴더가 열려요.</li>
+          <li>Claude Desktop을 완전히 끄고, 골라져 있는 파일을 메모장으로 여세요.</li>
           <li>파일이 비어 있거나 {"{ }"}만 있으면 아래 내용으로 모두 바꾸세요. 다른 내용이 있으면 바꾸지 말고 맨 아래 “파일에 이미 내용이 있으면”을 보세요.</li>
-          <li>저장하고 Claude Desktop을 완전히 끈 뒤 다시 여세요.</li>
+          <li>저장하고 Claude Desktop을 다시 여세요.</li>
         </ol>
+        <p className="ag-hint">확장 프로그램이 안 보이면 <b>설정 &gt; 개발자 &gt; 구성 편집</b>을 찾아보세요. 메뉴 이름은 Claude Desktop 버전에 따라 달라요.</p>
         {head("설정 파일에 넣을 내용", "내용 복사")}
         {box}
         <Fold title="파일에 이미 내용이 있으면">
@@ -141,7 +143,6 @@ export default function CommandPart({ app, id, place, again = false, copied, onC
             <div><small>넣은 뒤</small><pre>{'{\n  "mcpServers": {\n'}<b>{`    "${place.server}": { … },`}</b>{'\n    "notes": { … }\n  }\n}'}</pre></div>
           </div>
         </Fold>
-        <p className="ag-hint">Microsoft Store에서 받은 Claude Desktop에서는 아직 확인하지 못했어요. 연결이 안 될 수 있어요.</p>
       </>
     );
   }
