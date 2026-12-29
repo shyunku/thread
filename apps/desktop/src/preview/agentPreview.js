@@ -4,7 +4,7 @@
 // press; everything can be clicked on from there.
 //
 // agent=
-//   settings   off, askon, os, pw, pwbad, empty, conns, noact, locked, left (off, the last connection cut)
+//   settings   off, askon, os, pw, pwbad, empty, conns, noact, readonly (nothing but reading), locked, left (off, the last connection cut)
 //   connecting add, copied, again, joined, addread (+ agentapp=codex|desktop|other, agentfold=1)
 //   changes    changed, later, both, noticedone, noticeresult
 //   undo       chain, result, resultlong (30 tasks), resultdel, resultsec, reveal, view, open
@@ -121,7 +121,7 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
   const blank = ["", "off", "askon", "os", "pw", "pwbad", "empty", "add", "copied", "joined", "addread"].includes(scene);
   const state = {
     on: !["", "off", "askon", "os", "pw", "pwbad", "left"].includes(scene), problem: scene === "problem" ? "AGENT_FOLDER_OPEN" : null, locked: scene === "locked", visible: true,
-    connections: blank || scene === "left" ? [] : sampleConnections(), activity: blank || scene === "noact" ? [] : sampleActivity(scene),
+    connections: blank || scene === "left" ? [] : sampleConnections(), activity: blank || scene === "noact" ? [] : sampleActivity(scene).filter((entry) => scene !== "readonly" || entry.kind === "read"),
   };
   const connection = (id) => state.connections.find((item) => item.id === id);
   if (scene === "noact") { state.connections.length = 1; Object.assign(connection(KEY), { client: null, lastUsedAt: null, grants: [] }); }
@@ -190,10 +190,10 @@ export function installAgentPreviewIpc(IpcSender, params = new URLSearchParams()
       return changed();
     },
     cut: (id) => { known(id); state.connections = state.connections.filter((item) => item.id !== id); return changed(); },
-    activity: ({ ids, limit = 20 }) => {
-      const all = ids ? state.activity.filter((entry) => ids.includes(entry.id)) : state.activity;
+    activity: ({ ids, limit = 20, changesOnly }) => {
+      const all = state.activity.filter((entry) => (ids ? ids.includes(entry.id) : !changesOnly || entry.kind !== "read"));
       const n = ids || params.get("agentrows") || limit > 20 ? limit : FIRST_PAGE + state.activity.filter((entry) => /^(live|grant)/.test(entry.id)).length;
-      return { items: all.slice(0, n).map(shown), more: Math.max(0, all.length - n), ...(ids ? {} : { undoable: all.filter((entry) => entry.state === "open" || entry.state === "locked").length }) };
+      return { items: all.slice(0, n).map(shown), more: Math.max(0, all.length - n), ...(ids ? {} : { undoable: all.filter((entry) => entry.state === "open" || entry.state === "locked").length }), ...(changesOnly ? { hidden: state.activity.length - all.length } : {}) };
     },
     undo: ({ ids, reveal }) => {
       if (scene === "reveal" && !reveal && !asked) { asked = true; throw Object.assign(Error("CHANGE_REVEALS"), { count: 2 }); }
@@ -271,7 +271,7 @@ const type = (selector, value) => async () => {
 const agent = (name) => async () => { window.__agentPreview[name](); await wait(80); };
 const menu = (item, name = "") => [press(".device-menu__more", `${name} 더 보기`), press("[role=menuitem]", item)];
 const entryOf = (id, selector) => press(`[data-entry="${id}"] ${selector}`);
-const SETTINGS = ["off", "askon", "os", "pw", "pwbad", "empty", "conns", "noact", "locked", "left", "add", "copied", "again", "joined", "addread", "chain", "result", "resultlong", "resultdel", "resultsec", "reveal", "open", "limit", "full", "problem", "menu", "rename", "rights", "secret", "secretlist", "command", "cut", "clear"];
+const SETTINGS = ["off", "askon", "os", "pw", "pwbad", "empty", "conns", "noact", "readonly", "locked", "left", "add", "copied", "again", "joined", "addread", "chain", "result", "resultlong", "resultdel", "resultsec", "reveal", "open", "limit", "full", "problem", "menu", "rename", "rights", "secret", "secretlist", "command", "cut", "clear"];
 
 export const agentSceneSettings = (scene) => SETTINGS.includes(scene);
 export async function playAgentScene(scene, params = new URLSearchParams()) {

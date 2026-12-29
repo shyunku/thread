@@ -101,6 +101,19 @@ $code-text: #dce5f3;
 }
 
 // 최근 활동.
+.ag-tools { display: flex; align-items: center; gap: 6px; }
+.ag-only {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 28px;
+  padding: 0 4px;
+  color: var(--secondary);
+  font-size: 12.5px;
+  cursor: pointer;
+  user-select: none;
+  &:hover { color: var(--text); }
+}
 .ag-acts { overflow: hidden; }
 .ag-day {
   padding: 11px 14px 5px;
@@ -137,22 +150,29 @@ $code-text: #dce5f3;
 // The name of the AI app gives way first, down to 40px.
 .ag-act__w { flex: 1 1000 auto; width: 0; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
 .ag-act__c { flex: none; width: 56px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.ag-act__r { display: flex; align-items: center; justify-content: flex-end; width: 128px; flex: none; }
-.ag-act__s { padding-right: 10px; color: var(--muted); font-size: 12.5px; white-space: nowrap; &.part { padding-right: 0; } }
+// A line that was taken back steps behind the others.
+.ag-act.past {
+  .ag-act__c, .ag-act__i, .ag-act__t, .ag-act__w { opacity: .38; }
+  .ag-act__t { text-decoration: line-through; }
+}
+.ag-act__r { display: flex; width: 28px; height: 28px; flex: none; }
 .ag-undo {
   @include bare-button;
   @include focus-ring;
+  display: grid;
+  place-items: center;
+  width: 28px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0;
   border-radius: 7px;
   color: #a9c3ff;
-  font-size: 12.5px;
-  font-weight: 600;
-  white-space: nowrap;
   &:hover { background: #6294ff24; }
   &:disabled { opacity: .45; cursor: default; }
-  &.part { margin-left: -4px; padding: 0 10px 0 8px; }
-  &.held { color: var(--muted); font-weight: 500; opacity: .55; cursor: default; &:hover { background: none; } }
+  &.part { color: #efe0a2; &:hover { background: #efe0a21f; } }
+  &.held { color: #667184; cursor: default; &:hover { background: none; } }
+  &.no { color: var(--muted); cursor: inherit; &:hover { background: none; } }
+  &.calm { opacity: 0; }
+  .ag-act__h:hover &.calm, .ag-act__h:has(:focus-visible) &.calm { opacity: 1; }
 }
 .ag-act__x {
   @include bare-button;

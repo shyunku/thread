@@ -2,6 +2,7 @@ import "../../components/agent/agent.scss";
 import "./Data.settings.scss";
 import "./Agent.settings.scss";
 import { useEffect, useRef, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
 import {
   ACTIVITY_STEP, agentAction, agentError, loadAgentView, reloadActivity, useAgentActivity, useAgentView,
 } from "../../components/agent/agentStore";
@@ -12,6 +13,7 @@ import useClock from "../../hooks/UseClock";
 import { subjectParticle } from "../../molecules/pickers";
 import { AlertIcon, LockIcon, PlugIcon } from "../../molecules/pickers/icons";
 import Toast from "../../molecules/Toast";
+import { prefsSelector, setPrefs } from "../../store/prefsSlice";
 import { formatClock } from "../../utils/timeDisplay";
 import { useTimeFormat } from "../../utils/timeFormat";
 import ActivityList from "./agent/ActivityList";
@@ -59,7 +61,8 @@ const SettingAgent = ({ modalRef }) => {
   const [limit, setLimit] = useState(ACTIVITY_STEP);
   // The list is asked for here: it also says whether there is anything to show while the switch is off,
   // and how many changes the clear question is about.
-  const activity = useAgentActivity({ limit, active: open && loaded });
+  const { agentChangesOnly: changesOnly } = useSelector(prefsSelector), dispatch = useDispatch();
+  const activity = useAgentActivity({ limit, changesOnly, active: open && loaded });
   const now = useClock((time) => Math.floor(time / 10000) * 10000);
   const timeFormat = useTimeFormat();
   const close = () => setDialog(null);
@@ -125,8 +128,8 @@ const SettingAgent = ({ modalRef }) => {
         )}
         {loaded && (on || count > 0) && <ConnectionList connections={connections} on={on} now={now} onAdd={add} onOpen={(type, id) => setDialog({ type, id })} />}
         {/* What was changed can be undone for 14 days, also after the last connection was cut and this is off. */}
-        {loaded && (on || count > 0 || activity.items.length > 0) && (
-          <ActivityList list={activity} limit={limit} onLimit={setLimit} active={open} now={now} onResult={(ids) => setDialog({ type: "result", ids })} onClear={() => setDialog({ type: "clear" })} />
+        {loaded && (on || count > 0 || activity.items.length > 0 || activity.hidden > 0) && (
+          <ActivityList list={activity} limit={limit} onLimit={setLimit} changesOnly={changesOnly} onChangesOnly={(next) => dispatch(setPrefs({ agentChangesOnly: next }))} active={open} now={now} onResult={(ids) => setDialog({ type: "result", ids })} onClear={() => setDialog({ type: "clear" })} />
         )}
       </div>
       {dialog?.type === "on" && <TurnOnDialog busy={busy} onTurnOn={turnOn} onClose={close} />}

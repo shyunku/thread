@@ -43,6 +43,39 @@ test("a [data-tip] element shows its tip after 250ms, under the element", () => 
   expect(tip()).toHaveAttribute("aria-hidden", "true");
 });
 
+test("groups of names in place of the text: they follow the element and are gone from the page after hiding", () => {
+  const groups = (name) => JSON.stringify([{ kind: "ok", head: "되돌림 1", rows: [{ text: "우유" }] }, { kind: "left", head: "그대로 둠 1", rows: [{ text: name, why: "이후 수정됨" }] }]);
+  setup(<><button data-tip="1개를 되돌리고 1개는 그대로 뒀어요" data-tip-groups={groups("빵")}>i</button><button data-tip="둘째">b</button></>);
+  const button = screen.getByText("i");
+  button.getBoundingClientRect = () => rect(100, 100, 28, 28);
+  hover(button);
+  act(() => { jest.advanceTimersByTime(TOOLTIP_DELAY); });
+  expect(tip()).toHaveClass("on", "groups");
+  expect(tip()).toHaveTextContent(/^되돌림 1우유그대로 둠 1빵이후 수정됨$/);
+  hover(screen.getByText("b"));
+  act(() => { jest.advanceTimersByTime(TOOLTIP_DELAY); });
+  expect(tip()).toHaveTextContent(/^둘째$/);
+  expect(tip()).not.toHaveClass("groups");
+  hover(button);
+  act(() => { jest.advanceTimersByTime(TOOLTIP_DELAY); });
+  act(() => hideTooltip());
+  act(() => { jest.advanceTimersByTime(TOOLTIP_FADE); });
+  expect(tip().textContent).toBe("");
+});
+
+test("a name that is hidden while the tip shows goes from it at once", async () => {
+  const groups = (text) => JSON.stringify([{ kind: "left", head: "그대로 둠 1", rows: [{ text }] }]);
+  const ui = (name) => <><TooltipLayer /><button data-tip="팁" data-tip-groups={groups(name)}>i</button></>;
+  jest.useFakeTimers();
+  const { rerender } = render(ui("병원비"));
+  hover(screen.getByText("i"));
+  act(() => { jest.advanceTimersByTime(TOOLTIP_DELAY); });
+  expect(tip()).toHaveTextContent("병원비");
+  await act(async () => { rerender(ui("비밀 할 일 1개")); });
+  expect(tip()).toHaveTextContent("비밀 할 일 1개");
+  expect(tip()).not.toHaveTextContent("병원비");
+});
+
 test("flips above when the element is near the window bottom", () => {
   setup(<button data-tip="아래쪽">x</button>);
   const button = screen.getByText("x");
@@ -145,7 +178,7 @@ test("the text leaves the page once the tip has faded, but not under the next ti
   hover(screen.getByText("빈 곳"));
   expect(tip()).toHaveTextContent("정신과 진료"); // still fading
   act(() => { jest.advanceTimersByTime(TOOLTIP_FADE); });
-  expect(tip()).toBeEmptyDOMElement();
+  expect(tip().textContent).toBe("");
   // Shown again before the time is over: that text stays.
   show("a");
   act(() => hideTooltip());

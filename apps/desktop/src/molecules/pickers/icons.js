@@ -73,6 +73,7 @@ export const PhotoIcon = ({ size = 12, ...p }) => (
 );
 export const DownloadIcon = (p) => <Svg size={15} {...p}><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14" /></Svg>;
 export const AlertIcon = (p) => <Svg size={14} strokeWidth={2} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 7.5v5.5M12 16.5v.01" /></Svg>;
+export const InfoIcon = (p) => <Svg size={14} strokeWidth={2} {...p}><circle cx="12" cy="12" r="9" /><path d="M12 11v5.2M12 7.6v.01" /></Svg>;
 export const FolderIcon = (p) => <Svg size={14} {...p}><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></Svg>;
 export const SlidersIcon = (p) => (
   <Svg size={15} {...p}><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" /><circle cx="16" cy="6" r="2" /><circle cx="10" cy="12" r="2" /><circle cx="18" cy="18" r="2" /></Svg>
@@ -115,4 +116,8 @@ export const QrIcon = (p) => (
 // Apps connected from outside (#117 mock I.plug, I.undo, I.unlock).
 export const PlugIcon = (p) => <Svg {...p}><path d="M9 2.5v5M15 2.5v5M6 7.5h12V11a6 6 0 0 1-12 0zM12 17v4.5" /></Svg>;
 export const UndoIcon = (p) => <Svg size={14} strokeWidth={2} {...p}><path d="M9 14L4 9l5-5" /><path d="M4 9h10a6 6 0 0 1 0 12h-3" /></Svg>;
+// UndoIcon with a line through it: this cannot be taken back.
+export const NoUndoIcon = (p) => (
+  <Svg size={14} strokeWidth={2} {...p}><path d="M8 13L4 9l4-4" /><path d="M4 9h9.5M19.1 11.9A6 6 0 0 1 14 21h-2" /><path d="M21.5 5.5L6.5 20.5" /></Svg>
+);
 export const UpIcon = (p) => <Svg size={14} {...p}><path d="M6 15l6-6 6 6" /></Svg>;

@@ -23,4 +23,14 @@
 
   &.up { transform: translateY(4px); }
   &.on { opacity: 1; transform: translateY(0); }
+
+  // Names in groups, each with a short reason.
+  &.groups { width: max-content; min-width: 170px; max-width: 260px; padding: 8px 11px 9px; }
+  .tip-g + .tip-g { margin-top: 7px; padding-top: 6px; border-top: 1px solid #2b3648; }
+  .tip-h { display: flex; align-items: center; gap: 6px; color: #a0aaba; font-weight: 600; line-height: 18px; &.ok { color: #70d5a0; } }
+  ul { margin: 1px 0 0; padding: 0 0 0 18px; list-style: none; }
+  li { display: flex; align-items: center; gap: 12px; line-height: 19px; }
+  .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .hid, small { color: #8792a4; }
+  small { flex: none; margin-left: auto; font-size: 11.5px; }
 }

@@ -35,11 +35,11 @@ test("년 월 일, 기간 줄여 쓰기 and the picker's own 12h / 24h (#113)", 
 
 test("list view options have defaults and accept only their own values", () => {
   const initial = fresh();
-  expect(initial).toMatchObject({ group: "date", noneTop: false, sort: "due", density: "normal", hideDone: false, groupClosed: { done: true } });
-  const next = prefsReducer(initial, setPrefs({ group: "none", noneTop: true, sort: "created", density: "compact", hideDone: true }));
+  expect(initial).toMatchObject({ group: "date", noneTop: false, sort: "due", density: "normal", hideDone: false, agentChangesOnly: false, groupClosed: { done: true } });
+  const next = prefsReducer(initial, setPrefs({ group: "none", noneTop: true, sort: "created", density: "compact", hideDone: true, agentChangesOnly: true }));
   expect(next).toMatchObject({ group: "none", noneTop: true, sort: "created", density: "compact", hideDone: true });
-  const kept = prefsReducer(next, setPrefs({ group: "category", noneTop: 1, sort: "remain", density: "tight", hideDone: "true" }));
-  expect(kept).toMatchObject({ group: "none", noneTop: true, sort: "created", density: "compact", hideDone: true });
+  const kept = prefsReducer(next, setPrefs({ group: "category", noneTop: 1, sort: "remain", density: "tight", hideDone: "true", agentChangesOnly: null }));
+  expect(kept).toMatchObject({ group: "none", noneTop: true, sort: "created", density: "compact", hideDone: true, agentChangesOnly: true });
 });
 
 test("타임라인 줄 배치 (#113): 계단 반복 by default, 빈 자리에 채우기, nothing else", () => {

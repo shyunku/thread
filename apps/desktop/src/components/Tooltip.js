@@ -1,10 +1,13 @@
-import { Children, cloneElement, isValidElement, useEffect, useRef } from "react";
-import { createPortal } from "react-dom";
+import { Children, cloneElement, isValidElement, useEffect, useRef, useState } from "react";
+import { createPortal, flushSync } from "react-dom";
+import { LockIcon, TickIcon } from "molecules/pickers/icons";
 import "./Tooltip.scss";
 
 // One shared tooltip for the whole window (#102). Any element with a non-empty `data-tip`
 // gets it: shown 250ms after the pointer rests on it or keyboard focus reaches it, under the
 // element (above it when it would cross the window bottom), kept inside the window.
+// With `data-tip-groups` as well it shows groups of short rows in place of the text, as JSON:
+// [{ kind: "ok" | "left", head, rows: [{ text, why?, hidden? }] }].
 // Mount <TooltipLayer/> once.
 export const TOOLTIP_DELAY = 250;
 const GAP = 8; // between the element and the tip
@@ -32,12 +35,31 @@ function focusVisible(el) {
   try { return el.matches(":focus-visible"); } catch { return false; }
 }
 
+function Group({ group: { kind, head, rows } }) {
+  return (
+    <div className="tip-g">
+      <div className={`tip-h ${kind}`}>{kind === "ok" ? <TickIcon size={12} strokeWidth={2.4} /> : <LockIcon size={12} />}{head}</div>
+      <ul>{rows.map((row, i) => <li key={i}><span className={row.hidden ? "hid" : "nm"}>{row.text}</span>{row.why && <small>{row.why}</small>}</li>)}</ul>
+    </div>
+  );
+}
+
 export function TooltipLayer() {
-  const tipRef = useRef(null);
+  const tipRef = useRef(null), textRef = useRef(null);
+  const [groups, setGroups] = useState(null);
 
   useEffect(() => {
-    const tip = tipRef.current;
-    let target = null, timer = 0, emptying = 0, observer = null;
+    const tip = tipRef.current, text = textRef.current;
+    let target = null, timer = 0, emptying = 0, observer = null, drawn = "";
+
+    // Only on a real change: the tip lives in body too, so rewriting it would re-trigger the observer.
+    const fill = (words = "", wanted = "") => {
+      if (text.textContent !== (wanted ? "" : words)) text.textContent = wanted ? "" : words;
+      if (wanted === drawn) return;
+      drawn = wanted;
+      tip.classList.toggle("groups", !!wanted);
+      flushSync(() => setGroups(wanted ? JSON.parse(wanted) : null));
+    };
 
     const hide = () => {
       clearTimeout(timer);
@@ -47,7 +69,7 @@ export function TooltipLayer() {
       tip.classList.remove("on");
       // The name of a secret task must not stay in the page; while the tip fades it still has its text.
       clearTimeout(emptying);
-      if (tip.textContent) emptying = setTimeout(() => { tip.textContent = ""; }, TOOLTIP_FADE);
+      if (tip.textContent) emptying = setTimeout(fill, TOOLTIP_FADE);
     };
     const place = () => {
       if (!target) return;
@@ -61,18 +83,17 @@ export function TooltipLayer() {
     const show = () => {
       if (!target?.isConnected) return hide();
       clearTimeout(emptying);
-      tip.textContent = target.dataset.tip;
+      fill(target.dataset.tip, target.dataset.tipGroups);
       place();
       tip.classList.add("on");
       // Labels that change while shown (e.g. 중요로 표시 → 중요 해제) update in place; a target that
       // is removed or re-mounted (row deleted, sync re-render, regrouping) takes the tip with it.
       observer = new MutationObserver(() => {
         if (!target?.isConnected || !target.dataset.tip) return hide();
-        // Only on a real change: the tip lives in body too, so rewriting it would re-trigger this.
-        if (tip.textContent !== target.dataset.tip) tip.textContent = target.dataset.tip;
+        fill(target.dataset.tip, target.dataset.tipGroups);
         place();
       });
-      observer.observe(target, { attributes: true, attributeFilter: ["data-tip"] });
+      observer.observe(target, { attributes: true, attributeFilter: ["data-tip", "data-tip-groups"] });
       observer.observe(document.body, { childList: true, subtree: true });
     };
     const schedule = (el) => {
@@ -131,7 +152,10 @@ export function TooltipLayer() {
   }, []);
 
   // Screen readers keep using each control's own aria-label, so the tip itself is hidden from them.
-  return createPortal(<div ref={tipRef} className="thread-tooltip" aria-hidden="true" />, document.body);
+  return createPortal(
+    <div ref={tipRef} className="thread-tooltip" aria-hidden="true"><span ref={textRef} />{groups?.map((group) => <Group key={group.kind} group={group} />)}</div>,
+    document.body,
+  );
 }
 
 // Convenience wrapper: <Tooltip label="설정"><button aria-label="설정">…</button></Tooltip>

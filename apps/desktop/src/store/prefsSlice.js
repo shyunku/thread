@@ -38,6 +38,7 @@ const initialState = Object.freeze({
   density: "normal",
   hideDone: false, // 완료한 할 일 숨기기
   timelineFlow: "stair", // 타임라인 줄 배치 (#113)
+  agentChangesOnly: false, // 설정 > MCP > 최근 활동: 수정만 표시 (#121)
   groupClosed: Object.freeze({ done: true }), // folded groups by id (utils/dateGroups DATE_GROUP_IDS)
   panelWidth: null, // dragged right panel width (PANEL_WIDTH_MIN–MAX); null follows the layout
 });
@@ -66,6 +67,7 @@ function applyPatch(state, patch) {
   if (LIST_DENSITIES.includes(patch.density)) state.density = patch.density;
   if (typeof patch.hideDone === "boolean") state.hideDone = patch.hideDone;
   if (TIMELINE_FLOWS.includes(patch.timelineFlow)) state.timelineFlow = patch.timelineFlow;
+  if (typeof patch.agentChangesOnly === "boolean") state.agentChangesOnly = patch.agentChangesOnly;
   // null (double-click on the splitter) goes back to the layout's default.
   if (patch.panelWidth === null) state.panelWidth = null;
   else if (Number.isFinite(patch.panelWidth) && patch.panelWidth >= PANEL_WIDTH_MIN && patch.panelWidth <= PANEL_WIDTH_MAX)

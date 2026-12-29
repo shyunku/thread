@@ -17,9 +17,9 @@ export function SettingsPage({ title, description, action, children }) {
   );
 }
 
-export function SettingsSection({ title, action, children }) {
+export function SettingsSection({ title, action, style, children }) {
   return (
-    <section className="settings-section">
+    <section className="settings-section" style={style}>
       {(title || action) && (
         <div className="settings-section__head">
           {title && <h3>{title}</h3>}

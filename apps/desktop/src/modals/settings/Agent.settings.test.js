@@ -1,8 +1,9 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { lockAgent, setAgentHome, showAgentChanges } from "../../components/agent/agentStore";
-import { back, CATEGORIES, change, CLAUDE, CODEX, connection, installAgentMain, NEXT, settle, task, WithStore } from "../../components/agent/agentTestMain";
+import { back, CATEGORIES, change, CLAUDE, CODEX, connection, installAgentMain, NEXT, settle, store, task, WithStore } from "../../components/agent/agentTestMain";
 import { requestUnlock } from "../../components/LockScreen";
 import Toast from "../../molecules/Toast";
+import { prefsSelector } from "../../store/prefsSlice";
 import SettingAgent from "./Agent.settings";
 
 jest.mock("../../molecules/Toast", () => ({ __esModule: true, default: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
@@ -263,8 +264,8 @@ test("the activity: one line each, by day, with the names inside", async () => {
   act(() => setAgentHome({ categories: CATEGORIES, taskMap: { t1: { dueDate: new Date(2026, 11, 29, 11) } }, secretOpen: false, openSecret }));
   await settle();
   expect([...document.querySelectorAll(".ag-day")].map((day) => day.textContent)).toEqual(["오늘", "어제"]);
-  expect(row("a1")).toHaveTextContent("방금할 일 2개를 추가했어요Claude Code되돌리기");
-  expect(row("a2")).toHaveTextContent("오후 1:30“책 반납”을 완료했어요Codex되돌리기");
+  expect(row("a1")).toHaveTextContent("방금할 일 2개를 추가했어요Claude Code");
+  expect(row("a2")).toHaveTextContent("오후 1:30“책 반납”을 완료했어요Codex");
   expect(row("r1")).toHaveTextContent("오후 12:30할 일 7개를 읽었어요 (메모 1개, 비밀 1개)Claude Code");
   await open("a1");
   expect(within(row("a1")).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["추가우유 사기내일 오전 11시", "추가빵 사기"]);
@@ -299,7 +300,7 @@ test("the last connection cut and the switch off: what was changed can still be 
   expect(screen.getByRole("switch", { name: SWITCH })).not.toBeChecked();
   expect(screen.queryByText("아직 연결한 AI 앱이 없어요")).toBeNull();
   await press("되돌리기", within(row("a2")));
-  expect(row("a2")).toHaveTextContent("되돌렸어요");
+  expect(row("a2")).toHaveClass("past");
   await press("기록 지우기");
   await press("모두 지우기");
   await settle();
@@ -309,15 +310,37 @@ test("되돌리기 in a line; the result opens when something was left", async (
   await page({ connections: two(), activity: [done, change("a1", [task("t1", "우유"), task("t3", "빵")], { at: NOW - 7200000 })] });
   await press("되돌리기", within(row("a2")));
   expect(main.called("undo")).toEqual([{ ids: ["a2"] }]);
-  expect(row("a2")).toHaveTextContent("되돌렸어요");
+  // Struck through, with no sign; who took it back is in the tooltip, for a screen reader and in the opened line.
+  expect(row("a2")).toHaveClass("past");
+  expect(within(row("a2")).queryByRole("button", { name: "되돌리기" })).toBeNull();
+  expect(row("a2").querySelector(".ag-act__t")).toHaveAttribute("data-tip", "되돌렸어요");
+  expect(within(row("a2")).getByRole("button", { name: "“책 반납”을 완료했어요, 되돌렸어요 자세히" })).toBeInTheDocument();
+  await open("a2");
+  expect(row("a2").querySelector(".why")).toHaveTextContent("되돌렸어요.");
   expect(screen.queryByRole("dialog")).toBeNull();
   main.answer.undo = () => { const entry = back(main.activity[1], { t3: { result: "kept", why: "done" } }); main.activity = [main.activity[0], entry]; return { changes: [entry], skipped: [] }; };
   await press("되돌리기", within(row("a1")));
   expect(screen.getByRole("dialog", { name: "1개를 되돌리고 1개는 그대로 뒀어요" })).toHaveTextContent("그 뒤에 완료됐어요");
   await press("확인");
-  expect(row("a1")).toHaveTextContent("일부 되돌림 ·결과");
-  await press("결과", within(row("a1")));
+  expect(row("a1")).not.toHaveClass("past");
+  const info = within(row("a1")).getByRole("button", { name: "1개를 되돌리고 1개는 그대로 뒀어요. 결과 보기" });
+  expect(JSON.parse(info.dataset.tipGroups)).toEqual([
+    { kind: "ok", head: "되돌림 1", rows: [{ text: "우유" }] }, { kind: "left", head: "그대로 둠 1", rows: [{ text: "빵", why: "이후 완료됨" }] },
+  ]);
+  fireEvent.click(info);
+  await settle();
   expect(screen.getByRole("dialog")).toBeInTheDocument();
+});
+test("what cannot be pressed has a sign with the reason, and an AI app that took its change back is named", async () => {
+  const by = { ...back(change("u1", [task("t1", "우유")], { at: NOW - 1000 })) };
+  by.undone = { ...by.undone, by: { id: CODEX, name: "Codex" } };
+  await page({ connections: two(), activity: [by, change("n1", [task("t2", "빵")], { at: NOW - 2000, state: "finished" })] });
+  expect(within(row("n1")).getByRole("img", { name: "그 뒤에 내용이 바뀌어서 되돌릴 수 없어요" })).toHaveClass("calm");
+  expect(within(row("n1")).queryByRole("button", { name: "되돌리기" })).toBeNull();
+  // Also over the name, which else shows itself.
+  for (const at of [".ag-act__t", ".ag-nm"]) expect(row("u1").querySelector(at)).toHaveAttribute("data-tip", "Codex가 되돌렸어요");
+  await open("u1");
+  expect(row("u1").querySelector(".why")).toHaveTextContent("Codex가 되돌렸어요.");
 });
 test("a change with a later one: the button points at the one to undo first", async () => {
   const later = change("b2", [task("t1", "우유")], { at: NOW - 60000 }), first = change("b1", [task("t1", "우유", { kind: "created" })], { at: NOW - 120000, state: "locked", first: ["b2"] });
@@ -330,6 +353,42 @@ test("a change with a later one: the button points at the one to undo first", as
   expect(row("b2")).toHaveClass("fresh");
   await open("b1");
   expect(row("b1")).toHaveTextContent("이 뒤 오후 2:29에 또 바뀌었어요(수정). 나중에 바뀐 것부터 되돌릴 수 있어요.");
+});
+test("an order says so in its opened line, also next to what else was done", async () => {
+  const order = { type: "order", id: "category", kind: "order", title: null };
+  const sub = (id, more) => change(id, [task("t1", "정산", { kind: "subtasks", moved: true, created: 0, changed: 0, deleted: 0, ...more })], { at: NOW - 1000 });
+  await page({ connections: two(), activity: [sub("s1", { created: 1 }), sub("s2"), change("c1", [order], { state: "finished" })] });
+  for (const id of ["s1", "s2", "c1"]) await open(id);
+  expect(row("s1")).toHaveTextContent("하위 할 일 1개를 추가했어요");
+  expect(row("s1")).toHaveTextContent("“정산”에 추가했어요. 하위 할 일 순서도 바꿨어요.");
+  expect(row("s2")).toHaveTextContent("의 하위 할 일 순서를 바꿨어요");
+  expect(row("s2")).not.toHaveTextContent("순서도");
+  expect(row("c1")).toHaveTextContent("그 뒤에 카테고리가 또 바뀌어서 되돌리지 않아요. 왼쪽 메뉴에 나오는 카테고리 순서예요.");
+});
+test("수정만 표시: the lines of reading go, before the page is cut, and the choice is kept", async () => {
+  const reads = Array.from({ length: 25 }, (_, i) => ({ kind: "read", id: `r${i}`, at: NOW - i * 1000, by: { id: CLAUDE, name: "Claude Code" }, count: 3, memos: 0, secrets: 0, more: 0, items: [] }));
+  const grant = { kind: "grant", id: "g1", at: NOW - 86400000, by: { id: CLAUDE, name: "Claude Code" }, count: 1, categories: [{ id: "health", title: null, hidden: true }] };
+  const ids = () => [...document.querySelectorAll(".ag-act")].map((line) => line.dataset.entry);
+  await page({ connections: two(), activity: [...reads, done, grant] });
+  expect(screen.getByRole("switch", { name: "수정만 표시" })).not.toBeChecked();
+  expect(ids()).toHaveLength(20);
+  expect(main.called("activity").at(-1)).toEqual({ limit: 20 });
+  await flip("수정만 표시");
+  expect(screen.getByRole("switch", { name: "수정만 표시" })).toBeChecked();
+  expect(ids()).toEqual(["a2", "g1"]);
+  expect(screen.queryByRole("button", { name: "이전 기록 더 보기" })).toBeNull();
+  expect(main.called("activity").at(-1)).toEqual({ limit: 20, changesOnly: true });
+  expect(prefsSelector(store.getState()).agentChangesOnly).toBe(true);
+  // Only reading is left: it says so, and the switch is still there, also with MCP off and no connection.
+  main.activity = reads;
+  main.view = { ...main.view, on: false, connections: [] };
+  await main.emit("state", main.view);
+  await main.emit("changes", { added: [], updated: [] });
+  await settle();
+  expect(screen.getByText("바꾼 활동이 없어요. 수정만 표시를 끄면 AI 앱이 읽은 기록이 보여요.")).toBeInTheDocument();
+  fireEvent.click(screen.getByText("수정만 표시", { selector: "label" }));
+  await settle();
+  expect(ids()).toHaveLength(20);
 });
 test("보기 of the notice: more is loaded until the change is there, open and marked", async () => {
   const many = Array.from({ length: 60 }, (_, i) => change(`m${i}`, [task(`t${i}`, `할 일 ${i}`)], { at: NOW - i * 60000 }));
