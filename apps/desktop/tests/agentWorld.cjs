@@ -4,7 +4,7 @@ const assert=require("node:assert/strict");
 require("../public/electron/e2ee/platform");
 const agent=require("@thread/e2ee/src/agent"),{command,expand,compositeTopics}=require("@thread/e2ee/src/model/entities");
 const {optimistic,identity}=require("@thread/e2ee/src/model/optimistic"),{completeRecurring}=require("@thread/e2ee/src/recurrence");
-const READS=["list_tasks","get_task","list_categories","request_secret_access"],DAY=86400000;
+const READS=["list_tasks","get_task","list_categories","request_secret_access","list_changes"],DAY=86400000;
 const clone=value=>JSON.parse(JSON.stringify(value));
 // The app shares its rows with every reader, so nothing may write into them.
 const freeze=value=>{if(value&&typeof value==="object"&&!Object.isFrozen(value)){Object.freeze(value);Object.values(value).forEach(freeze);}return value;};

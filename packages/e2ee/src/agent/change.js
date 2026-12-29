@@ -12,7 +12,10 @@ const { lines } = require("./text");
 const { schedule, dateText, taskStart } = require("./dates");
 const { record, nextSeq, bytesUsed, current, standing, entriesOf, HISTORY_BYTES } = require("./record");
 const { Names, decide, states, perform } = require("./undo");
+const { viewFor, planFor, listChanges } = require("./history");
 const { PLACE, fail, badInput, notFound, userOnly } = require("./errors");
+
+const reads = (tool) => tool === "list_changes" || Object.hasOwn(READS, tool);
 
 // The palette of the app's side bar (apps/desktop utils/categoryColors.js).
 const PALETTE = ["#6294ff", "#4fc3d9", "#44c98b", "#9ccc65", "#f2c14e", "#ff9f5a", "#f0838b", "#f06292", "#e57ad6", "#b58cff", "#8a93a3"];
@@ -168,7 +171,7 @@ function known(tool, input, seen) {
 // when nothing changed, else the record to store. Throws what refusal() answers.
 function change(tool, input, ctx) {
   allow(tool, ctx.connection);
-  if (READS[tool]) throw fail("unknown_tool", "This tool changes nothing.");
+  if (reads(tool)) throw fail("unknown_tool", "This tool changes nothing.");
   if (tool === "undo_change") return undoForAgent(input.change_id, ctx);
   const { rows, connection, now, accountId, newId = v4 } = ctx, history = ctx.history ?? [];
   const all = indexRows(rows), seen = visible(all, connection.grants), next = new Map(rows), rounds = [];
@@ -242,34 +245,12 @@ function undo(changeId, ctx) {
 }
 
 // The same for the AI app that made the change. Everything it is told is worked out from the rows
-// and records it may see, as if the rest did not exist: a task that turned secret counts as gone,
-// and a change another connection made to a secret task locks nothing here.
+// and records it may see, as if the rest did not exist (history.js).
 function undoForAgent(changeId, ctx) {
-  const { connection, now } = ctx, history = current(ctx.history, now);
-  const names = new Names(history), all = indexRows(ctx.rows), seen = visible(all, connection.grants);
-  const mayKnow = (part) => part.secret.every((cid) => seen.categories.has(names.now(cid)));
-  const shown = history.map((c) => ({ ...c, parts: c.parts.filter(mayKnow) }));
+  const { connection, now } = ctx, view = viewFor(ctx), { history, names, all, seen, mayKnow, shown } = view;
   const change = shown.find((c) => c.id === changeId && c.by.id === connection.id);
   if (!change) throw fail("not_found", "There is no such change of this connection from the last 14 days. Nothing was changed.");
-  // The same words whether it was taken back or overwritten: which of the two it is can depend on
-  // tasks that turned secret.
-  const nothing = () => fail("nothing_left", "There is nothing left of this change to take back. Nothing was changed.");
-  if (change.undone) throw nothing();
-  const { state, first, by } = states(shown, seen, names).get(changeId);
-  if (state === "locked") {
-    const own = by.size === 1 && by.has(connection.id);
-    throw own
-      ? fail("locked", `A later change of yours touches the same thing. Take back ${first[0].id} first. Nothing was changed.`, { undo_first: first[0].id })
-      : fail("locked", "It was changed again later, so it cannot be taken back from here. The user can do that in Thread. Nothing was changed.");
-  }
-  if (state === "finished") throw nothing();
-  const plan = decide(seen, change, names), restored = new Set(plan.acts.filter((a) => a.act === "restore").map(({ e }) => `${e.type}:${e.id}`));
-  // A category it had is gone, or is secret now: the task would come back in plain sight.
-  if (plan.left.some(({ e }) => e.type === "taskCategory" && e.kind === "deleted" && restored.has("task:" + e.parent)))
-    throw userOnly("A category that a deleted task had is not available any more, so the task cannot come back from here.");
-  const secret = (cid) => isSecret(seen.categories.get(names.now(cid)));
-  if (plan.acts.some(({ e, act }) => act !== "restore" && (e.type === "category" || e.type === "taskCategory") && secret(e.id)))
-    throw userOnly("Taking this back would change a secret category or take one off a task.");
+  const plan = planFor(change, states(shown, seen, names).get(changeId), view, connection), { restored } = plan;
   // Tasks this connection cannot see get a category back, or lose one it made, without a word:
   // leaving them out would show in its next list. The user is told (activity.js).
   const real = history.find((c) => c.id === changeId), unseen = (tid) => all.tasks.has(tid) && !seen.tasks.has(tid);
@@ -277,7 +258,7 @@ function undoForAgent(changeId, ctx) {
   const off = plan.acts.filter(({ e, act }) => act === "remove" && e.type === "category").flatMap(({ e }) => all.uses.get(names.now(e.id)) ?? [])
     .filter((r) => unseen(r.parentId)).map((r) => ({ type: "taskCategory", id: r.entityId, parent: r.parentId }));
   const acts = [...plan.acts, ...[...quiet].map((e) => ({ e, act: "restore" })), ...off.map((e) => ({ e, act: "remove" }))];
-  const done = doUndo(acts, change, ctx, names), idNow = (part) => done.names.now(part.id), after = indexRows(done.rows), view = visible(after, connection.grants);
+  const done = doUndo(acts, change, ctx, names), idNow = (part) => done.names.now(part.id), after = indexRows(done.rows), then = visible(after, connection.grants);
   // The rest of the record, for the user: what this connection could not see still stands, as far as
   // it can be taken back, and is no part of the result.
   const did = new Set(acts.map(({ e }) => e)), map = (index, type) => (type === "task" ? index.tasks : index.categories);
@@ -292,8 +273,8 @@ function undoForAgent(changeId, ctx) {
   const was = new Map(done.alias.map(([a, b]) => [b, a]));
   // What did not come back first, then categories. An id it has not seen is not told: a task that
   // turned secret can have a new one by now.
-  const known = (part) => [view, seen].some((index) => map(index, part.type).has(idNow(part)));
-  const told = resultOf(change, plan, (part) => (known(part) ? idNow(part) : part.id)), order = (r) => (r.result !== "back" ? 0 : r.type === "category" ? 1 : 2);
+  const met = (part) => [then, seen].some((index) => map(index, part.type).has(idNow(part)));
+  const told = resultOf(change, plan, (part) => (met(part) ? idNow(part) : part.id)), order = (r) => (r.result !== "back" ? 0 : r.type === "category" ? 1 : 2);
   const items = [...told].sort((a, b) => order(a) - order(b)).slice(0, ITEMS).map(({ type, id, ...rest }) => ({ [type + "_id"]: id, ...(was.has(id) ? { [`old_${type}_id`]: was.get(id) } : {}), ...rest }));
   return {
     reply: {
@@ -305,11 +286,12 @@ function undoForAgent(changeId, ctx) {
 }
 
 // A read tool's answer, with the tasks and memos it showed for the day's record of reading.
-function read(tool, input, { rows, connection, now }) {
+// history is only for list_changes.
+function read(tool, input, { rows, connection, history, now }) {
   allow(tool, connection);
-  if (!READS[tool]) throw fail("unknown_tool", "This tool does not read.");
-  const view = visible(indexRows(rows), connection.grants);
-  return READS[tool](view, input, now);
+  if (!reads(tool)) throw fail("unknown_tool", "This tool does not read.");
+  if (tool === "list_changes") return listChanges(input, { rows, connection, history, now });
+  return READS[tool](visible(indexRows(rows), connection.grants), input, now);
 }
 
 module.exports = { allow, change, undo, read };

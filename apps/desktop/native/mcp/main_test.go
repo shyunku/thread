@@ -24,7 +24,7 @@ func TestToolList(t *testing.T) {
 		t.Fatal("tools.json here is an old copy: run scripts/build-agent-helper.ps1")
 	}
 	list, err := loadTools()
-	if err != nil || len(list.Tools) != 14 {
+	if err != nil || len(list.Tools) != 15 {
 		t.Fatal(len(list.Tools), err)
 	}
 	for _, tool := range list.Tools {
@@ -61,7 +61,7 @@ func TestExe(t *testing.T) {
 		}
 		defer session.Close()
 		tools, err := session.ListTools(t.Context(), nil)
-		if err != nil || len(tools.Tools) != 14 {
+		if err != nil || len(tools.Tools) != 15 {
 			t.Fatal(tools, err)
 		}
 		got, err := session.CallTool(t.Context(), &mcp.CallToolParams{Name: "list_tasks"})

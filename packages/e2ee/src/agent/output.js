@@ -20,6 +20,8 @@ function remindOf(f) {
   const choice = (v) => (v === "on" || v === "off" ? v : "default"), end = choice(f.alert_end);
   return taskStart(f) === null || choice(f.alert_start) === end ? end : "mixed";
 }
+// The user's clock, for "today" and "an hour ago".
+const clock = (now) => ({ today: dateText(now), weekday: weekday(now), time: timeText(now), time_zone: zone() });
 const REPEATS = ["day", "week", "month", "year"];
 function fieldsOf(view, row, title) {
   const f = row.fields, remind = remindOf(f), categories = view.categoriesOf(row.entityId).map((c) => c.entityId);
@@ -129,7 +131,7 @@ function listTasks(view, input, now) {
   const used = new Set(page.flatMap((row) => view.categoriesOf(row.entityId))), next = start + page.length;
   return {
     reply: {
-      today: dateText(now), weekday: weekday(now), time: timeText(now), time_zone: zone(), total: found.length,
+      ...clock(now), total: found.length,
       tasks: page.map((row) => line(view, row)),
       ...(used.size ? { categories: Object.fromEntries([...used].sort(byAge).map((c) => [c.entityId, cut(oneLine(c.fields.title), LINE)])) } : {}),
       ...(next < found.length && page.length ? { next_cursor: cursorAfter(page[page.length - 1], mark) } : {}),
@@ -170,4 +172,4 @@ const requestSecret = () => ({
 });
 
 const READS = { list_tasks: listTasks, get_task: getTask, list_categories: listCategories, request_secret_access: requestSecret };
-module.exports = { READS, MEMO_OUT, line, subtasksOut, categoryOf };
+module.exports = { READS, MEMO_OUT, LINE, line, subtasksOut, categoryOf, when, clock };

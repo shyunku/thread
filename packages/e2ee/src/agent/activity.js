@@ -71,4 +71,4 @@ function activity(history, rows, { now, secretOpen = false, limit = SHOWN } = {}
   });
 }
 
-module.exports = { activity };
+module.exports = { activity, kindOf };

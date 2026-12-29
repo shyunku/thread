@@ -124,8 +124,8 @@ function historyIn(store, state, heads = headsIn(store, state)) {
   if (small(heads)) return withParts(heads, state, false, (head) => ({ parts: partsOf(store, state, head), bytes: head.bytes }));
   return heads.map((head) => ({ ...head, parts: partsOf(store, state, head) }));
 }
-// For the activity list, which is asked for after every edit of the user while it shows and only
-// compares texts, except titles: { history, rows }, of a large history with digests in both, so that it
+// For the activity list, which is asked for after every edit of the user while it shows, and for the
+// list an AI app gets of its own changes. Both only compare texts, except titles: { history, rows }, of a large history with digests in both, so that it
 // is not read again each time.
 function historyToShow(store, state, rows) {
   const heads = headsIn(store, state);
@@ -488,7 +488,8 @@ class AgentVault {
   read(id, tool, input, now) {
     return this.#use((store, state, adapter) => {
       const rows = new Map([...rowMap(adapter), ...lateSecrets(adapter)]), connection = connectionOn(store, state, id, rows);
-      const { reply, seen } = agent.read(tool, input, { rows, connection, now });
+      const shown = tool === "list_changes" ? historyToShow(store, state, rows) : { rows };
+      const { reply, seen } = agent.read(tool, input, { ...shown, connection, now });
       if (seen.tasks.length) noteRead(store, connection, seen, rows, now);
       return { reply };
     });

@@ -8,7 +8,7 @@
 //   try {
 //     const input = check(tool, args);             // no data needed; the same words for everyone
 //     // reading
-//     const { reply, seen } = read(tool, input, { rows, connection, now });
+//     const { reply, seen } = read(tool, input, { rows, connection, history, now });
 //     // changing: everything below in ONE store transaction, after waiting for the vault
 //     const { reply, rows: next, record } = change(tool, input, { rows, connection, history, accountId, now, request });
 //   } catch (error) { reply = refusal(error); }    // the transaction has rolled back
@@ -33,8 +33,8 @@
 // it was cut meanwhile. Keep grants with keepGrants(grants, rows) whenever the visible rows change
 // (after each local change and each sync): a category that was normal in between must be allowed again.
 //
-// history: the records as fromRows() gives them, for all connections. Only undo_change, undo() and
-// activity() read their parts; for the other tools the heads are enough. After change() add the
+// history: the records as fromRows() gives them, for all connections. Only list_changes, undo_change,
+// undo() and activity() read their parts; for the other tools the heads are enough. After change() add the
 // record; after an undo put the returned record in place of the old one and store only its head
 // (toRows(record)[0]): the parts never change. Drop expired(history, now) with their rows (every key
 // that starts with keyOf(record)), at the start and once a day.

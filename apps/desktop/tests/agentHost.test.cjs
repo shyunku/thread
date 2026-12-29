@@ -611,7 +611,7 @@ test("the real helper: an AI app reads and changes through it, and hears about l
   const ai = await aiApp(w.closing, file, ID).begin();
   await until(() => w.vault.rows.get(ID).client);
   assert.deepEqual(w.vault.rows.get(ID).client, { name: "synthetic-ai", version: "9.9" }, "known before any call");
-  assert.equal((await ai.tools()).length, 14);
+  assert.equal((await ai.tools()).length, 15);
   const made = await ai.call("create_tasks", { tasks: [{ title: "장보기 🛒", due_date: "2026-12-31" }] });
   assert.equal(made.failed, false, made.text);
   assert.equal(made.data.tasks[0].title, "장보기 🛒");

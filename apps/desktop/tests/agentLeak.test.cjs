@@ -39,7 +39,7 @@ function randomCall(rnd,B,sent){
  const make={
   list_tasks:()=>({view:pick(rnd,["all","all","today","overdue","next_7_days","important","no_date"]),status:pick(rnd,["open","done","any","any"]),limit:1+rnd(5),
    ...(rnd(3)?{}:{category_id:cat()}),...(rnd(3)?{}:{query:pick(rnd,["찾기","비밀","할 일","하위"])}),...(rnd(4)?{}:{due_from:day()})}),
-  get_task:()=>({task_id:task()}),list_categories:()=>({}),request_secret_access:()=>({reason:"필요해요"}),
+  get_task:()=>({task_id:task()}),list_categories:()=>({}),request_secret_access:()=>({reason:"필요해요"}),list_changes:()=>({limit:1+rnd(4)}),
   create_tasks:()=>({tasks:Array.from({length:1+rnd(3)},(_,i)=>({title:"새 "+i,...(rnd(2)?{due_date:day(),repeat:pick(rnd,["day","month"])}:{}),...(rnd(2)?{category_ids:some(cat,2)}:{}),...(rnd(2)?{subtasks:["a","b"]}:{})}))}),
   update_tasks:()=>({tasks:some(task,3).map(task_id=>({task_id,...pick(rnd,[{title:"고침 "+rnd(99)},{memo:"메모 "+rnd(99)},{due_date:day()},{due_date:null},{add_category_ids:[cat()]},{remove_category_ids:[cat()]},{append_memo:"더"},{important:!rnd(2)},{remind:"on"}])}))}),
   complete_tasks:()=>({tasks:some(task,3).map(task_id=>({task_id,...(rnd(6)&&dueOf(task_id)?{expected_due_date:rnd(6)?dueOf(task_id):"2026-01-01"}:{})})),done:!!rnd(3)}),
@@ -89,12 +89,16 @@ function play(seed,{hide}){
   // A task deleted before that and asked back after it.
   if(hide&&i===21){const inW=view.uses.get("W")?.[0]?.parentId;if(inW)sent.push(same("delete_tasks",{task_ids:[inW]}).change_id);}
   if(hide&&i===22&&sent.length)same("undo_change",{change_id:sent.at(-1)});
-  const [tool,args]=randomCall(rnd,B,sent),reply=same(tool,args);
+  const [tool,args]=randomCall(rnd,B,sent);
+  // What its list says of an undo is what the undo then answers. One it knows nothing of any more is not listed.
+  const row=tool==="undo_change"&&same("list_changes",{limit:50}).changes.find(c=>c.change_id===args.change_id),reply=same(tool,args);
+  if(row)assert.deepEqual([reply.error??"ok",reply.undo_first],[row.undo,row.undo_first],`seed ${seed}`);
+  else if(tool==="undo_change"&&args.change_id)assert.ok(["not_found","nothing_left"].includes(reply.error),reply.error);
   if(reply.change_id&&!sent.includes(reply.change_id))sent.push(reply.change_id);
-  if(tool==="list_tasks"&&reply.next_cursor){let next=reply;while(next.next_cursor)next=same(tool,{...args,cursor:next.next_cursor});}
+  if(reply.next_cursor){let next=reply;while(next.next_cursor)next=same(tool,{...args,cursor:next.next_cursor});}
   quiet=Math.max(quiet,A.history.flatMap(c=>c.parts).filter(part=>part.quiet).length);
  }
- for(const [tool,args] of [["list_tasks",{status:"any",limit:100}],["list_categories",{}]])same(tool,args);
+ for(const [tool,args] of [["list_tasks",{status:"any",limit:100}],["list_categories",{}],["list_changes",{limit:50}]])same(tool,args);
  return {used,codes,quiet};
 }
 

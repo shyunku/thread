@@ -43,7 +43,7 @@ test("input: exact fields, lengths, ids, colors and dates; nothing of a refused 
   ["delete_tasks",{task_ids:[]},"task_ids"],["delete_tasks",{task_ids:Array.from({length:21},(_,i)=>"t"+i)},"task_ids"],["delete_tasks",{task_ids:["t","t"]},"task_ids[1]"],["delete_subtasks",{task_id:"t",subtask_ids:Array.from({length:31},(_,i)=>"s"+i)},"subtask_ids"],["delete_category",{},"category_id"],
   ["undo_change",{change_id:"x".repeat(101)},"change_id"],["undo_change",{change_id:["a"]},"change_id"],["get_task",{task_id:""},"task_id"],["get_task",{task_id:"a b"},"task_id"],
   ["list_tasks",{limit:0},"limit"],["list_tasks",{limit:101},"limit"],["list_tasks",{limit:1.5},"limit"],["list_tasks",{view:"secret"},"view"],["list_tasks",{due_from:day(2),due_to:day(1)},"due_to"],["list_tasks",{status:"open",done_from:day(0)},"status"],["list_tasks",{query:"q".repeat(201)},"query"],["list_tasks",{cursor:"가"},"cursor"],
-  ["list_categories",{all:true},"all"],["request_secret_access",{reason:"r".repeat(201)},"reason"],["request_secret_access",{category:"x"},"category"],
+  ["list_categories",{all:true},"all"],["request_secret_access",{reason:"r".repeat(201)},"reason"],["request_secret_access",{category:"x"},"category"],["list_changes",{limit:51},"limit"],["list_changes",{cursor:"가"},"cursor"],["list_changes",{task_id:"t"},"task_id"],
  ])bad(tool,args,where);
  // At the limits.
  agent.check("create_tasks",{tasks:Array(20).fill({title:"가".repeat(500),memo:"나".repeat(2400)})});
@@ -228,7 +228,7 @@ test("categories: a free color, a new name, and deleting one keeps its tasks",()
 
 test("rights: without reading only adding works, and deleting is its own switch",()=>{
  const w=new World().user(["task/addTask",[{tid:"t",title:"T"}]],["category/createCategory",[{cid:"k",title:"K"}]]);
- const args={list_tasks:{},get_task:{task_id:"t"},list_categories:{},request_secret_access:{},create_tasks:{tasks:[{title:"n"}]},update_tasks:{tasks:[{task_id:"t",title:"n"}]},complete_tasks:{tasks:[{task_id:"t"}]},update_subtasks:{task_id:"t",add:["s"]},
+ const args={list_tasks:{},get_task:{task_id:"t"},list_categories:{},request_secret_access:{},list_changes:{},create_tasks:{tasks:[{title:"n"}]},update_tasks:{tasks:[{task_id:"t",title:"n"}]},complete_tasks:{tasks:[{task_id:"t"}]},update_subtasks:{task_id:"t",add:["s"]},
   create_category:{name:"n"},update_category:{category_id:"k",name:"n"},undo_change:{change_id:"c"},delete_tasks:{task_ids:["t"]},delete_subtasks:{task_id:"t",subtask_ids:["s"]},delete_category:{category_id:"k"}};
  const may=(read,write,del)=>Object.keys(agent.TOOLS).filter(tool=>{const reply=w.call(tool,args[tool],connection({read,write,delete:del}));if(reply.error==="not_allowed")assert.match(reply.message,/Thread 설정 > 앱 연결/);return reply.error!=="not_allowed";}).join(" ");
  assert.equal(may(false,false,false),"");assert.equal(may(false,true,false),"create_tasks create_category");assert.equal(may(false,false,true),"");

@@ -42,7 +42,7 @@ async function app(t, options) {
   return w;
 }
 
-test("from the switch to the last of the 14 tools: each change is in the window, in the outbox and synced, and can be taken back", real, async (t) => {
+test("from the switch to the last of the 15 tools: each change is in the window, in the outbox and synced, and can be taken back", real, async (t) => {
   const w = await app(t, { on: false });
   assert.equal(fs.existsSync(w.folder), false, "nothing is there before the user wants it");
   // The switch and the first connection share one check of the user.
@@ -135,9 +135,17 @@ test("from the switch to the last of the 14 tools: each change is in the window,
   assert.deepEqual(w.shown().categories.map((one) => one.title), ["집안일"]);
   const { items } = await w.ok("activity", { limit: 100 });
   assert.deepEqual(items.filter((item) => item.kind === "change").map((item) => item.id), order, "newest first");
+  // The AI app finds the same ones again in a new conversation, which knows none of their numbers.
+  await ai.end();
+  const later = await w.ai(newId), own = await later.ok("list_changes", { limit: 50 });
+  used.add("list_changes");
+  assert.deepEqual([own.total, own.changes.map((one) => one.change_id)], [order.length, order]);
+  const kept = own.changes.find((one) => one.undo === "ok");
+  assert.equal((await later.ok("undo_change", { change_id: kept.change_id })).undone, true);
+  assert.equal((await later.ok("list_changes", { limit: 50 })).changes.find((one) => one.change_id === kept.change_id).undo, "nothing_left");
   assert.ok(items.every((item) => item.by.name === "Claude Code"));
   assert.deepEqual([...used].sort(), [...TOOLS].sort(), "each tool at least once");
-  await ai.end();
+  await later.end();
 });
 
 test("rights and the connection itself count at the moment a change is made, not when it was asked for", real, async (t) => {
@@ -532,7 +540,7 @@ async function play(t, seed, secret, turns) {
     const sub = async (id) => (dice(6) ? (await call("get_task", { task_id: id })).subtasks?.[0]?.subtask_id : null) ?? "hs1";
     const args = {
       list_tasks: () => ({ view: pick(dice, ["all", "all", "today", "overdue", "next_7_days", "important", "no_date"]), status: pick(dice, ["open", "done", "any"]), limit: 1 + dice(4), ...(dice(3) ? {} : { category_id: pick(dice, ["W", "V", "S1", "none"]) }), ...(dice(3) ? {} : { query: pick(dice, ["find", "SECRET", "task", "part"]) }) }),
-      get_task: () => ({ task_id: one() }), list_categories: () => ({}), request_secret_access: () => ({}),
+      get_task: () => ({ task_id: one() }), list_categories: () => ({}), request_secret_access: () => ({}), list_changes: () => ({ limit: 1 + dice(6) }),
       create_tasks: () => ({ tasks: some(3, () => dice(99)).map((n) => ({ title: "New " + n, ...(dice(2) ? { due_date: day(dice(9) - 3) } : {}), ...(dice(2) ? { category_ids: [cat()] } : {}) })) }),
       update_tasks: () => ({ tasks: some(3, one).map((task_id) => ({ task_id, ...pick(dice, [{ title: "Edited " + i }, { memo: "find " + i }, { append_memo: "more" }, { due_date: day(dice(9)) }, { due_date: null }, { add_category_ids: [cat()] }, { remove_category_ids: [cat()] }]) })) }),
       complete_tasks: () => ({ tasks: some(3, one).map((task_id) => ({ task_id, ...(dueOf(task_id) && dice(6) ? { expected_due_date: dice(6) ? dueOf(task_id) : day(50) } : {}) })) }),
@@ -561,7 +569,8 @@ function comparable({ said }) {
   return said.map(({ tool, args, line }) => {
     const { result, ...rest } = JSON.parse(line);
     assert.deepEqual([result.content.length, JSON.parse(result.content[0].text)], [1, result.structuredContent]);
-    if (result.structuredContent.items) result.structuredContent.items = result.structuredContent.items.map((item) => [named(JSON.stringify(item), false), item]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, item]) => item);
+    for (const one of [result.structuredContent, ...(result.structuredContent.changes ?? [])])
+      if (one.items) one.items = one.items.map((item) => [named(JSON.stringify(item), false), item]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, item]) => item);
     return { call: named(tool + " " + JSON.stringify(args)), answer: named(JSON.stringify({ ...rest, ...result, content: null })), bytes: Buffer.byteLength(line) };
   });
 }

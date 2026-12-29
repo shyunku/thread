@@ -427,6 +427,8 @@ test("a history too large to keep in memory gives the same list, and an undo has
  a.edit("task/updateTaskMemo",x,long+"mine");a.edit("task/updateTaskTitle",x,"mine");const after=JSON.parse(seen());assert.deepEqual(reads,[]);delete a.store.entries;
  assert.deepEqual([after.undoable,after.items.map(item=>item.state)],[4,["open","locked","finished","locked","locked"]]);
  a.edit("task/updateTaskMemo",x,long+"2");assert.equal(undoable(vault,now),5);
+ // The AI app's own list says the same of each, and no text but titles.
+ const own=vault.read(ID,"list_changes",{},now).reply;assert.deepEqual(own.changes.map(c=>[c.change_id,c.undo]),JSON.parse(seen()).items.filter(item=>item.kind==="change").map(item=>[item.id,{open:"ok",locked:"locked",finished:"nothing_left"}[item.state]]));assert.doesNotMatch(JSON.stringify(own),/메모|\\u0000/);
  assert.equal((await vault.undo([memo.change],{now})).changes[0].state,"undone");assert.equal(a.lists().tasks.find(task=>task.tid===x).memo,long+"1");assert.equal(a.lists().tasks.find(task=>task.tid===y).memo,long+"mine");
 });
 
@@ -447,8 +449,8 @@ test("6,000 tasks and 2,000 records: a list, a change and the activity stay quic
  vault.putConnection(row({grants:["c0"]}));
  const times={},measure=async(name,work)=>{let best=Infinity;for(let i=0;i<4;i++){const at=performance.now();await work(i);best=Math.min(best,performance.now()-at);}times[name]=Math.round(best);};
  await measure("list_tasks",i=>vault.read(ID,"list_tasks",{limit:100},NOW+i));await measure("change",i=>vault.change(ID,"update_tasks",{tasks:[{task_id:uuid(i+1),title:"x"+i}]},{now:NOW+i}));
- await measure("refused",i=>vault.change(ID,"update_tasks",{tasks:[{task_id:"no",title:"x"}]},{now:NOW+i}).catch(()=>{}));await measure("activity",()=>vault.activity({now:NOW}));
+ await measure("refused",i=>vault.change(ID,"update_tasks",{tasks:[{task_id:"no",title:"x"}]},{now:NOW+i}).catch(()=>{}));await measure("activity",()=>vault.activity({now:NOW}));await measure("list_changes",()=>vault.read(ID,"list_changes",{limit:50},NOW));
  await measure("applied",()=>vault.applied(ID,"none"));
  t.diagnostic(JSON.stringify(times)+" ms");
- for(const [name,most] of [["list_tasks",500],["change",1500],["refused",500],["activity",1500],["applied",50]])assert.ok(times[name]<most,name+" "+times[name]);
+ for(const [name,most] of [["list_tasks",500],["change",1500],["refused",500],["activity",1500],["list_changes",1500],["applied",50]])assert.ok(times[name]<most,name+" "+times[name]);
 });

@@ -279,10 +279,10 @@ test("closeFolder makes the folder, empties it and fails loudly", { skip: !fs.ex
   await assert.rejects(wire.closeFolder(built + ".missing", folder), /AGENT_FOLDER_OPEN/);
 });
 
-test("tools.json holds the 14 tools of the design with every hint written out", () => {
+test("tools.json holds the 15 tools of the design with every hint written out", () => {
   const permissions = Object.fromEntries(tools.tools.map((tool) => [tool.name, tool.permission]));
   assert.deepEqual(permissions, {
-    list_tasks: "read", get_task: "read", list_categories: "read", request_secret_access: "read",
+    list_tasks: "read", get_task: "read", list_categories: "read", request_secret_access: "read", list_changes: "read",
     create_tasks: "write", update_tasks: "write", complete_tasks: "write", update_subtasks: "write",
     create_category: "write", update_category: "write", undo_change: "write",
     delete_tasks: "delete", delete_subtasks: "delete", delete_category: "delete",

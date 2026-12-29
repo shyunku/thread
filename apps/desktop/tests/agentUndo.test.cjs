@@ -136,6 +136,46 @@ test("an AI app undoes only its own changes and hears of others' only that somet
  assert.deepEqual(w.activity().map(c=>c.by.name),["Codex","Claude Code","Claude Code"]);
 });
 
+test("an AI app finds its own changes again, says what each did and takes one back without knowing its number",()=>{
+ const w=new World(),X=connection(),Y=connection({id:"y",name:"Codex"}),day=n=>`2026-12-${n}`;
+ w.user(["category/createCategory",[{cid:"W",title:"업무"}]],["task/addTask",[{tid:"r",title:"물 주기",due_date:new Date(2026,11,28,23,59,59).getTime(),repeat_period:"day",repeat_start_at:new Date(2026,11,28,23,59,59).getTime()}]]);
+ const made=w.ok("create_tasks",{tasks:[{title:"장보기",due_date:day(31),category_ids:["W"]},{title:"청소"}]}),[a,b]=made.tasks.map(t=>t.task_id);
+ const moved=w.ok("update_tasks",{tasks:[{task_id:a,title:"마트",due_date:day(30),due_time:"10:00",memo:"m"}]}),done=w.ok("complete_tasks",{tasks:[{task_id:"r",expected_due_date:day(28)}]});
+ const subs=w.ok("update_subtasks",{task_id:b,add:["창문"]}),off=w.ok("delete_category",{category_id:"W"}),gone=w.ok("delete_tasks",{task_ids:[a]});
+ const theirs=w.ok("update_tasks",{tasks:[{task_id:b,memo:"y"}]},Y);w.user(["task/updateTaskTitle",[b,"대청소"]]);
+ const list=(args={},conn=X)=>w.ok("list_changes",args,conn),rows=list().changes,of=id=>{const {change_id,at,tool,...rest}=list().changes.find(c=>c.change_id===id);return rest;};
+ assert.deepEqual(rows.map(c=>[c.change_id,c.tool]),[[gone,"delete_tasks"],[off,"delete_category"],[subs,"update_subtasks"],[done,"complete_tasks"],[moved,"update_tasks"],[made,"create_tasks"]].map(([c,tool])=>[c.change_id,tool]));
+ assert.match(rows[0].at,/^2026-12-28 14:30$/);assert.deepEqual([list().today,list().time,list().total],["2026-12-28","14:30",6]);
+ const first={undo:"locked",undo_first:gone.change_id};
+ assert.deepEqual(of(gone.change_id),{undo:"ok",items:[{title:"마트",did:"deleted",gone:true}]});
+ assert.deepEqual(of(off.change_id),{...first,items:[{name:"업무",did:"deleted",gone:true},{title:"마트",did:"changed",changed:["categories"],gone:true}]});
+ assert.deepEqual(of(subs.change_id),{undo:"ok",items:[{task_id:b,title:"대청소",did:"changed",changed:["subtasks"],subtasks:{added:1,deleted:0,changed:0}}]});
+ assert.deepEqual(of(done.change_id),{undo:"ok",items:[{task_id:"r",title:"물 주기",did:"completed",was:{due_date:day(28)}}]});
+ assert.deepEqual(of(moved.change_id),{...first,items:[{title:"마트",did:"changed",changed:["due_date","memo","title"],was:{title:"장보기",due_date:day(31)},gone:true}]});
+ assert.deepEqual(of(made.change_id).items.map(i=>[i.title,i.did]),[["대청소","created"],["마트","created"]]);
+ // Another connection has its own list; what it changed is in the way without a number.
+ assert.deepEqual(list({},Y).changes.map(c=>c.change_id),[theirs.change_id]);
+ w.ok("undo_change",{change_id:gone.change_id});const back=of(gone.change_id);assert.equal(back.undo,"nothing_left");assert.equal(w.ok("get_task",{task_id:back.items[0].task_id}).title,"마트");
+ w.ok("update_tasks",{tasks:[{task_id:back.items[0].task_id,title:"시장"}]},Y);assert.deepEqual([of(moved.change_id).undo,of(moved.change_id).undo_first],["locked",undefined]);
+ // Page by page, and on from the same place when something was changed in between.
+ const page=list({limit:4});assert.equal(page.changes.length,4);w.ok("create_category",{name:"새"});
+ assert.deepEqual(list({limit:4,cursor:page.next_cursor}).changes.map(c=>c.change_id),[moved.change_id,made.change_id]);
+ assert.match(w.no("invalid_input","list_changes",{cursor:theirs.change_id}),/^cursor: /);
+ // Another day it is still there; after 14 days it is not.
+ w.now+=13*DAY;assert.equal(list().total,7);w.now+=DAY;assert.deepEqual([list().total,list().changes,list().next_cursor],[0,[],undefined]);
+ w.no("not_allowed","list_changes",{},connection({read:false}));
+});
+
+test("a page of changes fits one message of the helper",()=>{
+ const w=new World(),title="가".repeat(490);
+ for(let i=0;i<60;i++){const {tasks}=w.ok("create_tasks",{tasks:Array.from({length:20},(_,k)=>({title:k+title}))});w.ok("update_tasks",{tasks:tasks.map(t=>({task_id:t.task_id,title:"나".repeat(500),due_date:"2026-12-31"}))});}
+ const seen=[];for(let reply={next_cursor:undefined},n=0;n===0||reply.next_cursor;n++){reply=w.ok("list_changes",{limit:50,...(n?{cursor:reply.next_cursor}:{})});assert.ok(Buffer.byteLength(JSON.stringify(reply))<200*1024);assert.ok(reply.changes.length>0);seen.push(...reply.changes.map(c=>c.change_id));}
+ assert.deepEqual(seen,w.history.map(c=>c.id).reverse());
+ // A category that was on very many tasks: some of them, and how many are left out.
+ w.user(["category/createCategory",[{cid:"W",title:"W"}]],...w.ok("list_tasks",{limit:30}).tasks.map(t=>["task/addTaskCategory",[t.task_id,"W"]]));w.ok("delete_category",{category_id:"W"});
+ const [last]=w.ok("list_changes",{limit:1}).changes;assert.deepEqual([last.items.length,last.items[0].name,last.items_left_out],[20,"W",11]);
+});
+
 test("records go after 14 days, oldest first even when the clock was wrong",()=>{
  const w=new World(),a=w.ok("create_tasks",{tasks:[{title:"A"}]}),start=w.now;
  w.now=start+400*DAY;w.ok("create_tasks",{tasks:[{title:"future"}]});w.now=start+DAY;const b=w.ok("create_tasks",{tasks:[{title:"B"}]});

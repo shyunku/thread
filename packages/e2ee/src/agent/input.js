@@ -8,7 +8,7 @@ const { readDay, readTime, MIN_YEAR, MAX_YEAR } = require("./dates");
 // Titles and memos as the app limits them (DetailPanel.js, SubtaskList.js, CategoryPopups.js),
 // counted the way a text field counts, in UTF-16 units.
 const TITLE = 500, MEMO = 10000, NAME = 40, QUERY = 200, REASON = 200, TOTAL = 60000;
-const TASKS = 20, SUBTASKS = 30, CATEGORIES = 8, PAGE = 50, PAGE_MAX = 100;
+const TASKS = 20, SUBTASKS = 30, CATEGORIES = 8, PAGE = 50, PAGE_MAX = 100, CHANGES = 20, CHANGES_MAX = 50;
 const ID = /^[A-Za-z0-9_-]{1,100}$/;
 
 const text = (max, { min = 1, read = oneLine } = {}) => (v, at) => {
@@ -29,6 +29,7 @@ const date = (v, at) => {
 const time = (v, at) => { if (typeof v !== "string" || readTime(v) === null) throw badInput(at, "must be a time as HH:MM, 00:00 to 23:59."); return v; };
 const color = (v, at) => { if (typeof v !== "string" || !/^#[0-9a-fA-F]{6}$/.test(v)) throw badInput(at, "must be a color as #rrggbb."); return v.toLowerCase(); };
 const count = (min, max) => (v, at) => { if (!Number.isInteger(v) || v < min || v > max) throw badInput(at, `must be a whole number from ${min} to ${max}.`); return v; };
+const cursor = (v, at) => { if (typeof v !== "string" || !/^[A-Za-z0-9_.-]{1,500}$/.test(v)) throw badInput(at, "is not a next_cursor."); return v; };
 const orNull = (check) => (v, at) => (v === null ? null : check(v, at));
 const list = (check, max, min = 1) => (v, at) => {
   if (!Array.isArray(v) || v.length < min || v.length > max) throw badInput(at, `must be a list of ${min} to ${max}.`);
@@ -81,8 +82,7 @@ const READ = ["read"], ADD = ["write"], EDIT = ["read", "write"], DELETE = ["rea
 const TOOLS = {
   list_tasks: { needs: READ, input: shape({
     view: one("all", "today", "overdue", "next_7_days", "important", "no_date"), status: one("open", "done", "any"), category_id: id,
-    query: text(QUERY, { min: 0 }), due_from: date, due_to: date, done_from: date, done_to: date, limit: count(1, PAGE_MAX),
-    cursor: (v, at) => { if (typeof v !== "string" || !/^[A-Za-z0-9_.-]{1,500}$/.test(v)) throw badInput(at, "is not a next_cursor."); return v; },
+    query: text(QUERY, { min: 0 }), due_from: date, due_to: date, done_from: date, done_to: date, limit: count(1, PAGE_MAX), cursor,
   }, [], (v, name) => {
     span(v, name, "due_from", "due_to");
     span(v, name, "done_from", "done_to");
@@ -91,6 +91,7 @@ const TOOLS = {
   get_task: { needs: READ, input: shape({ task_id: id }, ["task_id"]) },
   list_categories: { needs: READ, input: shape({}) },
   request_secret_access: { needs: READ, input: shape({ reason: text(REASON, { min: 0 }) }) },
+  list_changes: { needs: READ, input: shape({ limit: count(1, CHANGES_MAX), cursor }) },
   create_tasks: { needs: ADD, input: shape({ tasks: list(newTask, TASKS) }, ["tasks"]) },
   update_tasks: { needs: EDIT, input: shape({ tasks: once(list(editedTask, TASKS), (t) => t.task_id) }, ["tasks"]) },
   complete_tasks: { needs: EDIT, input: shape({
@@ -132,4 +133,4 @@ function check(name, args) {
   return tool.input(input, "");
 }
 
-module.exports = { TOOLS, check, toolOf, PAGE, MEMO };
+module.exports = { TOOLS, check, toolOf, PAGE, CHANGES, MEMO };
