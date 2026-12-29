@@ -12,7 +12,7 @@ const { rng } = require("./agentWorld.cjs");
 
 const real = { skip: !fs.existsSync(EXE) && "the helper is not built", timeout: 120000 };
 const TOOLS = Object.keys(agent.TOOLS);
-const WHERE = /Thread 설정 > 앱 연결/;
+const WHERE = /Thread 설정 > MCP/;
 const create = (...titles) => ["create_tasks", { tasks: titles.map((title) => ({ title })) }];
 
 // The app with the real helper, an account "first", and what an AI app of a connection does. Every
@@ -377,7 +377,7 @@ test("the pipe is cut after a change was sent: the helper asks what became of it
 });
 
 test("the switch off and on, and Thread closed and opened: the same registration and the same running AI app go on", real, async (t) => {
-  const w = await app(t), id = await w.connect(), ai = await w.ai(id), closed = /not open on this PC, or app connections are turned off/, endpoint = path.join(w.folder, "endpoint.json");
+  const w = await app(t), id = await w.connect(), ai = await w.ai(id), closed = /not open on this PC, or MCP is turned off/, endpoint = path.join(w.folder, "endpoint.json");
   const made = await ai.ok(...create("A"));
   await w.settle();
   // Off while a change waits.
@@ -387,7 +387,7 @@ test("the switch off and on, and Thread closed and opened: the same registration
   await w.waiting(1);
   const off = await w.ok("switch", { on: false });
   assert.deepEqual([off.on, off.problem, off.connections.map((one) => one.id), fs.existsSync(endpoint)], [false, null, [id], false]);
-  assert.match((await waiting).text, /turned app connections off/);
+  assert.match((await waiting).text, /turned MCP off/);
   release();
   await w.settle();
   await ai.alone(closed, "list_tasks");

@@ -230,7 +230,7 @@ test("rights: without reading only adding works, and deleting is its own switch"
  const w=new World().user(["task/addTask",[{tid:"t",title:"T"}]],["category/createCategory",[{cid:"k",title:"K"}]]);
  const args={list_tasks:{},get_task:{task_id:"t"},list_categories:{},request_secret_access:{},list_changes:{},create_tasks:{tasks:[{title:"n"}]},update_tasks:{tasks:[{task_id:"t",title:"n"}]},complete_tasks:{tasks:[{task_id:"t"}]},update_subtasks:{task_id:"t",add:["s"]},
   create_category:{name:"n"},update_category:{category_id:"k",name:"n"},undo_change:{change_id:"c"},delete_tasks:{task_ids:["t"]},delete_subtasks:{task_id:"t",subtask_ids:["s"]},delete_category:{category_id:"k"}};
- const may=(read,write,del)=>Object.keys(agent.TOOLS).filter(tool=>{const reply=w.call(tool,args[tool],connection({read,write,delete:del}));if(reply.error==="not_allowed")assert.match(reply.message,/Thread 설정 > 앱 연결/);return reply.error!=="not_allowed";}).join(" ");
+ const may=(read,write,del)=>Object.keys(agent.TOOLS).filter(tool=>{const reply=w.call(tool,args[tool],connection({read,write,delete:del}));if(reply.error==="not_allowed")assert.match(reply.message,/Thread 설정 > MCP/);return reply.error!=="not_allowed";}).join(" ");
  assert.equal(may(false,false,false),"");assert.equal(may(false,true,false),"create_tasks create_category");assert.equal(may(false,false,true),"");
  assert.equal(may(true,false,false),READS.join(" "));
  assert.equal(may(true,true,false),Object.keys(agent.TOOLS).filter(t=>!t.startsWith("delete")).join(" "));

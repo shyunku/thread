@@ -1,6 +1,6 @@
 // What an AI app is told when nothing was done. A text is fixed, or made only from what that
 // connection sent or may see: a hidden task and a missing one always get the same one.
-const PLACE = "Thread 설정 > 앱 연결";
+const PLACE = "Thread 설정 > MCP";
 
 // Thrown, so the transaction the change runs in rolls back; refusal() is the answer.
 function fail(code, message, more) {

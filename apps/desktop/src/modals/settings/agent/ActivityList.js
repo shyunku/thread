@@ -115,17 +115,16 @@ function UndoCell({ entry, state, busy, onUndo, onHeld, onResult }) {
 
 function ActivityRow({ entry, now, open, fresh, busy, later, options, onToggle, onUndo, onHeld, onResult }) {
   const state = undoState(entry), kind = iconKind(entry), who = entry.by.name;
-  const clock = clockText(entry.at, now, options.timeFormat);
   const why = open && whyText(entry, state, later, options);
   // The whole line opens it; the arrow is what the keyboard has.
   const press = (event) => { if (!event.target.closest("button")) onToggle(); };
   return (
     <div className={"ag-act" + (open ? " open" : "") + (fresh ? " fresh" : "")} data-entry={entry.id}>
       <div className="ag-act__h" onClick={press}>
+        <span className="ag-act__c" data-tip={entry.kind === "read" ? "마지막으로 읽은 시각" : undefined}>{clockText(entry.at, now, options.timeFormat)}</span>
         <span className={`ag-act__i ${kind === "grant" ? "sec" : kind}`} aria-hidden="true">{ICONS[kind]}</span>
         <span className="ag-act__t"><Headline entry={entry} /></span>
         <span className="ag-act__w" data-tip={who}>{who}</span>
-        <span className="ag-act__c">{entry.kind === "read" && clock !== "방금" ? `마지막 ${clock}` : clock}</span>
         <span className="ag-act__r"><UndoCell entry={entry} state={state} busy={busy} onUndo={onUndo} onHeld={onHeld} onResult={onResult} /></span>
         <button type="button" className="ag-act__x" aria-expanded={open} aria-label={`${plainHeadline(entry)} 자세히`} onClick={onToggle}><ChevIcon /></button>
       </div>

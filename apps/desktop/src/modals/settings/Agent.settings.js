@@ -21,7 +21,7 @@ import ConnectionList from "./agent/ConnectionList";
 import { useModalOpen } from "./Photo.settings";
 import { SettingsButton, SettingsCard, SettingsPage, SettingsRow, Skeleton, Toggle } from "./SettingsUI";
 
-const TITLE = "앱 연결";
+const TITLE = "MCP";
 const SWITCH = "AI 앱이 할 일을 읽고 바꾸게 하기";
 const ON_WHY = "AI 앱이 할 일을 읽고 바꾸게 하려면 확인이 필요해요.";
 const OF_ONE = { rename: RenameDialog, rights: RightsDialog, secret: SecretDialog, command: CommandDialog, cut: CutDialog };
@@ -43,7 +43,7 @@ function Locked({ modalRef }) {
   );
 }
 
-// 설정 > 앱 연결 (#117.3 mock agentPage): AI apps on this PC that may read and change tasks, what each
+// 설정 > MCP (#117.3 mock agentPage): AI apps on this PC that may read and change tasks, what each
 // may do, and what they did. Whatever gives them more asks for the user check first.
 const SettingAgent = ({ modalRef }) => {
   const view = useAgentView();

@@ -71,6 +71,9 @@
   inset: $top-bar-height 0 0 0;
 }
 
+// Behind the system's own question (SystemCheck.js): it only has the focus.
+.ag-system { outline: none; }
+
 // The result of an undo.
 .res-h {
   display: flex;

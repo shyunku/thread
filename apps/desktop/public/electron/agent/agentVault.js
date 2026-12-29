@@ -566,7 +566,7 @@ class AgentVault {
     return { changes, skipped };
   }
 
-  // The list of 설정 > 앱 연결, newest first; `more` counts what is left out, `undoable` the changes that
+  // The list of 설정 > MCP, newest first; `more` counts what is left out, `undoable` the changes that
   // can still be taken back. ids: only these changes, without that count.
   activity({ ids = null, limit = 20, secretOpen = false, now = Date.now() } = {}) {
     return this.#use((store, state, adapter) => activityIn(store, state, rowMap(adapter), { ids, limit, secretOpen, now }));

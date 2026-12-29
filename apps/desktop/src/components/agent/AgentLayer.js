@@ -88,7 +88,7 @@ function Requests({ categories, taskMap }) {
         if (result.check !== open?.check) releaseTicket(result.check.ticket);
       } else await send();
       close();
-      if (allow) sayAgent(`비밀 카테고리 ${ids.length}개를 허용했어요. 설정 > 앱 연결에서 끌 수 있어요.`);
+      if (allow) sayAgent(`비밀 카테고리 ${ids.length}개를 허용했어요. 설정 > MCP에서 끌 수 있어요.`);
       if (kind === "deny") sayAgent("요청을 거절했어요. 1시간 동안은 다시 묻지 않아요.", "no");
       if (kind === "never") sayAgent(`앞으로 ${shorten(name, 18)}의 요청을 받지 않아요. 설정에서 다시 켤 수 있어요.`, "no");
     } catch (error) {

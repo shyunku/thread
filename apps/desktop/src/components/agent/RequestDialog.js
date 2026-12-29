@@ -62,7 +62,7 @@ export default function RequestDialog({ connection, request, categories, taskMap
           </CheckCard>
         ))}
       </div>
-      <p className="ag-hint">{canDoText(connection)} {lockNote("설정 > 앱 연결에서")}</p>
+      <p className="ag-hint">{canDoText(connection)} {lockNote("설정 > MCP에서")}</p>
       {!all && <Callout>{SENDS}</Callout>}
     </StepDialog>
   );

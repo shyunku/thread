@@ -5,7 +5,7 @@ function createVaultController({ vault, osAuth, getWindow, clearRenderer, powerM
   // The start open (#111): only this object, never a request built from IPC arguments.
   const START = Object.freeze({ method: "start" });
   const session = new VaultSession({
-    reauthenticate: request => request === START ? true : request.method === "os" ? osAuth.verify(getWindow()) : true,
+    reauthenticate: request => request === START ? true : request.method === "os" ? osAuth.verify(getWindow(), "Thread 잠금을 풀려면 확인이 필요해요.") : true,
     openStore: request => request === START || request.method === "os" ? vault.open() : vault.openWithPassword(request.password),
     clearRenderer,
   });

@@ -173,7 +173,7 @@ test("the state decides after the input: the same words for a wrong input whatev
   const bad = async () => [refused(await h.call("list_tasks", { nonsense: 1 }), "invalid_input"), refused(await h.call("no_such_tool"), "unknown_tool")];
   const open = await bad();
   // The new command only works once the registration of the cut one is gone from the AI app.
-  assert.match(refused(await stranger.call("list_tasks"), "unknown_connection"), /앱 연결.*old registration/);
+  assert.match(refused(await stranger.call("list_tasks"), "unknown_connection"), /MCP.*old registration/);
   w.vault.lock();
   assert.deepEqual(await bad(), open);
   assert.match(refused(await h.call("list_tasks"), "locked"), /unlock Thread/);
@@ -626,7 +626,7 @@ test("the real helper: an AI app reads and changes through it, and hears about l
   await w.host.stop();
   await wait(100); // the pipe is really gone then; a call in between is lost and looked for again for 3 s
   const off = await ai.call("list_tasks");
-  assert.deepEqual([off.failed, /not open on this PC, or app connections are turned off/.test(off.text)], [true, true]);
+  assert.deepEqual([off.failed, /not open on this PC, or MCP is turned off/.test(off.text)], [true, true]);
   await w.on();
   assert.equal((await ai.call("list_tasks")).data.total, 1, "the same helper finds the new pipe");
   w.host.quit();

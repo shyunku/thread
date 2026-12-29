@@ -3,7 +3,7 @@ import IpcSender from "utils/IpcSender";
 import { openSettingsPage, usePhotoSecretVersion } from "../photo/photoStore";
 
 // AI apps connected from outside (#117.3) in the window: the requests to main (IpcSender.agent),
-// the view shared by 설정 > 앱 연결 and the main screen, the events, and what one of the two has to
+// the view shared by 설정 > MCP and the main screen, the events, and what one of the two has to
 // tell the other. Names of tasks are never kept here: an activity list lives in the component that
 // shows it (useAgentActivity).
 
@@ -27,7 +27,7 @@ export function agentCall(name, ...args) {
 const ERRORS = {
   VAULT_LOCKED: "Thread가 잠겨 있어요.",
   VAULT_BUSY: "다른 작업이 끝나지 않았어요. 잠시 뒤에 다시 해 주세요.",
-  AGENT_OFF: "앱 연결이 꺼져 있어요.",
+  AGENT_OFF: "MCP가 꺼져 있어요.",
   AGENT_NOT_FOUND: "이미 끊은 연결이에요.",
   AGENT_TOO_MANY: "연결은 20개까지 만들 수 있어요. 쓰지 않는 연결을 끊어 주세요.",
   // The switch stays on in these three: they say why nothing works, not that it is off.

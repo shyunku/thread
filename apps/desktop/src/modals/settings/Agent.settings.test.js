@@ -8,7 +8,7 @@ import SettingAgent from "./Agent.settings";
 jest.mock("../../molecules/Toast", () => ({ __esModule: true, default: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 jest.mock("../../components/LockScreen", () => ({ __esModule: true, default: () => null, requestUnlock: jest.fn(() => true) }));
 
-// 설정 > 앱 연결 (#117.3): the switch, the list of connections, the recent activity, what blocks an
+// 설정 > MCP (#117.3): the switch, the list of connections, the recent activity, what blocks an
 // AI app, and the page while Thread is locked.
 const NOW = new Date(2026, 11, 28, 14, 30, 5).getTime();
 const SWITCH = "AI 앱이 할 일을 읽고 바꾸게 하기";
@@ -30,7 +30,7 @@ const open = async (id) => { fireEvent.click(row(id).querySelector(".ag-act__x")
 /* ------------------------------ On and off ------------------------------ */
 test("off: what it is for; turning it on tells what it means, checks the user and goes on to the first connection", async () => {
   await page({ on: false });
-  expect(screen.getByRole("heading", { name: "앱 연결" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "MCP" })).toBeInTheDocument();
   expect(screen.getByText(/내일 할 일에 회의 준비를 넣어 줘/)).toBeInTheDocument();
   expect(screen.queryByText("최근 활동")).toBeNull();
   await flip(SWITCH);
@@ -115,6 +115,27 @@ test("the settings closed while it was switched on: no connect window in them", 
   expect(screen.getByRole("switch", { name: SWITCH })).toBeChecked();
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(main.called("release")).toEqual(["ticket-1"]);
+});
+test("where Windows asks, its window is the only one, and it says why", async () => {
+  await page({ on: false });
+  let answer;
+  main.answer.verify = ({ method }) => (method === "password" ? { verified: false, method, code: "PASSWORD_REJECTED", osAvailable: true, passwordAvailable: true } : new Promise((resolve) => { answer = resolve; }));
+  await flip(SWITCH);
+  screen.getByRole("button", { name: "켜기" }).focus(); // a real press does this itself
+  await press("켜기");
+  expect(main.called("verify")).toEqual([{ purpose: "on", method: "password" }, { purpose: "on", method: "os", why: "AI 앱이 할 일을 읽고 바꾸게 하려면 확인이 필요해요." }]);
+  expect(screen.queryByRole("alertdialog")).toBeNull();
+  // The app behind it takes no key and no click, and gets the focus back.
+  const behind = screen.getByRole("status", { name: "Windows Hello에서 본인 확인을 기다리는 중" });
+  expect(behind).toHaveFocus();
+  expect(fireEvent.keyDown(behind, { key: "Enter" })).toBe(false);
+  fireEvent.keyDown(behind, { key: "Escape" });
+  expect(behind).toBeInTheDocument();
+  await act(async () => answer({ verified: false, method: "os", code: "OS_AUTH_CANCELLED", osAvailable: true, passwordAvailable: true }));
+  await settle();
+  expect(behind).not.toBeInTheDocument();
+  expect(screen.getByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "켜기" })).toHaveFocus();
 });
 test("with a password the check asks in the same dialog; a wrong one says so", async () => {
   await page({ on: false, os: false });
@@ -227,9 +248,9 @@ test("the activity: one line each, by day, with the names inside", async () => {
   act(() => setAgentHome({ categories: CATEGORIES, taskMap: { t1: { dueDate: new Date(2026, 11, 29, 11) } }, secretOpen: false, openSecret }));
   await settle();
   expect([...document.querySelectorAll(".ag-day")].map((day) => day.textContent)).toEqual(["오늘", "어제"]);
-  expect(row("a1")).toHaveTextContent("할 일 2개를 추가했어요Claude Code방금되돌리기");
-  expect(row("a2")).toHaveTextContent("“책 반납”을 완료했어요Codex오후 1:30되돌리기");
-  expect(row("r1")).toHaveTextContent("할 일 7개를 읽었어요 (메모 1개, 비밀 1개)Claude Code마지막 오후 12:30");
+  expect(row("a1")).toHaveTextContent("방금할 일 2개를 추가했어요Claude Code되돌리기");
+  expect(row("a2")).toHaveTextContent("오후 1:30“책 반납”을 완료했어요Codex되돌리기");
+  expect(row("r1")).toHaveTextContent("오후 12:30할 일 7개를 읽었어요 (메모 1개, 비밀 1개)Claude Code");
   await open("a1");
   expect(within(row("a1")).getAllByRole("listitem").map((item) => item.textContent)).toEqual(["추가우유 사기내일 오전 11시", "추가빵 사기"]);
   await open("r1");

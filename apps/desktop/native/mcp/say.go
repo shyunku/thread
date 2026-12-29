@@ -6,9 +6,9 @@ import "errors"
 // what happened, whether anything was changed, what to do. Thread's own states (locked, signed out,
 // not allowed, busy) come from main as they are.
 const (
-	where = "설정 > 앱 연결 (Settings > App connections)"
+	where = "설정 > MCP (Settings > MCP)"
 
-	sayOff          = "Thread is not open on this PC, or app connections are turned off in it. Nothing was changed. Ask the user to open Thread and check " + where + ", then try again."
+	sayOff          = "Thread is not open on this PC, or MCP is turned off in it. Nothing was changed. Ask the user to open Thread and check " + where + ", then try again."
 	saySlow         = "Thread did not answer in time. Nothing was changed. Try again in a moment."
 	sayNotThread    = "Something other than Thread answered, so nothing was sent to it. Ask the user to close Thread completely and open it again."
 	sayFull         = "Too many AI sessions are connected to Thread right now. Nothing was changed. Try again in a minute, or ask the user to close sessions they do not need."

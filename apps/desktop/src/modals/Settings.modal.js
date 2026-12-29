@@ -20,14 +20,14 @@ import SettingAccount from "./settings/Account.settings";
 import SettingPhoto from "./settings/Photo.settings";
 import SettingSystem from "./settings/System.settings";
 
-// Each page renders its own heading (SettingsPage) so it can add page actions. AI (#114.5), 앱 연결
-// (#117) and 사진 (#114) come after 일반.
+// Each page renders its own heading (SettingsPage) so it can add page actions. The order is the user's
+// (#117.6).
 const SETTING_MENU = {
   GENERAL: { label: "일반", icon: <IoSettingsOutline />, page: (props) => <SettingCommon {...props} /> },
-  AI: { label: "AI", icon: <SparkIcon size={16} />, page: (props) => <SettingAi {...props} /> },
-  AGENT: { label: "앱 연결", icon: <PlugIcon size={16} />, page: (props) => <SettingAgent {...props} /> },
-  PHOTO: { label: "사진", icon: <IoImageOutline />, page: (props) => <SettingPhoto {...props} /> },
   DATA: { label: "데이터 및 보안", icon: <IoShieldOutline />, page: (props) => <SettingData {...props} /> },
+  PHOTO: { label: "사진", icon: <IoImageOutline />, page: (props) => <SettingPhoto {...props} /> },
+  AI: { label: "AI", icon: <SparkIcon size={16} />, page: (props) => <SettingAi {...props} /> },
+  AGENT: { label: "MCP", icon: <PlugIcon size={16} />, page: (props) => <SettingAgent {...props} /> },
   SYSTEM: { label: "시스템", icon: <IoDesktopOutline />, page: (props) => <SettingSystem {...props} /> },
   ACCOUNT: { label: "계정", icon: <IoPersonOutline />, page: (props) => <SettingAccount {...props} /> },
   ABOUT: { label: "정보", icon: <IoInformationCircleOutline />, page: (props) => <SettingInfo {...props} /> },

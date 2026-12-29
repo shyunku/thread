@@ -115,7 +115,7 @@ export function installSettingsPreviewIpc(IpcSender, { recovery = "confirmed", l
   IpcSender.syncV2 = { ...(IpcSender.syncV2 || {}), retry: (cb) => reply(cb, { ready: true }) };
   // 설정 > 사진 (#114): the mock's photos (tab=photo; full=1 for a full space).
   require("./photoPreview").installPhotoPreviewIpc(IpcSender, new URLSearchParams(window.location.hash.split("?")[1] || ""));
-  // 설정 > 앱 연결 (#117.3): tab=agent with agent=<scene> (agentPreview.js; the settings only).
+  // 설정 > MCP (#117.3): tab=agent with agent=<scene> (agentPreview.js; the settings only).
   require("./agentPreview").installAgentPreviewIpc(IpcSender, new URLSearchParams(window.location.hash.split("?")[1] || ""));
   // No Electron bridge in the browser preview: event subscriptions are no-ops.
   IpcSender.onAll = () => () => {};

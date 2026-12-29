@@ -145,7 +145,7 @@ function updateSettings(patch) {
   current = saveSettings(boundApp, getSettings(), patch);
   return getSettings();
 }
-// The switch of 설정 > 앱 연결 (#117), for agentService.js alone.
+// The switch of 설정 > MCP (#117), for agentService.js alone.
 function setAgentAccess(on) {
   if (!boundApp) throw Error("SETTINGS_NOT_READY");
   current = writeSettings(boundApp, { ...getSettings(), agentAccess: on === true });

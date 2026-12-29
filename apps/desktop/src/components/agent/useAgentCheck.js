@@ -3,10 +3,12 @@ import ConfirmDialog from "molecules/pickers/ConfirmDialog";
 import Toast from "molecules/Toast";
 import { SLOW_ANSWER_MS } from "../../hooks/useSecretSession";
 import { agentCall, agentError, useAgentView } from "./agentStore";
+import SystemCheck from "./SystemCheck";
 
-// The user check of the app connections (#117.3), asked the way useSecretSession asks: the way the
-// vault opens, a waiting dialog when the vault answers late, and the password in the same dialog.
-// Main does the check itself and gives a ticket for the one purpose.
+// The user check of the AI app connections (#117.3), the way the vault opens. Where the system asks, its
+// window is the only one and says why (#117.6); without it the vault password is asked here. A waiting
+// dialog shows when the vault answers late. Main does the check itself and gives a ticket for the one
+// purpose.
 
 const BUSY = "잠시 뒤에 다시 해 주세요.";
 const WRONG = "비밀번호가 맞지 않아요.";
@@ -61,10 +63,8 @@ export default function useAgentCheck() {
         setDialog({ kind: "password", why, busy: false, error: null, confirm: check, cancel });
       };
       const askOs = (passwordAvailable) => {
-        // The system's own window asks; this one stands behind it until it answers. It cannot be
-        // cancelled then, as in useSecretSession: the second press of a double click lands on it.
-        setDialog({ kind: "os", why, busy: true, cancel: () => {} });
-        verify({ method: "os" }).then((data) => {
+        setDialog({ kind: "os" });
+        verify({ method: "os", why }).then((data) => {
           if (data?.verified) return passed(data);
           if (run.done) return;
           if (data?.code === "OS_AUTH_CANCELLED") return cancel();
@@ -92,7 +92,7 @@ export default function useAgentCheck() {
   useEffect(() => { if (locked) current.current?.finish(null); }, [locked]);
   useEffect(() => () => current.current?.finish(null), []);
 
-  const element = dialog && createElement(ConfirmDialog, {
+  const element = dialog && (dialog.kind === "os" ? createElement(SystemCheck) : createElement(ConfirmDialog, {
     key: dialog.kind === "password" ? "password" : "ask",
     icon: "shield",
     iconColor: "var(--accent)",
@@ -104,7 +104,7 @@ export default function useAgentCheck() {
     choices: [{ id: "confirm", label: "확인" }],
     onChoose: dialog.confirm,
     onCancel: dialog.cancel,
-  });
+  }));
   return [ask, element];
 }
 

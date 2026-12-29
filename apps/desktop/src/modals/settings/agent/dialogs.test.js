@@ -8,7 +8,7 @@ import { ClearDialog, CommandDialog, CutDialog, RenameDialog, RightsDialog, Secr
 
 jest.mock("../../../molecules/Toast", () => ({ __esModule: true, default: { error: jest.fn(), warn: jest.fn(), info: jest.fn() } }));
 
-// The dialogs of 설정 > 앱 연결 (#117.3): what each asks of main, when it checks the user, and what
+// The dialogs of 설정 > MCP (#117.3): what each asks of main, when it checks the user, and what
 // happens when main refuses.
 let main, copied, onClose;
 beforeEach(() => {
@@ -90,7 +90,7 @@ test("the AI app came: what to say to it, and its rights change as those of any 
   await tick(/^추가·수정/);
   expect(main.called("update")).toEqual([{ id: NEXT, patch: { read: true, write: false, delete: false } }]);
   await tick(/^삭제/); // more: asks
-  expect(main.called("verify").pop()).toEqual({ purpose: "rights", connection: NEXT, method: "os" });
+  expect(main.called("verify").pop()).toEqual({ purpose: "rights", connection: NEXT, method: "os", why: "새로 만든 연결의 권한을 늘리려면 확인이 필요해요." });
   expect(main.called("update")[1]).toEqual({ id: NEXT, patch: { read: true, write: false, delete: true }, ticket: "ticket-2" });
   expect(main.called("connect")).toHaveLength(1);
   await press("완료");
@@ -302,7 +302,7 @@ test("secret categories: names after the check, one on with it, off without", as
   expect(screen.getByText("허용한 비밀 카테고리 1개")).toBeInTheDocument();
   expect(document.body.textContent).not.toMatch(/건강|재무/);
   await press("이름 보고 고르기");
-  expect(main.called("verify").pop()).toEqual({ purpose: "secret", connection: CLAUDE, method: "os" });
+  expect(main.called("verify").pop()).toEqual({ purpose: "secret", connection: CLAUDE, method: "os", why: "비밀 카테고리 이름을 보려면 확인이 필요해요." });
   expect(screen.getAllByRole("switch").map((item) => item.getAttribute("aria-label"))).toEqual(["건강", "재무", "비밀 카테고리 요청 받기"]);
   await flip("재무");
   expect(main.called("update")[0]).toEqual({ id: CLAUDE, patch: { grants: [] } });

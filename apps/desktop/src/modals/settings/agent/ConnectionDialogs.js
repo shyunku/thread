@@ -11,7 +11,7 @@ import CommandPart, { CommandRow, useCopy } from "./CommandPart";
 import { removeCommand } from "./commands";
 import { ADD_ONLY, flipRight, rightsOf, RightRows, widens } from "./RightsFields";
 
-// The small dialogs of 설정 > 앱 연결 (#117.3 mock dlgHtml). Each closes itself when its request went
+// The small dialogs of 설정 > MCP (#117.3 mock dlgHtml). Each closes itself when its request went
 // through and stays, with a toast, when it did not.
 const say = (error) => { if (error?.message !== "VAULT_LOCKED") Toast.error(agentError(error?.message)); };
 

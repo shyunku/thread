@@ -232,7 +232,7 @@ test("a request: the check, the categories with none picked, 허용", async () =
   expect(card()).toHaveTextContent("Claude Code가 비밀 카테고리를 보게 해 달라고 요청했어요");
   expect(document.body.textContent).not.toContain("병원 예약"); // the reason only after the check
   await press("확인하기");
-  expect(main.called("verify")).toEqual([{ purpose: "request", connection: CLAUDE, method: "password" }, { purpose: "request", connection: CLAUDE, method: "os" }]);
+  expect(main.called("verify")).toEqual([{ purpose: "request", connection: CLAUDE, method: "password" }, { purpose: "request", connection: CLAUDE, method: "os", why: "비밀 카테고리 요청을 보려면 확인이 필요해요." }]);
   const dialog = screen.getByRole("dialog", { name: "비밀 카테고리를 보여 줄까요?" });
   expect(card()).toBeNull();
   expect(dialog).toHaveTextContent("병원 예약과 겹치는지 봅니다.");
@@ -380,13 +380,14 @@ test("a press beside the check does not end it while the system asks", async () 
   let answer;
   main.answer.verify = ({ method }) => (method === "os" ? new Promise((resolve) => { answer = resolve; }) : { verified: false, osAvailable: true, passwordAvailable: true });
   await press("확인하기");
-  const check = screen.getByRole("alertdialog", { name: "본인 확인" });
+  const behind = () => screen.queryByRole("status", { name: "Windows Hello에서 본인 확인을 기다리는 중" });
   fireEvent.mouseDown(document.querySelector(".tp-scrim")); // the second press of a double click
-  await press("취소", within(check));
-  expect(screen.getByRole("alertdialog", { name: "본인 확인" })).toBeInTheDocument();
+  fireEvent.keyDown(behind(), { key: "Escape" });
+  await settle();
+  expect(behind()).toBeInTheDocument();
   await act(async () => { answer({ verified: true, ticket: "good" }); });
   await settle();
-  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(behind()).toBeNull();
   expect(screen.getByRole("dialog", { name: "비밀 카테고리를 보여 줄까요?" })).toBeInTheDocument();
   expect(main.called("release")).toEqual([]);
 });
@@ -396,9 +397,9 @@ test("a check that is answered after the lock gives its ticket back", async () =
   let answer;
   main.answer.verify = ({ method }) => (method === "os" ? new Promise((resolve) => { answer = resolve; }) : { verified: false, osAvailable: true, passwordAvailable: true });
   await press("확인하기");
-  expect(screen.getByRole("alertdialog", { name: "본인 확인" })).toBeInTheDocument();
+  expect(document.querySelector(".ag-system")).toBeInTheDocument();
   await lockVault();
-  expect(screen.queryByRole("alertdialog")).toBeNull();
+  expect(document.querySelector(".ag-system")).toBeNull();
   await act(async () => { answer({ verified: true, ticket: "late" }); });
   await settle();
   expect(main.called("release")).toEqual(["late"]);

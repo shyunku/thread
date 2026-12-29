@@ -12,7 +12,7 @@ const Tick = () => (
   </svg>
 );
 
-// 잠금 풀기 of the settings window, which can stay open over this screen (설정 > 앱 연결, #117). False
+// 잠금 풀기 of the settings window, which can stay open over this screen (설정 > MCP, #117). False
 // when no lock screen is there to do it.
 const UNLOCK_EVENT = "thread:unlock";
 export const requestUnlock = () => !window.dispatchEvent(new CustomEvent(UNLOCK_EVENT, { cancelable: true }));

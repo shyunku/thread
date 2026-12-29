@@ -1,4 +1,4 @@
-// 설정 > 앱 연결 (#117.3, docs/designs/pc-2.8.0-agent-mock.html). What the main screen has as well is
+// 설정 > MCP (#117.3, docs/designs/pc-2.8.0-agent-mock.html). What the main screen has as well is
 // in components/agent/agent.scss; the ⋯ button and the copy button are those of 데이터 및 보안.
 @mixin bare-button {
   appearance: none;
@@ -136,7 +136,7 @@ $code-text: #dce5f3;
 .ag-act__t { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
 // The name of the AI app gives way first, down to 40px.
 .ag-act__w { flex: 1 1000 auto; width: 0; min-width: 40px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12.5px; }
-.ag-act__c { flex: none; color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.ag-act__c { flex: none; width: 56px; color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ag-act__r { display: flex; align-items: center; justify-content: flex-end; width: 128px; flex: none; }
 .ag-act__s { padding-right: 10px; color: var(--muted); font-size: 12.5px; white-space: nowrap; &.part { padding-right: 0; } }
 .ag-undo {
@@ -168,7 +168,7 @@ $code-text: #dce5f3;
   .ag-act.open & svg { rotate: 180deg; }
 }
 .ag-act__b {
-  padding: 0 14px 12px 42px;
+  padding: 0 14px 12px 108px;
   .why { margin: 0 0 6px; color: var(--secondary); font-size: 12.5px; line-height: 1.5; text-wrap: pretty; &:last-child { margin-bottom: 0; } }
   ul { margin: 0; padding: 0; list-style: none; }
   ul.cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 24px; }

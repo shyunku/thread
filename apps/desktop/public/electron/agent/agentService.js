@@ -1,4 +1,4 @@
-// 설정 > 앱 연결 in main (#117): the switch, the connections and what the window hears of them. The
+// 설정 > MCP in main (#117): the switch, the connections and what the window hears of them. The
 // window asks through agent/* (request) and gets agent/state, agent/changes and agent/open back.
 // Rights are kept only in the vault (AgentVault, agentVault.js); the pipe is AgentHost (agentHost.js).
 //
@@ -292,7 +292,7 @@ class AgentService {
     if (purpose === "request" && !this.requests.has(connection)) throw Error("AGENT_NOT_FOUND");
     const asked = { method, password: input.password };
     input.password = undefined;
-    const answer = await this.workspace.verifyUser(asked);
+    const answer = await this.workspace.verifyUser(asked, { reason: typeof input.why === "string" ? oneLine(input.why) : undefined });
     if (answer?.verified !== true) return answer;
     if (this.opened() !== entry) throw Error("VAULT_LOCKED"); // locked while the question was open
     const ticket = randomBytes(16).toString("hex"), made = purpose === "on" || purpose === "connect" ? { newId: newId() } : {};

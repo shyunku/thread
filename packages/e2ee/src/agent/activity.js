@@ -1,4 +1,4 @@
-// The changes as 설정 > 앱 연결 lists them. Names are looked up now, not when a change was made: a
+// The changes as 설정 > MCP lists them. Names are looked up now, not when a change was made: a
 // task that is secret by now has none here while the secret categories are locked, so the main
 // process never sends one to the window.
 const { indexRows, isSecret } = require("./view");

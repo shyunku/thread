@@ -1,4 +1,4 @@
-// 설정 > 앱 연결 in main (#117, electron/agent/agentService.js): the switch, the user checks, the
+// 설정 > MCP in main (#117, electron/agent/agentService.js): the switch, the user checks, the
 // connections, requests for the secret categories and what the window hears. First on a stand-in for
 // the vault, then on the real workspace service with the real AgentVault, synthetic accounts and an
 // in-memory server. No Electron, no network, no real folder of Thread.

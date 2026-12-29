@@ -46,7 +46,7 @@ const SAY = {
   unknown_connection: `Thread does not know this connection. The user cut it, or it belongs to another account. Nothing was changed. The user can make a new one in ${PLACE}. The old registration of Thread has to be removed from this AI app before the new command is used.`,
   busy: "Thread is busy. Nothing was changed. Try again in a moment.",
   read_only_device: "This PC may only look at the tasks in Thread, not change them. Nothing was changed.",
-  turned_off: `The user turned app connections off. Nothing was changed. They can turn them on again in ${PLACE}.`,
+  turned_off: `The user turned MCP off in Thread. Nothing was changed. They can turn them on again in ${PLACE}.`,
   closing: "Thread is closing. Nothing was changed. Ask the user to open Thread again, then try again.",
   cancelled: "This call was taken back before it started. Nothing was changed.",
   repeated_call: "Thread has already dealt with this call and does not run it again. Read the tasks again before you send a new one.",

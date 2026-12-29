@@ -199,7 +199,8 @@ class VaultWorkspaceService{
  // locked or changed session throws. One check runs at a time and it waits for another
  // vault action (sync, pairing) to finish, so OS prompts or a second store open never
  // overlap; a repeated call while one is running answers BUSY instead of prompting twice.
- async verifyUser(input={}){
+ // os, from main only: the window that asks and why, for the OS question.
+ async verifyUser(input={},os={}){
   const entry=this.context();
   if(!entry.unlocked)throw Error("VAULT_LOCKED");
   if(this.verifying){if(input)input.password=undefined;return {verified:false,code:"BUSY"};}
@@ -208,10 +209,10 @@ class VaultWorkspaceService{
    for(let i=0;this.busy&&i<100;i++)await new Promise(resolve=>setTimeout(resolve,100));
    if(this.busy){if(input)input.password=undefined;return {verified:false,code:"BUSY"};}
    this.busy=true;
-   try{return await this.verifyOnce(input);}finally{this.busy=false;}
+   try{return await this.verifyOnce(input,os);}finally{this.busy=false;}
   }finally{this.verifying=false;}
  }
- async verifyOnce(input){
+ async verifyOnce(input,os){
   const entry=this.context(),generation=this.generation;
   if(!entry.unlocked)throw Error("VAULT_LOCKED");
   entry.controller.use(()=>{});
@@ -225,7 +226,7 @@ class VaultWorkspaceService{
   if(method!=="os"&&method!=="password")throw Error("INVALID_AUTH_METHOD");
   if(method==="password"&&(typeof password!=="string"||!password.length||Buffer.byteLength(password,"utf8")>1024))return answer("PASSWORD_REJECTED");
   let ok;
-  try{ok=await this.reauthenticator(entry,{method,password},check)();}
+  try{ok=await this.reauthenticator(entry,{method,password},check,os)();}
   catch(error){
    check();
    if(method==="os")return answer(/^OS_AUTH_(BUSY|CANCELLED|FAILED|UNAVAILABLE|WINDOW_REQUIRED)$/.test(error?.message)?error.message:"OS_AUTH_FAILED");
@@ -256,7 +257,7 @@ class VaultWorkspaceService{
  photoService(){return this.photos||(this.photos=new (require("./photoService").PhotoService)(this));}
  // The quick add's AI mode (#114.5): 설정 > AI, the API keys of this account, the requests and the QR.
  aiService(){return this.ai||(this.ai=new (require("../ai/aiService").AiService)(this));}
- // AI apps connected from outside (#117): 설정 > 앱 연결, the pipe to the helper program and what they changed.
+ // AI apps connected from outside (#117): 설정 > MCP, the pipe to the helper program and what they changed.
  agentService(){return this.agent||(this.agent=new (require("../agent/agentService").AgentService)(this,this.runtime().agent));}
  outboxReviews(request){return this.context().controller.use(store=>require("./outboxReview").outboxReviews(store,request));}
  outboxDetail(request){return this.context().controller.use(store=>require("./outboxReview").outboxDetail(store,request));}
@@ -479,10 +480,10 @@ class VaultWorkspaceService{
    const value=await pair.acceptFile({store,transport,bytes});check();return value;
   }finally{input.password=undefined;this.busy=false;}
  }
- reauthenticator(entry,input,check){
+ reauthenticator(entry,input,check,os={}){
   return async()=>{
    check();let ok=false;
-   if(input.method==="os")ok=await this.runtime().osAuth.verify(this.runtime().getWindow());
+   if(input.method==="os")ok=await this.runtime().osAuth.verify(os.window??this.runtime().getWindow(),os.reason);
    else if(input.method==="password"){const temporary=await entry.vault.openWithPassword(input.password);temporary.close();ok=true;}
    else throw Error("INVALID_AUTH_METHOD");
    check();return ok;
