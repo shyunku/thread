@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Thread PC 2.8.2 피드백 시안</title>
+<title>Thread PC 2.8.2 피드백 시안 (확정)</title>
 <meta name="doc-kind" content="mock">
 <meta name="doc-task" content="122">
-<meta name="doc-state" content="open">
+<meta name="doc-state" content="fixed">
 <meta name="doc-round" content="3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -824,7 +824,7 @@ function tw(text, font = '500 11.5px Oxanium, "Noto Sans KR", sans-serif') {
 // The name (yellow for 중요), the repeat mark and, for a date-only due drawn as a soft day, "하루".
 const dayMark = t => !isPeriod(t) && !hasT(t.end) && s.donly === 'soft';
 const labelW = t => tw(t.t, nameFont()) + (t.rep ? SZ.ic + SZ.fgap : 0) + (dayMark(t) ? chipW() + SZ.fgap : 0);
-const labelIn = t => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span>${t.rep ? `<i class="wf-ic">${I.repeat}</i>` : ''}${dayMark(t) ? '<span class="wf-day">하루</span>' : ''}`;
+const labelIn = (t, marks = 2) => `<span class="wf-t ${t.imp ? 'imp' : ''}">${esc(t.t)}</span>${t.rep && marks > 0 ? `<i class="wf-ic">${I.repeat}</i>` : ''}${dayMark(t) && marks > 1 ? '<span class="wf-day">하루</span>' : ''}`;
 function geom(t) {
   if (isPeriod(t)) return { kind: 'bar', a: t.start, b: t.end };
   if (!hasT(t.end)) return { kind: 'bar', a: ds(t.end), b: ds(t.end) + DAY, donly: true };
@@ -1091,7 +1091,7 @@ function itemHtml(i, W, X, next) {
   const t = i.t, g = i.g, sel = s.sel === t.id ? 'sel' : '', dc = doneCls(t);
   const roomR = Math.min(W - 6, next - 8), dimmed = t.done && s.done !== 'd38';
   const mk = (left, w, chg) => `<i class="mk ${t.done ? 'dn' : ''} ${chg ? 'chg' : ''}" style="left:${left.toFixed(1)}px;width:${w.toFixed(1)}px"></i>`;
-  const lab = (left, maxW = roomR - left, cls = '') => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${(g.kind === 'tail' || g.due) && isOver(t) ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t)}</div>${mk(left, Math.min(maxW, labelW(t)), false)}`;
+  const lab = (left, maxW = roomR - left, cls = '', marks = 2) => maxW < 26 ? '' : `<div class="wf-lbl ${cls} ${dc} ${sel} ${(g.kind === 'tail' || g.due) && isOver(t) ? 'over' : ''}" style="left:${left.toFixed(1)}px;max-width:${maxW.toFixed(1)}px" data-tid="${t.id}" data-tip="${tipOf(t)}">${labelIn(t, marks)}</div>${mk(left, Math.min(maxW, labelW(t)), false)}`;
   if (g.donly && s.donly === 'pill') {
     // A pill the size of the name, in the middle of its day.
     const pw = labelW(t) + 32, mid = X((g.a + g.b) / 2), L = mid - pw / 2;
@@ -1102,16 +1102,19 @@ function itemHtml(i, W, X, next) {
     const R = X(g.b), L = g.due ? Math.min(X(g.a), R - NARROW[s.narrow][0]) : X(g.a);
     if (R < 0 || L > W + 2) return '';
     const dl = Math.max(L, -1), dr = Math.min(Math.max(R, L + NARROW[s.narrow][1]), W + 1), cl = L < -1, cr = R > W + 1;
-    const vis = Math.min(dr, W) - Math.max(dl, 0), need = labelW(t) + 2 * SZ.pad + (cl ? 12 : 0);
-    let inner = '', out = '';
-    if (need <= vis || (dr >= W - 30 && vis > 22)) inner = labelIn(t);
-    else if (vis >= 2) {
-      const lw = labelW(t) + 4, after = roomR - dr - GAP, before = dl - GAP - Math.max(6, laneR + 8);
-      if (s.names === 'old') out = dr + GAP + lw > roomR && dl - GAP - lw > 6 ? lab(dl - GAP - lw, lw, 'end') : lab(dr + GAP);
-      else if (after >= lw || (before < lw && after >= before)) out = lab(dr + GAP);
-      else { const w = Math.min(lw, before); out = lab(dl - GAP - w, w, 'end'); }
-      laneR = Math.max(laneR, dr, after >= lw || (before < lw && after >= before) ? dr + GAP + Math.min(lw, Math.max(0, after)) : dr);
-    }
+    // As the app's itemFrame: the whole name inside, after or before its bar, else cut where it has the
+    // most room; the marks go before the name does.
+    const vis = Math.min(dr, W) - Math.max(dl, 0), LW = labelW(t), repW = t.rep ? SZ.ic + SZ.fgap : 0, chW = dayMark(t) ? chipW() + SZ.fgap : 0;
+    const lineW = m => LW - (m < 2 ? chW : 0) - (m < 1 ? repW : 0), marksIn = r => [2, 1, 0].find(m => lineW(m) <= r) ?? (r >= 26 ? 0 : null);
+    const rin = vis - 2 * SZ.pad - (cl ? 12 : 0), after = roomR - dr - GAP - 4, before = dl - GAP - Math.max(6, laneR + 8) - 4;
+    let at = null, inner = '', out = '';
+    if (LW <= rin || (dr >= W - 30 && marksIn(rin) !== null)) at = 'in';
+    else if (vis >= 2) at = after >= LW ? 'after' : before >= LW ? 'before' : rin >= Math.max(after, before) ? 'in' : after >= before ? 'after' : 'before';
+    const marks = at && marksIn(at === 'in' ? rin : at === 'after' ? after : before);
+    if (marks === null) at = null;
+    if (at === 'in') inner = labelIn(t, marks);
+    else if (at === 'after') { out = lab(dr + GAP, after + 4, '', marks); laneR = Math.max(laneR, dr + GAP + Math.min(lineW(marks), after) + 4); }
+    else if (at === 'before') { const w = Math.min(lineW(marks), before) + 4; out = lab(dl - GAP - w, w, 'end', marks); }
     laneR = Math.max(laneR, dr);
     return `<div class="wf-bar ${inner ? '' : 'bare'} ${g.donly ? 'donly' : ''} ${g.due ? 'due' : ''} ${!g.donly && g.b - g.a < DAY ? 'short' : ''} ${g.due && isOver(t) ? 'over' : ''} ${cl ? 'cl' : ''} ${cr ? 'cr' : ''} ${dc} ${sel}" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px;${paint(t, 'bar', g.donly, dr - dl, !cl, !cr)}" data-tid="${t.id}" data-tip="${tipOf(t)}">${inner && cl ? '<span class="gl">◂</span>' : ''}${inner}</div>${mk(dl, dr - dl, s.narrow !== 'old' && !g.donly && g.b - g.a < DAY && dr - dl <= NARROW[s.narrow][1] + .5)}${sel && t.done && s.seldone === 'ring' ? `<i class="selr" style="left:${dl.toFixed(1)}px;width:${(dr - dl).toFixed(1)}px"></i>` : ''}${out}`;
   }
@@ -1441,20 +1444,14 @@ const lenText = { mmGap: n => `${n}px 넓힘 · 달력 ${n * 5}px 길어짐`, pa
 const slider = k => () => `<div class="n-slw"><input type="range" class="n-sl" data-sl="${k}" data-fk="sl:${k}" min="${LEN[k][0]}" max="${LEN[k][1]}" value="${lenOf(k)}" aria-label="직접 조절"><span data-slt="${k}">${lenText[k](lenOf(k))}</span></div>`;
 const len = (k, x) => ({ key: k, len: true, extra: v => v === 'c' ? slider(k)() : '', ...x });
 function applyLens() { for (const k in LEN) document.documentElement.style.setProperty('--' + k, lenOf(k) + 'px'); }
-const OPTS = [
-  { key: 'rule', title: '할 일 사이의 구분선', at: '.task-row.li', show: () => { listData(); }, items: [
-    ['old', '지금 모습', '글자보다 8px 앞에서 시작해서 어디에도 맞지 않아요.', 'old'],
-    ['text', '글자 시작에 맞추기', '할 일 이름 앞에서 시작해 별 끝까지 그어요.', 'rec'],
-    ['inset', '양쪽 여백만 두고 채우기', '체크 동그라미 앞에서 시작해 별 끝까지 그어요.'],
-    ['full', '양 끝까지 꽉 채우기', '상자의 왼쪽 끝에서 오른쪽 끝까지 그어요.']] },
-];
+const OPTS = [];
 const simRow = () => `<div class="n-sim">화면 보기:${Object.entries(VIEWS).map(([k, w]) => `<button data-sim="${k}" class="${s.mode === w.mode && (w.mode === 'list' || s.view === k) ? 'on' : ''}">${w.name}</button>`).join('')}</div>
   <div class="n-sim">진행 중인 할 일:${RUN_WAYS.map(([k, nm]) => `<button data-run="${k}" class="${s.run === k ? 'on' : ''}">${nm}</button>`).join('')}</div>`;
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
   return `<aside class="notes">
-    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint"><kbd>Shift</kbd>를 누른 채 파란 점선에 올리거나, 아래에서 골라 보세요.</p></div>
+    <div class="n-top"><button class="n-copy" data-ncopy>결과 복사</button><p class="hint">정할 것은 모두 정했어요. <kbd>Shift</kbd>를 누르면 누를 수 있는 곳이 보여요.</p></div>
     <div class="n-scroll">${simRow()}${OPTS.map((o, i) => `<section class="n-item"><h4>${i + 1}. ${o.title}</h4>${o.sim ? simRow() : ''}${o.items.map(([val, nm, dsc, tag]) =>
       `<div class="n-row ${s[o.key] === val ? 'on' : ''}" role="button" tabindex="0" data-no="${i}" data-v="${val}"><span class="n-nm">${esc(nm)}${badges(tag)}</span><span class="n-ds">${esc((o.desc && o.desc(val)) || dsc)}</span>${s[o.key] === val && o.extra ? o.extra(val) : ''}${s[o.key] === val ? `<textarea class="n-cm" rows="1" data-cm="${i}:${val}" data-fk="cm:${i}:${val}" placeholder="추가 의견 (선택)" spellcheck="false">${esc(comments[i + ':' + val] || '')}</textarea>` : ''}</div>`).join('')}</section>`).join('')}</div>
     <label class="n-new"><input type="checkbox" data-nnew ${s.showNew ? 'checked' : ''}>새로 생기는 부분 표시</label>
@@ -1672,7 +1669,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.8.2 피드백 시안 3차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${it[0] === 'c' ? ` ${lenOf(o.key)}px` : ''}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.8.2 피드백 시안 (확정)\n정할 것은 모두 정했어요.';
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
