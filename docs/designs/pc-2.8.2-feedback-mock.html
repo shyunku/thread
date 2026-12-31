@@ -7,6 +7,7 @@
 <meta name="doc-kind" content="mock">
 <meta name="doc-task" content="122">
 <meta name="doc-state" content="open">
+<meta name="doc-round" content="2">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -69,7 +70,7 @@
   body.show-new .pieces .is-new { outline: 2px solid #3ddc84; outline-offset: -2px; }
 
   /* Shift + hover pickers. */
-  body.shift-on .pieces .hot { outline: 1px dashed #9aa4b699; outline-offset: -1px; }
+  body.shift-on .hot { outline: 1px dashed #9aa4b699; outline-offset: -1px; }
   body.shift-on .pieces [data-opts] { outline: 2px dashed #6fa0ff; outline-offset: -2px; }
   .opt-pop { position: fixed; z-index: 500; display: none; min-width: 180px; max-width: 420px; padding: 8px; border: 1px solid #3a5486; border-radius: 10px; background: #161b24f5; box-shadow: 0 12px 32px #000b; font-size: 12.5px; color: #cfd6e2; }
   .opt-pop.on { display: block; }
@@ -482,11 +483,11 @@
   body.show-new:not(.shift-on) .wf .mk.chg { display: block; outline: 2px solid #3ddc84; outline-offset: 1px; }
 
   /* ---------- 2.8.2: the list as it is in the app (TaskListView.scss, TaskRow.scss) ---------- */
-  .tc { --row-x: 14px; }
+  .tc { --row-x: 22px; } .tc-gap { flex: none; height: 12px; }
   .tc-title.plain { font-size: 22px; line-height: 32px; font-weight: 700; margin: 0; }
   .tc-seg span.off { color: var(--faint); cursor: default; }
   .side-row { cursor: default; } .side-row.go { cursor: pointer; }
-  .tc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2b303b transparent; scrollbar-gutter: stable; padding: 0 calc(var(--main-x) - 10px) 24px var(--main-x); }
+  .tc-scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #2b303b transparent; scrollbar-gutter: stable; padding: 0 calc(var(--main-x) - 10px) 80px var(--main-x); }
   .tl-sec { display: flex; align-items: center; gap: 8px; height: 36px; margin-top: 20px; padding: 0 var(--row-x) 0 0; font-size: 13.5px; font-weight: 700; cursor: pointer; user-select: none; }
   .tl-group:first-child > .tl-sec { margin-top: 4px; }
   .tl-sec .tl-c { min-width: 22px; height: 20px; padding: 2px 7px 0; display: grid; place-items: center; border-radius: 10px; background: var(--raise); color: var(--secondary); font-size: 11.5px; font-weight: 600; }
@@ -494,8 +495,12 @@
   .tl-sec:hover .tl-tog { background: var(--raise); color: var(--text); } .tl-sec.shut .tl-tog svg { transform: rotate(-90deg); }
   .tl-sec.over { color: var(--danger); } .tl-sec.over .tl-c { background: #3a2226; color: var(--danger); }
   .tl-box { border-radius: 10px; background: var(--surface); overflow: hidden; }
-  .task-row.li { min-height: 64px; padding: 12px var(--row-x); }
-  .task-row.li.compact { min-height: 44px; } .task-row.li.compact .meta, .task-row.li.compact .left { display: none; }
+  .task-row.li { padding: var(--padN) var(--row-x); }
+  .task-row.li + .task-row.li::before { left: calc(14px + var(--ck) + var(--ck-gap)); right: 14px; }
+  .task-row.li:not(.compact) { min-height: calc(40px + 2 * var(--padN)); }
+  .task-row.li.compact .t { position: relative; top: -1px; }
+  .task-row.li .tg.memo { padding: 0 2.5px; } .task-row.li .tg.rep { padding: 0 6px 0 4.5px; gap: 2.5px; }
+  .task-row.li.compact { padding: var(--padC) var(--row-x); } .task-row.li.compact .meta, .task-row.li.compact .left { display: none; }
   .task-row.li .ic-cat { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; }
   .task-row.li .t { font-size: 14px; }
   .task-row.li .meta.tags { gap: 4px; } .task-row.li .meta i { font-style: normal; }
@@ -503,16 +508,20 @@
   .task-row.li .rcol { min-width: 112px; max-width: 220px; flex: none; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .task-row.li .when { display: block; font-size: 13px; line-height: 20px; color: var(--secondary); } .task-row.li .when.over { color: var(--danger); }
   .task-row.li .left { display: block; font-size: 12px; line-height: 18px; margin-top: 2px; color: var(--muted); } .task-row.li .left.over { color: #cf7a81; } .task-row.li .left.soon { color: #a9c3ff; }
-  .task-row.li .st { margin: 0 -6px 0 0; color: #4d5666; } .task-row.li .st.on { color: var(--star); }
+  .task-row.li .st { width: 28px; height: 28px; flex: none; margin: 0 -6px 0 0; color: #4d5666; } .task-row.li .st.on { color: var(--star); }
   /* 진행 중: the blue of the panel's day list (.rp-tm.run). */
   .task-row.li .when.run { color: #8fb0f0; }
   .tp-mm-c i.over { background: var(--danger); }
-  /* 오늘 + 고른 날. */
-  .both-fit .tp-mm-c.today.picked b { box-shadow: inset 0 0 0 1.5px #6294ff, inset 0 0 0 3px var(--surface); }
-  .both-in .tp-mm-c.today.picked b { box-shadow: inset 0 0 0 1.5px #cfe0ff; }
-  .both-row .tp-mm-c { height: 40px; padding-top: 4px; }
-  .tc-viewmenu .vm-run.dis { opacity: .4; pointer-events: none; }
+  .tl-sec.run-sec.blue { color: #8fb0f0; } .tl-sec.run-sec.blue .tl-c { background: #243150; color: #8fb0f0; }
+  .side-row .n.run { color: #8fb0f0; } .grp-add { margin-left: auto; display: grid; place-items: center end; width: 16px; color: var(--muted); }
+  .tc-viewmenu { border: 0; } .tc-viewmenu .tp-sp { margin: 4px 6px; background: var(--line); }
+  /* 오늘 + 고른 날: a bright line inside the fill. The dot stays 3px under its own date; the space goes below it. */
+  .tp-mm-c.today.picked b { box-shadow: inset 0 0 0 1.5px #cfe0ff; }
+  .tp-mm-c { height: calc(34px + var(--mmGap)); } .tp-mm-c i { top: 29px; bottom: auto; }
+  .n-slw { display: grid; gap: 2px; margin-top: 4px; } .n-slw input { width: 100%; margin: 4px 0; accent-color: #6fa0ff; cursor: pointer; }
+  .n-slw span { font-size: 12px; color: #dbe6fa; font-variant-numeric: tabular-nums; }
   body.show-new .tc-viewmenu .is-new { outline: 2px solid #3ddc84; outline-offset: -2px; border-radius: 6px; }
+  body.show-new .pieces .side-row.is-new { outline-offset: -2px; border-radius: 8px; }
   body.show-new .pieces .task-row .is-new { outline-offset: 1px; border-radius: 2px; }
 </style>
 </head>
@@ -684,7 +693,8 @@ Object.assign(I, {
 // (‹ 오늘 › then the range when the middle would run into the right-hand buttons).
 const s = {
   winW: 1440, wantW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'fill63', dueLook: 'bar', todayFill: 3, todayLine: 25, lanes: 'fit', line: 'l60', done: 'd20', seldone: 'ring', view: 'sparse', data: null, radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
-  mode: 'list', at: 'all', widest: 'w4', narrow: 'n6', names: 'fit', run: 'end', first: 'today', form: 'check', menuToday: 'follow', both: 'fit',
+  mode: 'list', at: 'all', widest: 'w4', narrow: 'n6', names: 'fit', run: 'today',
+  runIcon: 'half', apart: 'ends', runHead: 'blue', mmGap: '4', padN: '10', padC: '8', cust: {},
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -695,17 +705,29 @@ const topBar = () => `<div class="top"><div class="brand"><img src="${ICON}" alt
   <div class="wc"><span>${I.min}</span><span>${I.max}</span><span>${I.x10}</span></div></div>`;
 const startedByToday = t => isPeriod(t) && !t.done && ds(t.start) <= TODAY && t.end >= NOW;
 // A period that is on now; where the list puts a task (its group's date), and its place in the group.
+// s.run is the view option: 'today' 오늘에, 'end' 끝나는 날에, 'apart' 별도로 (a group above 오늘).
 const running = t => isPeriod(t) && !t.done && t.start <= NOW && NOW <= t.end;
-const stays = t => running(t) && (s.run === 'today' || (s.first === 'today' && ds(t.start) === TODAY)); // in 오늘 while it runs
-const placeOf = t => stays(t) ? NOW : isPeriod(t) && NOW < t.start ? t.start : t.end;
-const sortKey = t => t.end == null ? Infinity : running(t) && !stays(t) ? t.end : t.start ?? t.end;
-const inToday = t => t.end != null && dayDiff(s.menuToday === 'follow' ? placeOf(t) : startedByToday(t) ? NOW : t.end, NOW) <= 0;
+const placeOf = t => running(t) && s.run === 'today' ? NOW : isPeriod(t) && NOW < t.start ? t.start : t.end;
+// The order everywhere: a period by its start until it starts, by its end from then on.
+const sortKey = t => t.end == null ? Infinity : isPeriod(t) && NOW < t.start ? t.start : t.end;
+const MENUS = {
+  all: { name: '모든 할 일', icon: () => I.all, has: () => true },
+  run: { name: '진행 중', icon: () => RUN_ICON[s.runIcon], has: running },
+  today: { name: '오늘', icon: () => I.sun(), has: t => t.end != null && (running(t) && s.run === 'apart' ? s.apart === 'all' || (s.apart === 'ends' && dayDiff(t.end, NOW) <= 0) : dayDiff(placeOf(t), NOW) <= 0) },
+  week: { name: '다음 7일', icon: () => I.week(), has: t => t.end != null && dayDiff(isPeriod(t) && NOW < t.start ? t.start : t.end, NOW) < 7 },
+  imp: { name: '중요', icon: () => I.star(false), has: t => t.imp },
+};
+const RUN_ICON = {
+  play: sv('<circle cx="12" cy="12" r="9"/><path d="M10 8.4l5.6 3.6-5.6 3.6z" fill="currentColor"/>'),
+  half: sv('<circle cx="12" cy="12" r="9"/><path d="M12 7.2a4.8 4.8 0 0 1 0 9.6z" fill="currentColor" stroke="none"/>'),
+  glass: sv('<path d="M6 3h12M6 21h12M7.5 3v3.6c0 2.4 4.5 3.7 4.5 5.4s-4.5 3-4.5 5.4V21M16.5 3v3.6c0 2.4-4.5 3.7-4.5 5.4s4.5 3 4.5 5.4V21"/>'),
+};
 function sidebar() {
   const open = TASKS.filter(t => !t.done);
-  const rows = [['모든 할 일', I.all, open.length, 'all'], ['오늘', I.sun(), open.filter(inToday).length, 'today'], ['다음 7일', I.week(), open.filter(t => t.end != null && dayDiff(t.end, NOW) < 7).length], ['중요', I.star(false), open.filter(t => t.imp).length]];
+  const rows = Object.entries(MENUS).filter(([at]) => at !== 'run' || s.runIcon !== 'none').map(([at, m]) => [m.name, m.icon(), open.filter(m.has).length, at]);
   return `<aside class="side"><div class="side-clock"><span class="cd">2026년 12월 16일 수요일</span><b>오후 4:30<small>:00</small></b></div>
-    <div class="side-scroll">${rows.map(([l, ic, n, at]) => `<div class="side-row ${at ? 'go' : ''} ${at === 'today' ? 'side-today' : ''} ${at === s.at ? 'on' : ''}" ${at ? `data-act="at" data-v="${at}"` : ''}><span class="ic">${ic}</span><span class="lbl">${l}</span><span class="n">${n}</span></div>`).join('')}
-      <div class="grp"><span>카테고리</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic"><span class="dot" style="background:${c.color}"></span></span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
+    <div class="side-scroll">${rows.map(([l, ic, n, at]) => `<div class="side-row go side-${at} ${at === 'run' ? 'is-new' : ''} ${at === s.at ? 'on' : ''}" data-act="at" data-v="${at}"><span class="ic">${ic}</span><span class="lbl">${l}</span><span class="n ${at === 'run' ? 'run' : at === 'today' && open.some(isOver) ? 'due' : ''}">${n || ''}</span></div>`).join('')}
+      <div class="grp"><span>카테고리</span><span class="grp-add">${I.plus(14)}</span></div>${Object.entries(CATS).map(([id, c]) => `<div class="side-row cat-row"><span class="ic"><span class="dot" style="background:${c.color}"></span></span><span class="lbl">${c.title}</span><span class="n">${open.filter(t => t.cat === id).length}</span></div>`).join('')}</div>
     <div class="foot"><span class="av-w"><span class="av">김</span><i class="sync-dot"></i></span><span class="who"><span class="name">김하늘</span><small>haneul@example.com</small></span><span class="gear" data-act="gear" data-tip="설정">${I.gear}</span></div></aside>`;
 }
 function rangeTitle(a, b) {
@@ -1246,9 +1268,9 @@ function goToDay(day) {
   animateTo({ center: day - frac * span + span / 2 });
 }
 // ---------- List (TaskListView, TaskRow) ----------
-const spanTxt = ms => { const m = Math.floor(Math.abs(ms) / 6e4), h = Math.floor(m / 60), d = Math.floor(h / 24); return d ? `${d}일${h % 24 ? ` ${h % 24}시간` : ''}` : h ? `${h}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`; };
+const spanTxt = ms => { let r = Math.abs(ms); const p = []; for (const [u, w] of [[365 * DAY, '년'], [30 * DAY, '개월'], [DAY, '일'], [HOUR, '시간'], [6e4, '분']]) { const n = Math.floor(r / u); r -= n * u; if (!p.length && !n) continue; p.push(n && n + w); if (p.length > 1) break; } return p.filter(Boolean).join(' ') || '0분'; };
 function dueTxt(ms) {
-  const n = dayDiff(ms, NOW), c = hasT(ms) ? clockS(ms) : '하루 끝';
+  const n = dayDiff(ms, NOW), c = hasT(ms) ? clockS(ms) : '오후 11:59';
   return n === 0 ? c : n === 1 ? `내일 ${c}` : n === -1 ? `어제 ${c}` : n > 1 && n < 7 ? `${WD[new Date(ms).getDay()]} ${c}` : mdS(ms);
 }
 function periodTxt(t) {
@@ -1265,29 +1287,30 @@ function rcol(t) {
 }
 function taskRow(t) {
   const c = CATS[t.cat], tags = (c ? `<span class="tg cat"><span class="dot" style="background:${c.color}"></span><b>${c.title}</b></span>` : '') + (t.rep ? `<span class="tg rep">${I.repeat}<i>${t.rep === 'day' ? '매일' : '매주'}</i></span>` : '') + (t.memo ? `<span class="tg memo">${sv('<path d="M5 4h14v16H5zM9 9h6M9 13h6"/>', 12)}</span>` : '');
-  return `<div class="task-row li ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''} ${tags ? '' : 'no-meta'} ${s.prefs.density === 'compact' ? 'compact' : ''} ${running(t) ? 'run' : ''} ${running(t) && ds(t.start) === TODAY && ds(t.end) !== TODAY ? 'run-first' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
-    <div class="tx"><div class="t">${s.prefs.density === 'compact' && c ? `<i class="ic-cat" style="background:${c.color}"></i>` : ''}${esc(t.t)}</div>${tags ? `<div class="meta tags">${tags}</div>` : ''}</div>
+  return `<div class="task-row li ${s.sel === t.id ? 'sel' : ''} ${t.done ? 'done' : ''} ${tags ? '' : 'no-meta'} ${s.prefs.density === 'compact' ? 'compact' : ''} ${running(t) ? 'run' : ''}" data-act="sel" data-tid="${t.id}"><button class="ck ${t.done ? 'done' : ''}" data-act="ck" data-tid="${t.id}">${I.check}</button>
+    <div class="tx"><div class="t">${s.prefs.density === 'compact' ? `<i class="ic-cat" style="background:${c ? c.color : 'transparent'}"></i>` : ''}${esc(t.t)}</div>${tags ? `<div class="meta tags">${tags}</div>` : ''}</div>
     ${rcol(t)}<button class="st ${t.imp ? 'on' : ''}" data-act="star" data-tid="${t.id}">${I.star(t.imp, 19)}</button></div>`;
 }
-const GROUPS = [['over', '기한 지남'], ['today', '오늘'], ['tomorrow', '내일'], ['week', '이번 주'], ['next', '다음 주'], ['later', '나중에'], ['none', '기한 없음']];
+const GROUPS = [['over', '기한 지남'], ['run', '진행 중'], ['today', '오늘'], ['tomorrow', '내일'], ['week', '이번 주'], ['next', '다음 주'], ['later', '나중에'], ['none', '기한 없음']];
 const shut = { done: true };
 function groupOf(t) {
   if (t.end == null) return 'none';
-  const n = dayDiff(placeOf(t), NOW), left = 6 - new Date(NOW).getDay();
+  if (running(t) && s.run === 'apart' && s.at !== 'run') return 'run';
+  const n = dayDiff(s.at === 'run' ? t.end : placeOf(t), NOW), left = 6 - new Date(NOW).getDay();
   return n < 0 ? 'over' : n === 0 ? 'today' : n === 1 ? 'tomorrow' : n <= left ? 'week' : n <= left + 7 ? 'next' : 'later';
 }
 function listPane() {
-  const here = TASKS.filter(t => s.at === 'all' || inToday(t)), open = here.filter(t => !t.done), done = here.filter(t => t.done), p = s.prefs;
+  const here = TASKS.filter(MENUS[s.at].has), open = here.filter(t => !t.done), done = here.filter(t => t.done), p = s.prefs;
   const by = p.sort === 'created' ? () => 0 : (a, b) => (a.end == null) !== (b.end == null) ? ((a.end == null) ? 1 : -1) * (p.noneTop ? -1 : 1) : sortKey(a) - sortKey(b) || 0;
   let groups;
   if (p.group === 'none') groups = [['todo', '해야 할 일', [...open].sort(by)]];
-  else groups = (p.noneTop ? [GROUPS[6], ...GROUPS.slice(0, 6)] : GROUPS).map(([k, n]) => [k, n, open.filter(t => groupOf(t) === k).sort(by)]).filter(g => g[2].length);
+  else groups = (p.noneTop ? [GROUPS[7], ...GROUPS.slice(0, 7)] : GROUPS).map(([k, n]) => [k, n, open.filter(t => groupOf(t) === k).sort(by)]).filter(g => g[2].length);
   if (done.length && !s.hideDone) groups.push(['done', '완료됨', done]);
   return `<div class="tc">
-    <div class="tc-head"><div class="tc-row1"><h1 class="tc-title plain">${s.at === 'all' ? '모든 할 일' : '오늘'}</h1><span class="tc-push"></span>${viewSeg()}
+    <div class="tc-head"><div class="tc-row1"><h1 class="tc-title plain">${MENUS[s.at].name}</h1><span class="tc-push"></span>${viewSeg()}
       <span class="tc-ghost ${s.vm ? 'on' : ''}" data-act="vm" data-vmbtn data-tip="보기 옵션">${I.sliders}</span></div>
-      <p class="tc-finding">남은 할 일 ${open.length}개</p></div>
-    <div class="tc-scroll">${groups.map(([k, n, rows]) => `<div class="tl-group" data-g="${k}"><div class="tl-sec ${k === 'over' ? 'over' : ''} ${shut[k] ? 'shut' : ''}" data-act="fold" data-g="${k}">${n}<span class="tl-c">${rows.length}</span><span class="tl-tog">${I.chev}</span></div>${shut[k] ? '' : `<div class="tl-box">${rows.map(taskRow).join('')}</div>`}</div>`).join('')}</div>
+      <p class="tc-finding">남은 할 일 ${open.length}개${open.some(isOver) ? ` · <b>기한 지남 ${open.filter(isOver).length}개</b>` : ''}</p></div>
+    <div class="tc-gap"></div><div class="tc-scroll">${groups.map(([k, n, rows]) => `<div class="tl-group" data-g="${k}"><div class="tl-sec ${k === 'over' ? 'over' : k === 'run' ? 'run-sec is-new ' + s.runHead : ''} ${shut[k] ? 'shut' : ''}" data-act="fold" data-g="${k}">${n}<span class="tl-c">${rows.length}</span><span class="tl-tog">${I.chev}</span></div>${shut[k] ? '' : `<div class="tl-box">${rows.map(taskRow).join('')}</div>`}</div>`).join('')}</div>
     <div class="tc-quick"><div class="qa-in"><span class="qa-plus">${I.plus()}</span><input placeholder="할 일 추가" spellcheck="false" autocomplete="off"><kbd>Ctrl N</kbd></div>
       <div class="qa-chips"><span class="qa-chip">${I.cal}<span>날짜</span></span><span class="qa-chip">${I.repeat}<span>반복</span></span><span class="qa-chip"><span class="qa-dot" style="background:var(--muted)"></span><span>카테고리</span></span><span class="qa-chip">${I.star(false, 13)}<span>중요</span></span></div></div>
   </div>`;
@@ -1302,10 +1325,10 @@ function miniMonth() {
   let cells = '';
   for (let i = 0; i < weeks * 7; i++) {
     const ms = addDays(gs, i), d = new Date(ms), wd = d.getDay();
-    const cls = ['tp-mm-c', d.getMonth() !== m && 'out', wd === 0 ? 'sun' : wd === 6 ? 'sat' : '', ms === TODAY && 'today', ms === s.calDay && 'picked', ms === TODAY && ms === s.calDay && s.both !== 'old' && 'is-new', ms >= a && ms <= b && 'shown'];
+    const cls = ['tp-mm-c', d.getMonth() !== m && 'out', wd === 0 ? 'sun' : wd === 6 ? 'sat' : '', ms === TODAY && 'today', ms === s.calDay && 'picked', ms === TODAY && ms === s.calDay && 'is-new', ms >= a && ms <= b && 'shown'];
     cells += `<span class="${cls.filter(Boolean).join(' ')}" data-act="calday" data-day="${ms}"><b>${d.getDate()}</b>${marks.has(ms) ? `<i class="${marks.get(ms)}"></i>` : ''}</span>`;
   }
-  return `<div class="tp-mm both-${s.both}"><div class="tp-mm-h"><span>${y}년 ${m + 1}월</span><span class="tp-mm-nav"><span class="tp-mm-arrow">${I.prev}</span><span class="tp-mm-arrow">${I.next()}</span></span></div>
+  return `<div class="tp-mm"><div class="tp-mm-h"><span>${y}년 ${m + 1}월</span><span class="tp-mm-nav"><span class="tp-mm-arrow">${I.prev}</span><span class="tp-mm-arrow">${I.next()}</span></span></div>
     <div class="tp-mm-g">${[...WD].map((w, i) => `<span class="tp-mm-w ${i === 0 ? 'sun' : i === 6 ? 'sat' : ''}">${w}</span>`).join('')}${cells}</div></div>`;
 }
 function dayTm(t, day) {
@@ -1318,10 +1341,9 @@ function dayTm(t, day) {
 function calendarTab() {
   const day = s.calDay, d = new Date(day);
   const covers = t => t.end != null && (ds(t.end) === day || (isPeriod(t) && ds(t.start) <= day && day <= ds(t.end)));
-  const key = t => ds(t.end) === day ? t.end : t.start;
-  const list = TASKS.filter(covers).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || key(a) - key(b));
+  const list = TASKS.filter(covers).sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || sortKey(a) - sortKey(b));
   return `<div class="rp-box">${miniMonth()}</div>
-    <div class="rp-block-h">${d.getMonth() + 1}월 ${d.getDate()}일 (${WD[d.getDay()]})${day === TODAY ? ' · 오늘' : ''}<span>${list.filter(t => !t.done).length}개 남음</span></div>
+    <div class="rp-block-h">${mdS(day)} (${WD[d.getDay()]})${day === TODAY ? ' · 오늘' : ''}<span>${list.filter(t => !t.done).length}개 남음</span></div>
     <div class="rp-box rp-agenda">${list.length ? list.map(t => { const m = dayTm(t, day), now = !t.done && isPeriod(t) && t.start <= NOW && NOW <= t.end;
       return `<div class="rp-ai ${t.done ? 'done' : ''}" data-act="sel" data-tid="${t.id}"><span class="rp-tm ${isOver(t) ? 'over' : ''} ${now ? 'now' : ''}">${m.txt}</span><span class="rp-dot" style="background:${(CATS[t.cat] || PLAIN).color}"></span><span class="rp-nm">${esc(t.t)}</span></div>`; }).join('') : '<div class="rp-none">이날은 할 일이 없어요</div>'}</div>`;
 }
@@ -1371,12 +1393,10 @@ function viewMenu() {
   const item = (on, l, act, k, val, check) => `<div class="tp-mi ${on ? 'on' : ''}" data-act="${act}" data-k="${k}" data-v="${val}">${mark(on, check)}<span class="tp-lb">${l}</span></div>`;
   // 설정 위치 = 보기 옵션: a timeline-only group on top (only in the timeline).
   const tl = s.packAt === 'menu' && s.mode === 'timeline' ? `<div class="vm-g vm-tl"><div class="tp-hd">타임라인 줄 배치<small>타임라인만</small></div>${packChoices().map(([val, l]) => item(s.pack === val, l, 'pack', 'pack', val)).join('')}</div>` : '';
-  // 진행 중인 할 일: a check under 묶기, or a group of its own; without date groups it has nothing to do.
-  const off = s.prefs.group === 'none' ? 'dis' : '';
-  const runCheck = s.form !== 'check' ? '' : `<div class="vm-run is-new ${off}">${item(s.run === 'today', '진행 중이면 오늘에 보이기', 'run', 'run', s.run === 'today' ? 'end' : 'today', true)}</div>`;
-  const runRadio = s.form !== 'radio' ? '' : `<div class="vm-g vm-run is-new ${off}"><div class="tp-hd">진행 중인 할 일</div>${item(s.run === 'end', '끝나는 날에 보이기', 'run', 'run', 'end')}${item(s.run === 'today', '오늘에 보이기', 'run', 'run', 'today')}</div>`;
+  // 진행 중인 할 일: a group of its own under 묶기.
+  const runPick = `<div class="vm-g vm-run is-new"><div class="tp-hd">진행 중인 할 일</div>${RUN_WAYS.map(([k, , nm]) => item(s.run === k, nm, 'run', 'run', k)).join('')}</div>`;
   return `<div class="tp-pop tp-menu tc-viewmenu" data-viewmenu>${tl}${SECTIONS.map(sec =>
-    `<div class="vm-g"><div class="tp-hd">${sec.head}</div>${sec.items.map(([val, l]) => item(s.prefs[sec.key] === val, l, 'vmset', sec.key, val)).join('')}${sec.toggle ? item(!!s.prefs[sec.toggle[0]], sec.toggle[1], 'vmset', sec.toggle[0], 'toggle', true) : ''}${sec.key === 'group' ? runCheck : ''}</div>${sec.key === 'group' ? runRadio : ''}`).join('')}
+    `<div class="vm-g"><div class="tp-hd">${sec.head}</div>${sec.items.map(([val, l]) => item(s.prefs[sec.key] === val, l, 'vmset', sec.key, val)).join('')}${sec.toggle ? item(!!s.prefs[sec.toggle[0]], sec.toggle[1], 'vmset', sec.toggle[0], 'toggle', true) : ''}</div>${sec.key === 'group' ? runPick : ''}`).join('')}
     <div class="tp-sp"></div>${item(s.hideDone, '완료한 할 일 숨기기', 'vmset', 'hideDone', 'toggle', true)}</div>`;
 }
 // ---------- 설정 > 일반 (only what the mock needs) ----------
@@ -1407,42 +1427,51 @@ function lanesAt(key, lanes = s.lanes) {
   return lanesCap(Math.max(6, Math.floor((plotH - ax - 8) / SIZES[key].row)), lanes);
 }
 const sizeTxt = key => { const z = SIZES[key]; return `줄 ${z.row} · 막대 ${z.bar} · 이름 ${z.font}px · "하루" ${z.chipH}px/${z.chipFs}px · 반복 아이콘 ${z.ic} · 바깥 이름 간격 ${z.gap} · 둥글기 ${z.rb}/${z.rt} · 기한 막대 최소 ${z.tailMin}. 이 창에서 계단 ${lanesAt(key)}줄`; };
-const toList = (at, x) => () => { s.mode = 'list'; s.at = at; Object.assign(s, x); };
+const listData = () => { if (s.data !== SPARSE) useView('list'); s.mode = 'list'; };
+const toList = (at, { density, ...x }) => () => { listData(); s.at = at; Object.assign(s, x); if (density) s.prefs.density = density; };
 const toFar = () => { s.mode = 'timeline'; pendingView = {}; };
+const RUN_WAYS = [['today', '오늘에', '오늘에 보이기'], ['end', '끝나는 날에', '끝나는 날에 보이기'], ['apart', '별도로', '별도로 보이기 (오늘 위)']];
+// A length to try out: the picked candidate, or the slider's own value.
+const LEN = { mmGap: [0, 14], padN: [2, 20], padC: [2, 20] };
+const lenOf = k => s[k] === 'c' ? s.cust[k] : +s[k];
+const lenText = { mmGap: n => `${n}px 넓힘 · 달력 ${n * 5}px 길어짐`, padN: n => `위아래 ${n}px씩 · 할 일 하나의 높이 ${40 + n * 2}px`, padC: n => `위아래 ${n}px씩 · 할 일 하나의 높이 ${28 + n * 2}px` };
+const slider = k => () => `<div class="n-slw"><input type="range" class="n-sl" data-sl="${k}" data-fk="sl:${k}" min="${LEN[k][0]}" max="${LEN[k][1]}" value="${lenOf(k)}" aria-label="직접 조절"><span data-slt="${k}">${lenText[k](lenOf(k))}</span></div>`;
+const len = (k, x) => ({ key: k, len: true, extra: v => v === 'c' ? slider(k)() : '', ...x });
+function applyLens() { for (const k in LEN) document.documentElement.style.setProperty('--' + k, lenOf(k) + 'px'); }
 const OPTS = [
-  { key: 'widest', title: '타임라인을 가장 멀리 볼 때', at: '.wf-axis', show: toFar, items: [
-    ['w6', '6주', '지금. 하루가 18px이라 짧은 막대도 하루를 넘어요.', 'old'],
-    ['w4', '4주', '하루 27px. 한 달이 거의 다 보여요.', 'rec'],
-    ['w3', '3주', '하루 36px.'],
-    ['w2', '2주', '하루 55px. 가장 덜 축소돼요.']] },
-  { key: 'narrow', title: '짧은 막대의 최소 너비', at: '.wf-bar.short', show: toFar, items: [
-    ['old', '끝 시간만 20px · 짧은 기간 9px', '지금. 끝 시간만 있는 할 일이 더 넓어요.', 'old'],
-    ['n9', '둘 다 9px', '지금의 짧은 기간과 같은 너비예요.'],
-    ['n6', '둘 다 6px', '얇은 막대. 카테고리 색은 보여요.', 'rec'],
-    ['n4', '둘 다 4px', '거의 세로선이에요.']] },
-  { key: 'names', title: '축소했을 때 겹치는 이름', at: '.wf-lbl', show: toFar, items: [
-    ['old', '겹쳐 보임', '지금. 앞 할 일의 이름 위에 겹쳐 찍혀요.', 'old'],
-    ['fit', '자리만큼 줄임', '…로 줄이거나, 자리가 없으면 빼요. 마우스를 올리면 다 보여요.', 'rec']] },
-  { key: 'run', title: '목록에서 진행 중인 할 일의 자리 (처음 상태)', at: '.task-row.li.run:not(.run-first)', show: toList('all'), items: [
-    ['today', '오늘', '지금. 끝날 때까지 매일 오늘에 떠 있어요.', 'old'],
-    ['end', '끝나는 날', '이번 주, 나중에처럼 끝나는 날의 묶음에 있어요.', 'rec']] },
-  { key: 'first', title: '시작하는 날 하루', at: '.task-row.li.run-first', show: toList('all', { run: 'end' }), items: [
-    ['today', '그날은 오늘에', '시작한 줄 알 수 있게 첫날만 오늘에 두고, 다음 날부터 끝나는 날로 가요.', 'old rec'],
-    ['end', '바로 끝나는 날에', '시작 시간이 없는 기간은 오늘에 한 번도 안 떠요.']] },
-  { key: 'form', title: '보기 옵션에 넣는 모양', at: '[data-vmbtn]', show: toList('all', { vm: true }), items: [
-    ['none', '기능 없음', '바꿀 수 없고 처음 상태로만 써요.', 'old'],
-    ['check', '묶기 아래 체크 한 줄', '창이 거의 길어지지 않아요.', 'rec'],
-    ['radio', '따로 묶음, 둘 중 고르기', '두 가지가 다 보이지만 창이 길어져요.']] },
-  { key: 'menuToday', title: '왼쪽 오늘 메뉴와 숫자', at: '.side-today', show: toList('today', { run: 'end' }), items: [
-    ['keep', '진행 중이면 계속 포함', '지금. 오늘 화면에도 끝나는 날 묶음으로 나와요.', 'old'],
-    ['follow', '목록 자리를 따라감', '끝나는 날에 두면 오늘 메뉴와 숫자에서도 빠져요.', 'rec']] },
-  { key: 'both', title: '작은 달력에서 오늘을 골랐을 때', at: '.tp-mm-c.today', show: () => { s.sel = null; s.calDay = TODAY; }, items: [
-    ['old', '바깥에 테두리', '지금. 칸 밖으로 나가 위아래 점과 겹쳐요.', 'old'],
-    ['fit', '같은 모양을 칸 안에', '테두리까지 다른 날과 같은 크기예요.', 'rec'],
-    ['in', '채운 칸 안쪽에 밝은 선', '채운 칸이 줄지 않아요.'],
-    ['row', '줄 간격 넓히기', '모양은 그대로, 달력이 30px쯤 길어져요.']] },
+  { key: 'runIcon', title: '왼쪽 진행 중 메뉴', at: '.side-run', off: '.side-all', show: () => { listData(); if (s.at === 'run' && s.runIcon === 'none') s.at = 'all'; }, items: [
+    ['none', '기능 없음', '메뉴를 더하지 않아요.', 'old'],
+    ['half', '반 채운 동그라미', '반쯤 진행된 모양이에요.', 'rec'],
+    ['play', '재생 표시', '시작했다는 뜻이에요.'],
+    ['glass', '모래시계', '시간이 흐르는 모양이에요.']] },
+  { key: 'runHead', title: '별도로 보일 때 묶음 제목', at: '.run-sec', show: toList('all', { run: 'apart' }), items: [
+    ['white', '흰색', '지금의 다른 묶음과 같은 색이에요.', 'old'],
+    ['blue', '파란색', '기한 지남이 빨간 것처럼, 날짜와 같은 파란색이에요.', 'rec']] },
+  { key: 'apart', title: '별도로 보일 때 왼쪽 오늘 메뉴', at: '.side-today', show: toList('today', { run: 'apart' }), items: [
+    ['all', '진행 중이면 계속 포함', '지금. 다음 달에 끝나는 것도 오늘 메뉴에 있어요.', 'old'],
+    ['ends', '오늘 끝나는 것만 포함', '진행 중이라도 오늘까지인 것은 오늘 메뉴에도 나와요.', 'rec'],
+    ['out', '진행 중인 것은 모두 빼기', '진행 중이면 오늘 끝나는 것도 오늘 메뉴에 안 나와요.']] },
+  len('mmGap', { title: '작은 달력의 날짜 줄 간격', at: '.tp-mm', show: () => { s.sel = null; s.calDay = TODAY; }, items: [
+    ['0', '그대로', '지금. 점이 위아래 날짜의 한가운데에 있어요.', 'old'],
+    ['2', '2px 넓힘', '달력이 10px 길어져요.'],
+    ['4', '4px 넓힘', '달력이 20px 길어져요.', 'rec'],
+    ['6', '6px 넓힘', '달력이 30px 길어져요.'],
+    ['c', '직접 조절', '막대를 끌어서 맞춰요.']] }),
+  len('padN', { title: '할 일 위아래 여백 · 보통 (두 줄)', at: '.task-row.li:not(.compact)', show: toList('all', { density: 'normal' }), items: [
+    ['12', '12px', '지금. 할 일 하나의 높이 64px이에요.', 'old'],
+    ['10', '10px', '할 일 하나의 높이 60px.', 'rec'],
+    ['8', '8px', '할 일 하나의 높이 56px.'],
+    ['14', '14px', '더 넓게, 할 일 하나의 높이 68px.'],
+    ['c', '직접 조절', '막대를 끌어서 맞춰요.']] }),
+  len('padC', { title: '할 일 위아래 여백 · 촘촘 (한 줄)', at: '.task-row.li.compact', show: toList('all', { density: 'compact' }), items: [
+    ['12', '12px', '지금. 할 일 하나의 높이 52px이에요.', 'old'],
+    ['8', '8px', '할 일 하나의 높이 44px.', 'rec'],
+    ['6', '6px', '할 일 하나의 높이 40px.'],
+    ['4', '4px', '할 일 하나의 높이 36px.'],
+    ['c', '직접 조절', '막대를 끌어서 맞춰요.']] }),
 ];
-const simRow = () => `<div class="n-sim">화면 보기:${Object.entries(VIEWS).map(([k, w]) => `<button data-sim="${k}" class="${s.mode === w.mode && (w.mode === 'list' || s.view === k) ? 'on' : ''}">${w.name}</button>`).join('')}</div>`;
+const simRow = () => `<div class="n-sim">화면 보기:${Object.entries(VIEWS).map(([k, w]) => `<button data-sim="${k}" class="${s.mode === w.mode && (w.mode === 'list' || s.view === k) ? 'on' : ''}">${w.name}</button>`).join('')}</div>
+  <div class="n-sim">진행 중인 할 일:${RUN_WAYS.map(([k, nm]) => `<button data-run="${k}" class="${s.run === k ? 'on' : ''}">${nm}</button>`).join('')}</div>`;
 const comments = {};
 const badges = tag => (tag || '').split(' ').map(k => k === 'old' ? '<span class="badge old">기존</span>' : k === 'rec' ? '<span class="badge rec">추천</span>' : '').join('');
 function notes() {
@@ -1460,9 +1489,9 @@ const maxWinH = () => Math.max(600, innerHeight - 32 - 22);
 function render() {
   const a = document.activeElement, fk = a && a.dataset && a.dataset.fk ? [a.dataset.fk, a.selectionStart, a.selectionEnd] : null;
   const keepN = document.querySelector('.n-scroll')?.scrollTop ?? 0;
-  s.winW = Math.min(s.wantW, Math.max(1180, innerWidth - 432));
+  s.winW = Math.min(s.wantW, Math.max(Math.min(1180, innerWidth - 332), innerWidth - 432));
   s.winH = Math.min(s.winH0, maxWinH());
-  applySize();
+  applySize(); applyLens();
   document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}${menuHtml()}${viewMenu()}`;
   const ns = document.querySelector('.n-scroll'); if (ns) ns.scrollTop = keepN;
   document.querySelector('.notes').style.width = clamp(innerWidth - s.winW - 52, 280, 380) + 'px';
@@ -1475,7 +1504,7 @@ function render() {
   if (menu) { const r = menu.getBoundingClientRect(); menu.style.left = Math.min(r.left, innerWidth - r.width - 8) + 'px'; menu.style.top = Math.max(8, Math.min(r.top, innerHeight - r.height - 8)) + 'px'; }
   // The view options open under their button, right edges lined up (bottom-end, 4px).
   const vm = document.querySelector('[data-viewmenu]'), btn = document.querySelector('[data-vmbtn]');
-  if (vm && btn) { const r = btn.getBoundingClientRect(); vm.style.left = (r.right - vm.offsetWidth) + 'px'; vm.style.top = (r.bottom + 4) + 'px'; }
+  if (vm && btn) { const r = btn.getBoundingClientRect(); vm.style.left = ((btn.closest('.tc-row1') || btn).getBoundingClientRect().right - vm.offsetWidth) + 'px'; vm.style.top = (r.bottom + 4) + 'px'; }
   document.body.classList.toggle('show-new', s.showNew);
   markHot();
   if (fk) { const el = document.querySelector(`[data-fk="${fk[0]}"]`); if (el) { el.focus({ preventScroll: true }); try { el.setSelectionRange(fk[1], fk[2]); } catch (e) {} } }
@@ -1591,6 +1620,7 @@ document.addEventListener('mouseover', e => {
 
 // ---------- Shift + hover pickers and the notes ----------
 function choose(o, val) {
+  if (val === 'c' && s[o.key] !== 'c') s.cust[o.key] ??= +s[o.key];
   s[o.key] = val;
   s.menu = null; s.vm = false;
   if (o.show) o.show();
@@ -1598,17 +1628,17 @@ function choose(o, val) {
 }
 let shiftOn = false;
 // The most specific area wins (a date-only bar belongs to its look, the empty chart to the flow).
-const PRIO = ['narrow', 'names', 'widest', 'first', 'run', 'form', 'menuToday', 'both'];
+const PRIO = OPTS.map(o => o.key);
 function markOpts(root) {
-  for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
+  for (const key of PRIO) { const i = OPTS.findIndex(o => o.key === key); root.querySelectorAll(OPTS[i].off && !document.querySelector(OPTS[i].at) ? OPTS[i].off : OPTS[i].at).forEach(el => { if (!el.dataset.opts && el.closest('.pieces')) el.dataset.opts = i; }); }
 }
 function markChart() { if (C) markOpts(C.wf); }
 function markHot() {
-  document.querySelectorAll('.pieces .hot').forEach(el => el.classList.remove('hot'));
+  document.querySelectorAll('.hot').forEach(el => el.classList.remove('hot'));
   document.querySelectorAll('.pieces [data-opts]').forEach(el => delete el.dataset.opts);
   markOpts(document);
   if (!shiftOn) return;
-  document.querySelectorAll('.win *').forEach(el => {
+  document.querySelectorAll('.win *, [data-viewmenu] *, [data-menu] *').forEach(el => {
     if (el.dataset.opts) return;
     const cs = getComputedStyle(el);
     if (el.matches('input, button') || cs.cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer') el.classList.add('hot');
@@ -1621,7 +1651,7 @@ let optAt = null;
 const hideOpt = () => { optPop.classList.remove('on'); optAt = null; optPop.dataset.o = ''; };
 function showOpt(el, x, y) {
   const i = +el.dataset.opts, o = OPTS[i]; optAt = el;
-  optPop.innerHTML = '<b>' + (i + 1) + '. ' + o.title + '</b>' + o.items.map(([val, nm, , tag]) => '<button class="' + (s[o.key] === val ? 'on' : '') + '" data-v="' + val + '">' + esc(nm) + badges(tag) + '</button>').join('');
+  optPop.innerHTML = '<b>' + (i + 1) + '. ' + o.title + '</b>' + o.items.map(([val, nm, , tag]) => '<button class="' + (s[o.key] === val ? 'on' : '') + '" data-v="' + val + '">' + esc(nm) + badges(tag) + '</button>').join('') + (o.len && s[o.key] === 'c' ? slider(o.key)() : '');
   optPop.dataset.o = i; optPop.classList.add('on');
   const w = optPop.offsetWidth, h = optPop.offsetHeight;
   optPop.style.left = Math.max(8, Math.min(innerWidth - w - 8, x - 12)) + 'px';
@@ -1629,7 +1659,7 @@ function showOpt(el, x, y) {
 }
 (() => {
   const setShift = on => { if (shiftOn === on) return; shiftOn = on; document.body.classList.toggle('shift-on', on); if (on) hideTip(); markHot(); };
-  document.addEventListener('keydown', e => { if (e.key === 'Shift') setShift(true); if (e.key === 'Escape') { hideOpt(); if (s.menu) { s.menu = null; render(); } } });
+  document.addEventListener('keydown', e => { if (e.key === 'Shift') setShift(true); if (e.key === 'Escape') { hideOpt(); if (s.vm) { s.vm = false; render(); } if (s.menu) { s.menu = null; render(); } } });
   document.addEventListener('keyup', e => { if (e.key === 'Shift') setShift(false); });
   window.addEventListener('blur', () => setShift(false));
   document.addEventListener('mousemove', e => {
@@ -1650,7 +1680,7 @@ function showOpt(el, x, y) {
     const i = +optPop.dataset.o, x = parseFloat(optPop.style.left) + 12, y = parseFloat(optPop.style.top) + 12;
     choose(OPTS[i], b.dataset.v);
     const el = document.querySelector('.pieces [data-opts="' + i + '"]');
-    if (el) showOpt(el, x, y); else hideOpt();
+    if (el) showOpt(el, x, y); else { optAt = document.querySelector('.side-all'); optPop.querySelectorAll('button').forEach(n => n.classList.toggle('on', n.dataset.v === s[OPTS[i].key])); }
   });
 })();
 document.addEventListener('input', e => { if (e.target.matches('.n-cm')) { comments[e.target.dataset.cm] = e.target.value; grow(e.target); } });
@@ -1659,12 +1689,12 @@ document.addEventListener('click', e => {
   const row = e.target.closest('.n-row');
   if (!row) return;
   const o = OPTS[+row.dataset.no];
-  if (row.classList.contains('on')) render(); else choose(o, row.dataset.v);
+  choose(o, row.dataset.v);
   const f = document.querySelector(`.n-cm[data-cm="${row.dataset.no}:${row.dataset.v}"]`);
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.8.2 피드백 시안 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.8.2 피드백 시안 2차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${it[0] === 'c' ? ` ${lenOf(o.key)}px` : ''}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
@@ -1779,6 +1809,13 @@ document.addEventListener('click', e => {
   render();
 });
 useView('list');
+// The slider's own area comes back when another item has changed the screen; the notes stay, so the drag goes on.
+function refreshWin(o) {
+  if (document.querySelector(o.at)) return;
+  o.show(); document.querySelector('.pieces').innerHTML = mainWin(); setupChart(); renderChart(); markHot();
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-run]'); if (!b) return; s.run = b.dataset.run; listData(); render(); });
+document.addEventListener('input', e => { const k = e.target.dataset.sl; if (!k) return; s.cust[k] = +e.target.value; applyLens(); refreshWin(OPTS.find(o => o.key === k)); document.querySelectorAll(`[data-slt="${k}"]`).forEach(n => { n.textContent = lenText[k](lenOf(k)); }); document.querySelectorAll(`[data-sl="${k}"]`).forEach(n => { if (n !== e.target) n.value = s.cust[k]; }); });
 render();
 if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { twCache.clear(); render(); });
 
