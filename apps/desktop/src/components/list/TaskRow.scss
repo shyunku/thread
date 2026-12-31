@@ -21,12 +21,12 @@ $accent-hover: #7aa5ff;
   &:hover { background: var(--raise); }
   &.sel { background: var(--accent-soft); }
   &:focus-visible { box-shadow: inset 0 0 0 2px #6294ff80; }
-  // Rule between rows, from the text column; hidden next to a hovered or selected row.
+  // Rule between rows, from the text to the star's end (#122); hidden next to a hovered or selected row.
   & + &::before {
     content: "";
     position: absolute;
-    left: calc(14px + var(--ck) + var(--ck-gap));
-    right: 14px;
+    left: calc(var(--row-x, 14px) + var(--ck) + var(--ck-gap));
+    right: var(--row-x, 14px);
     top: 0;
     height: 1px;
     background: var(--line);
