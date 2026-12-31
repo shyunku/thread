@@ -130,7 +130,7 @@ describe("a bar in a frame", () => {
   const due = (a, b, labelW = 50) => ({ g: { kind: "bar", a, b, due: true }, labelW });
 
   test("the name inside when it fits, else 9px after the bar, or 9px before it without room after", () => {
-    expect(itemFrame(bar(100, 300), x, 800)).toEqual({ left: 100, width: 200, clipL: false, clipR: false, inner: true, glyph: false, label: null });
+    expect(itemFrame(bar(100, 300), x, 800)).toEqual({ left: 100, width: 200, clipL: false, clipR: false, inner: true, glyph: false, label: null, marks: 2 });
     expect(itemFrame(bar(100, 130), x, 800)).toMatchObject({ inner: false, label: { left: 139, maxWidth: 655, before: false } });
     // The lane's next item starts at 160: the name stops 8px before it, so it goes in front.
     expect(itemFrame(bar(100, 130), x, 800, 160)).toMatchObject({ label: { left: 37, maxWidth: 54, before: true } });
@@ -172,16 +172,42 @@ describe("a bar in a frame", () => {
     expect(rowFrames([bar(-50, -10), bar(20, 30)], x, 600)[0]).toBeNull();
   });
 
-  test("#115 a bar cut by the right edge keeps its name inside with more than 22px shown, else has it in front", () => {
-    expect(itemFrame(bar(760, 900), x, 800)).toMatchObject({ left: 760, width: 41, clipR: true, inner: true, label: null });
-    expect(itemFrame(bar(790, 900), x, 800)).toEqual({ left: 790, width: 11, clipL: false, clipR: true, inner: false, glyph: false, label: { left: 727, maxWidth: 54, before: true } });
+  test("#122 a name that fits nowhere whole is cut inside its own bar when that has the most room", () => {
+    // Back to back, 86px bars: 68px inside, next to nothing on either side.
+    expect(itemFrame(bar(200, 286, 100), x, 800, 300, 190)).toMatchObject({ inner: true, glyph: false, label: null, marks: 0 });
+    // More room after it than inside: cut there.
+    expect(itemFrame(bar(200, 250, 100), x, 800, 340, 190)).toMatchObject({ inner: false, label: { left: 259, maxWidth: 73, before: false } });
+    // The whole name before it still comes first.
+    expect(itemFrame(bar(200, 286, 100), x, 800, 300, 60)).toMatchObject({ inner: false, label: { left: 87, maxWidth: 104, before: true } });
+  });
+
+  test("#122 the marks give way before the name does: 하루 first, then the repeat mark", () => {
+    const item = { ...bar(100, 106, 40 + 16 + 30), repeatW: 16, chipW: 30 };
+    const at = (next) => itemFrame(item, x, 800, next, 90);
+    expect(at(300)).toMatchObject({ marks: 2, label: { left: 115 } });
+    expect(at(115 + 60 + 8)).toMatchObject({ marks: 1, label: { left: 115, maxWidth: 60 } });
+    expect(at(115 + 44 + 8)).toMatchObject({ marks: 0, label: { maxWidth: 44 } });
+    expect(at(115 + 32 + 8)).toMatchObject({ marks: 0, label: { maxWidth: 32 } });
+    expect(at(115 + 29 + 8)).toMatchObject({ marks: null, label: null });
+    // In front of its bar the line without its marks still ends at the bar.
+    expect(itemFrame(item, x, 800, 110, 28)).toMatchObject({ marks: 0, label: { left: 47, maxWidth: 44, before: true } });
+    // A short name shows whole or not at all.
+    expect(itemFrame(bar(100, 106, 20), x, 800, 115 + 24 + 8, 90)).toMatchObject({ label: { maxWidth: 24 } });
+    expect(itemFrame(bar(100, 106, 20), x, 800, 115 + 23 + 8, 90)).toMatchObject({ label: null });
+  });
+
+  test("#115 a bar cut by the right edge keeps its name inside while it can be read there (#122), else has it in front", () => {
+    expect(itemFrame(bar(750, 900), x, 800)).toMatchObject({ left: 750, width: 51, clipR: true, inner: true, label: null });
+    // A date-only due a day wide, zoomed out: 9px inside are no name.
+    expect(itemFrame(bar(772, 799), x, 800)).toMatchObject({ inner: false, label: { left: 709, before: true } });
+    expect(itemFrame(bar(790, 900), x, 800)).toEqual({ left: 790, width: 11, clipL: false, clipR: true, inner: false, glyph: false, label: { left: 727, maxWidth: 54, before: true }, marks: 2 });
   });
 
   test("#115 a due: a period bar ending at it (6px at least), its name inside, after it or, at the right edge, before it", () => {
-    expect(itemFrame(due(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 409, maxWidth: 385, before: false } });
+    expect(itemFrame(due(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 409, maxWidth: 385, before: false }, marks: 2 });
     expect(itemFrame(due(395, 400), x, 800)).toMatchObject({ left: 394, width: 6 });
     expect(itemFrame(due(700, 760), x, 800)).toMatchObject({ inner: false, label: { left: 637, maxWidth: 54, before: true } });
-    // Within 30px of the right edge and more than 22px wide: the name inside (cut), as a period's.
+    // Within 30px of the right edge with room to read it: the name inside (cut), as a period's.
     expect(itemFrame(due(720, 780), x, 800)).toMatchObject({ inner: true, label: null });
     // Zoomed in, its name fits inside.
     expect(itemFrame(due(100, 300), x, 800)).toMatchObject({ left: 100, width: 200, inner: true, label: null });

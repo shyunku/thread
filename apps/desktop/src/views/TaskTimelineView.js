@@ -33,6 +33,8 @@ export const AXIS_HEIGHT = 47;
 export const ROW = 36;
 export const GAP = 9;
 export const NAME_PAD = 9;
+// The least of a name worth showing when it is cut (#122).
+export const NAME_MIN = 26;
 // The narrowest a bar gets, a period's or a due's (#122: thin, so a short one does not look like
 // days when zoomed out).
 export const BAR_MIN = 6;
@@ -85,15 +87,13 @@ export function barOf(task) {
   return { kind: "bar", a: due - HOUR, b: due, dateOnly: false, due: true };
 }
 
-// The width of a task's name line (mock labelW): the name, the repeat mark and, for a date-only
-// due, "하루".
-const labelWidth = (task, bar, measure) => measure(task.title ?? "") + (normalRepeat(task.repeatPeriod) ? NAME_GAP + ICON : 0) +
-  (bar.dateOnly ? NAME_GAP + measure("하루", CHIP_FONT) + 2 * CHIP_PAD : 0);
-
-// A chart item: { id, task, g (barOf), labelW, color, repeat }.
+// A chart item: { id, task, g (barOf), labelW, repeatW, chipW, color, repeat }. labelW is the width
+// of its name line (mock labelW): the name, the repeat mark (repeatW) and, for a date-only due,
+// "하루" (chipW), each mark with its gap.
 export function chartItem(task, measure, color = PLAIN_COLOR) {
-  const g = barOf(task);
-  return { id: task.id, task, g, labelW: labelWidth(task, g, measure), color, repeat: !!normalRepeat(task.repeatPeriod) };
+  const g = barOf(task), repeat = !!normalRepeat(task.repeatPeriod);
+  const repeatW = repeat ? NAME_GAP + ICON : 0, chipW = g.dateOnly ? NAME_GAP + measure("하루", CHIP_FONT) + 2 * CHIP_PAD : 0;
+  return { id: task.id, task, g, labelW: measure(task.title ?? "") + repeatW + chipW, repeatW, chipW, color, repeat };
 }
 
 // The first range (#113): yesterday to 5 days on, a week across the plot.
@@ -168,31 +168,47 @@ export function timelineLayout(items, { flow = "stair", width, height }) {
   return lanes.map((list, k) => ({ key: `${flow}${k}`, y: k * ROW, items: list }));
 }
 
+// The marks a name line keeps in `room` px (#122): 2 = the repeat mark and "하루", 1 = the repeat mark
+// alone, 0 = none. Marks go before the name is cut; null when not even NAME_MIN px of it would show.
+const lineW = ({ labelW, repeatW = 0, chipW = 0 }, marks) => labelW - (marks < 2 ? chipW : 0) - (marks < 1 ? repeatW : 0);
+const marksIn = (item, room) => [2, 1, 0].find((marks) => lineW(item, marks) <= room) ?? (room >= NAME_MIN ? 0 : null);
+
 // Where an item goes in a frame (mock itemHtml): `x` maps a time to the plot, `width` is the
 // plot's, `next` the x where the next item on the lane starts and `prev` the x where what is drawn
 // before it ends (a name outside stays 8px from both). The bar: left, width, clipL / clipR (cut by
 // the plot's edge, square there), inner (the name inside), glyph (◂ before an inner name cut on the
-// left); label: the name outside, GAP after the bar or, without room there, GAP before it (before);
-// without room on both sides it is cut on the roomier one (#122), and null under 26px. null when it
-// is off the plot. A bar at the right edge keeps its name inside while more than 22px of it shows;
-// less puts the name in front of it.
+// left); label: the name outside, GAP after the bar or GAP before it (before); marks: what the name
+// line keeps (marksIn). null when the item is off the plot.
+// The whole line goes inside, else after the bar, else before it; a bar at the right edge keeps its
+// name inside as long as it can be read there. Without room for the whole line anywhere, the name is
+// where it has the most room, its own bar included (#122), or left out.
 export function itemFrame(item, x, width, next = Infinity, prev = -Infinity) {
   const { g, labelW } = item;
-  const roomR = Math.min(width - 6, next - 8);
-  const label = (left, maxWidth = roomR - left, before = false) => (maxWidth < 26 ? null : { left, maxWidth, before });
   const R = x(g.b), L = g.due ? Math.min(x(g.a), R - BAR_MIN) : x(g.a);
   if (R < 0 || L > width + 2) return null;
   const left = Math.max(L, -1), right = Math.min(Math.max(R, L + BAR_MIN), width + 1);
   const clipL = L < -1, clipR = R > width + 1;
-  const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 2 * NAME_PAD + (clipL ? 12 : 0);
-  let inner = false, out = null;
-  if (need <= shown || (right >= width - 30 && shown > 22)) inner = true;
+  const shown = Math.min(right, width) - Math.max(left, 0);
+  // The room for the line in each place; outside with 4px to spare.
+  const inside = shown - 2 * NAME_PAD - (clipL ? 12 : 0);
+  const after = Math.min(width - 6, next - 8) - right - GAP - 4, before = left - GAP - Math.max(6, prev + 8) - 4;
+  let at = null;
+  if (labelW <= inside || (right >= width - 30 && marksIn(item, inside) !== null)) at = "in";
   else if (shown >= 2) {
-    const lw = labelW + 4, after = roomR - right - GAP, before = left - GAP - Math.max(6, prev + 8);
-    if (after >= lw || (before < lw && after >= before)) out = label(right + GAP);
-    else out = label(left - GAP - Math.min(lw, before), Math.min(lw, before), true);
+    if (after >= labelW) at = "after";
+    else if (before >= labelW) at = "before";
+    else at = inside >= Math.max(after, before) ? "in" : after >= before ? "after" : "before";
   }
-  return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label: out };
+  const marks = at && marksIn(item, at === "in" ? inside : at === "after" ? after : before);
+  if (marks === null) at = null;
+  const inner = at === "in";
+  let label = null;
+  if (at === "after") label = { left: right + GAP, maxWidth: after + 4, before: false };
+  else if (at === "before") {
+    const w = Math.min(lineW(item, marks), before) + 4;
+    label = { left: left - GAP - w, maxWidth: w, before: true };
+  }
+  return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label, marks };
 }
 
 // The frames of a lane's items (null for one off the plot), each clear of the one before it.
@@ -200,7 +216,7 @@ export function rowFrames(items, x, width) {
   let prev = -Infinity;
   return items.map((item, k) => {
     const f = itemFrame(item, x, width, items[k + 1] ? x(items[k + 1].g.a) : Infinity, prev);
-    if (f) prev = Math.max(prev, f.left + f.width, f.label && !f.label.before ? f.label.left + Math.min(item.labelW + 4, f.label.maxWidth) : -Infinity);
+    if (f) prev = Math.max(prev, f.left + f.width, f.label && !f.label.before ? f.label.left + Math.min(lineW(item, f.marks) + 4, f.label.maxWidth) : -Infinity);
     return f;
   });
 }
@@ -609,12 +625,12 @@ function chartEngine(redraw) {
 }
 
 // The name line of a bar (mock labelIn): the name (yellow when 중요), the repeat mark and "하루"
-// for a date-only due.
-const nameLine = (item) => (
+// for a date-only due, as far as its room keeps them (marksIn).
+const nameLine = (item, marks) => (
   <>
     <span className={"wf-t" + (item.task.important ? " imp" : "")}>{item.task.title}</span>
-    {item.repeat && <i className="wf-ic"><RepeatIcon size={ICON} strokeWidth={2} /></i>}
-    {item.g.dateOnly && <span className="wf-day">하루</span>}
+    {item.repeat && marks > 0 && <i className="wf-ic"><RepeatIcon size={ICON} strokeWidth={2} /></i>}
+    {item.g.dateOnly && marks > 1 && <span className="wf-day">하루</span>}
   </>
 );
 
@@ -660,12 +676,12 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
   }, [items, today, startDay]);
 
   // The view starts on the first range (from the day before the picked day, as goToDay puts it); a
-  // new plot width keeps the span shown.
+  // new plot width keeps the span shown, within the zoom limits (#122).
   if (width > 0 && s.w !== width) {
     if (!s.v) {
       const d = defaultView(width, startDay);
       s.v = { t0: d.t0, pph: d.pph, y: 0 };
-    } else if (s.w) s.v.pph *= width / s.w;
+    } else if (s.w) s.v.pph = clamp(s.v.pph * width / s.w, MIN_PPH, MAX_PPH);
     s.w = width;
   }
   Object.assign(s, { rows, order, H: rows.length * ROW, bodyH: bodyHeight, today, lo: bounds[0], hi: bounds[1] });
@@ -767,7 +783,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
           aria-label={tip}
         >
           {f.glyph && <span className="gl">◂</span>}
-          {f.inner && nameLine(item)}
+          {f.inner && nameLine(item, f.marks)}
         </div>
         {/* A done bar's own outline would fade with it (#118): its selection and focus ring. */}
         {task.done && <i className={"wf-ring" + (selected ? " on" : "")} style={{ left: round1(f.left), width: round1(f.width) }} />}
@@ -779,7 +795,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
             data-tip={dragging ? undefined : tip}
             aria-hidden="true"
           >
-            {nameLine(item)}
+            {nameLine(item, f.marks)}
           </div>
         )}
       </Fragment>
