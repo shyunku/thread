@@ -7,7 +7,7 @@
 <meta name="doc-kind" content="mock">
 <meta name="doc-task" content="122">
 <meta name="doc-state" content="open">
-<meta name="doc-round" content="2">
+<meta name="doc-round" content="3">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -497,6 +497,9 @@
   .tl-box { border-radius: 10px; background: var(--surface); overflow: hidden; }
   .task-row.li { padding: var(--padN) var(--row-x); }
   .task-row.li + .task-row.li::before { left: calc(14px + var(--ck) + var(--ck-gap)); right: 14px; }
+  .rule-text .task-row.li + .task-row.li::before { left: calc(var(--row-x) + var(--ck) + var(--ck-gap)); right: var(--row-x); }
+  .rule-inset .task-row.li + .task-row.li::before { left: var(--row-x); right: var(--row-x); }
+  .rule-full .task-row.li + .task-row.li::before { left: 0; right: 0; }
   .task-row.li:not(.compact) { min-height: calc(40px + 2 * var(--padN)); }
   .task-row.li.compact .t { position: relative; top: -1px; }
   .task-row.li .tg.memo { padding: 0 2.5px; } .task-row.li .tg.rep { padding: 0 6px 0 4.5px; gap: 2.5px; }
@@ -694,7 +697,7 @@ Object.assign(I, {
 const s = {
   winW: 1440, wantW: 1440, winH0: 1290, size: 's10', axis: 'old', today: 'fill63', dueLook: 'bar', todayFill: 3, todayLine: 25, lanes: 'fit', line: 'l60', done: 'd20', seldone: 'ring', view: 'sparse', data: null, radius: 'r4', pack: 'task', packAt: 'menu', donly: 'soft', hdr: 'navFirst', flow: 'stair',
   mode: 'list', at: 'all', widest: 'w4', narrow: 'n6', names: 'fit', run: 'today',
-  runIcon: 'half', apart: 'ends', runHead: 'blue', mmGap: '4', padN: '10', padC: '8', cust: {},
+  runIcon: 'play', apart: 'ends', runHead: 'blue', mmGap: '4', padN: '10', padC: '8', cust: {}, rule: 'text',
   sel: null, calDay: TODAY, menu: null, vm: false, settings: false, hideDone: false, winH: 960, showNew: false,
   prefs: { group: 'date', noneTop: false, sort: 'due', density: 'normal', showRemain: true },
 };
@@ -1439,36 +1442,11 @@ const slider = k => () => `<div class="n-slw"><input type="range" class="n-sl" d
 const len = (k, x) => ({ key: k, len: true, extra: v => v === 'c' ? slider(k)() : '', ...x });
 function applyLens() { for (const k in LEN) document.documentElement.style.setProperty('--' + k, lenOf(k) + 'px'); }
 const OPTS = [
-  { key: 'runIcon', title: '왼쪽 진행 중 메뉴', at: '.side-run', off: '.side-all', show: () => { listData(); if (s.at === 'run' && s.runIcon === 'none') s.at = 'all'; }, items: [
-    ['none', '기능 없음', '메뉴를 더하지 않아요.', 'old'],
-    ['half', '반 채운 동그라미', '반쯤 진행된 모양이에요.', 'rec'],
-    ['play', '재생 표시', '시작했다는 뜻이에요.'],
-    ['glass', '모래시계', '시간이 흐르는 모양이에요.']] },
-  { key: 'runHead', title: '별도로 보일 때 묶음 제목', at: '.run-sec', show: toList('all', { run: 'apart' }), items: [
-    ['white', '흰색', '지금의 다른 묶음과 같은 색이에요.', 'old'],
-    ['blue', '파란색', '기한 지남이 빨간 것처럼, 날짜와 같은 파란색이에요.', 'rec']] },
-  { key: 'apart', title: '별도로 보일 때 왼쪽 오늘 메뉴', at: '.side-today', show: toList('today', { run: 'apart' }), items: [
-    ['all', '진행 중이면 계속 포함', '지금. 다음 달에 끝나는 것도 오늘 메뉴에 있어요.', 'old'],
-    ['ends', '오늘 끝나는 것만 포함', '진행 중이라도 오늘까지인 것은 오늘 메뉴에도 나와요.', 'rec'],
-    ['out', '진행 중인 것은 모두 빼기', '진행 중이면 오늘 끝나는 것도 오늘 메뉴에 안 나와요.']] },
-  len('mmGap', { title: '작은 달력의 날짜 줄 간격', at: '.tp-mm', show: () => { s.sel = null; s.calDay = TODAY; }, items: [
-    ['0', '그대로', '지금. 점이 위아래 날짜의 한가운데에 있어요.', 'old'],
-    ['2', '2px 넓힘', '달력이 10px 길어져요.'],
-    ['4', '4px 넓힘', '달력이 20px 길어져요.', 'rec'],
-    ['6', '6px 넓힘', '달력이 30px 길어져요.'],
-    ['c', '직접 조절', '막대를 끌어서 맞춰요.']] }),
-  len('padN', { title: '할 일 위아래 여백 · 보통 (두 줄)', at: '.task-row.li:not(.compact)', show: toList('all', { density: 'normal' }), items: [
-    ['12', '12px', '지금. 할 일 하나의 높이 64px이에요.', 'old'],
-    ['10', '10px', '할 일 하나의 높이 60px.', 'rec'],
-    ['8', '8px', '할 일 하나의 높이 56px.'],
-    ['14', '14px', '더 넓게, 할 일 하나의 높이 68px.'],
-    ['c', '직접 조절', '막대를 끌어서 맞춰요.']] }),
-  len('padC', { title: '할 일 위아래 여백 · 촘촘 (한 줄)', at: '.task-row.li.compact', show: toList('all', { density: 'compact' }), items: [
-    ['12', '12px', '지금. 할 일 하나의 높이 52px이에요.', 'old'],
-    ['8', '8px', '할 일 하나의 높이 44px.', 'rec'],
-    ['6', '6px', '할 일 하나의 높이 40px.'],
-    ['4', '4px', '할 일 하나의 높이 36px.'],
-    ['c', '직접 조절', '막대를 끌어서 맞춰요.']] }),
+  { key: 'rule', title: '할 일 사이의 구분선', at: '.task-row.li', show: () => { listData(); }, items: [
+    ['old', '지금 모습', '글자보다 8px 앞에서 시작해서 어디에도 맞지 않아요.', 'old'],
+    ['text', '글자 시작에 맞추기', '할 일 이름 앞에서 시작해 별 끝까지 그어요.', 'rec'],
+    ['inset', '양쪽 여백만 두고 채우기', '체크 동그라미 앞에서 시작해 별 끝까지 그어요.'],
+    ['full', '양 끝까지 꽉 채우기', '상자의 왼쪽 끝에서 오른쪽 끝까지 그어요.']] },
 ];
 const simRow = () => `<div class="n-sim">화면 보기:${Object.entries(VIEWS).map(([k, w]) => `<button data-sim="${k}" class="${s.mode === w.mode && (w.mode === 'list' || s.view === k) ? 'on' : ''}">${w.name}</button>`).join('')}</div>
   <div class="n-sim">진행 중인 할 일:${RUN_WAYS.map(([k, nm]) => `<button data-run="${k}" class="${s.run === k ? 'on' : ''}">${nm}</button>`).join('')}</div>`;
@@ -1492,7 +1470,7 @@ function render() {
   s.winW = Math.min(s.wantW, Math.max(Math.min(1180, innerWidth - 332), innerWidth - 432));
   s.winH = Math.min(s.winH0, maxWinH());
   applySize(); applyLens();
-  document.getElementById('stage').innerHTML = `<div class="pieces">${mainWin()}</div>${notes()}${menuHtml()}${viewMenu()}`;
+  document.getElementById('stage').innerHTML = `<div class="pieces rule-${s.rule}">${mainWin()}</div>${notes()}${menuHtml()}${viewMenu()}`;
   const ns = document.querySelector('.n-scroll'); if (ns) ns.scrollTop = keepN;
   document.querySelector('.notes').style.width = clamp(innerWidth - s.winW - 52, 280, 380) + 'px';
   document.querySelectorAll('.n-cm').forEach(grow);
@@ -1694,7 +1672,7 @@ document.addEventListener('click', e => {
   if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
 });
 function resultText() {
-  return 'PC 2.8.2 피드백 시안 2차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${it[0] === 'c' ? ` ${lenOf(o.key)}px` : ''}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
+  return 'PC 2.8.2 피드백 시안 3차 선택\n' + OPTS.map((o, i) => { const it = o.items.find(([val]) => val === s[o.key]); const c = (comments[i + ':' + it[0]] || '').trim(); return `${i + 1}. ${o.title}: ${it[1]}${it[0] === 'c' ? ` ${lenOf(o.key)}px` : ''}${c ? ` (의견: ${c})` : ''}`; }).join('\n');
 }
 document.addEventListener('click', e => {
   const copy = e.target.closest('[data-ncopy]');
