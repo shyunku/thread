@@ -21,17 +21,20 @@ import { periodOffset } from "utils/taskPeriod";
 import { dueMs, formatDueChip } from "utils/timeDisplay";
 import { useDateFormat, useTimeFormat } from "utils/timeFormat";
 
-// What the chips start with, from the screen (#102): 오늘 and 다음 7일 → today; calendar /
+// What the chips start with, from the screen (#102): 오늘 and 다음 7일 → today; 진행 중 → a period
+// over today, so the new task is on it (#122); calendar /
 // timeline → the picked day (`day`); a category screen → that category (a secret one only while
 // unlocked); 중요 → starred, unless the star cannot be stored yet (canStar false: no sync
-// status yet). A day means its end (no time). No period to start with (start, #109).
+// status yet). A day means its end (no time). No period to start with elsewhere (start, #109).
 export function quickAddDefaults({ menuType, category, secretUnlocked = false, day = null, now = Date.now(), canStar = true } = {}) {
   const picked = day !== null && day !== undefined ? endOfDay(day) : null;
   const own = category && category.default === false && category.id != null && (!category.secret || secretUnlocked);
-  const todayMenu = menuType === TODO_MENU_TYPE.TODAY || menuType === TODO_MENU_TYPE.NEXT_7_DAYS;
+  const runningMenu = menuType === TODO_MENU_TYPE.RUNNING;
+  const todayMenu = runningMenu || menuType === TODO_MENU_TYPE.TODAY || menuType === TODO_MENU_TYPE.NEXT_7_DAYS;
+  const due = picked ?? (todayMenu ? endOfDay(now) : null);
   return {
-    due: picked ?? (todayMenu ? endOfDay(now) : null),
-    start: null,
+    due,
+    start: runningMenu && due === endOfDay(now) ? new Date(now).setHours(0, 0, 0, 0) : null,
     repeat: null,
     categoryIds: own ? [category.id] : [],
     important: canStar && menuType === TODO_MENU_TYPE.IMPORTANT,

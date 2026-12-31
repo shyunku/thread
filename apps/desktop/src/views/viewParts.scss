@@ -85,5 +85,4 @@ $picked-hover: #4a7cf0;
   // Timeline: the month calendar of the pickers, flush with the popup's padding.
   &.tl { display: flex; flex-direction: column; }
   &.tl .tp-mm { padding: 0; }
-  &.tl .tp-mm-c.today.picked b { box-shadow: 0 0 0 2px $pop-bg, 0 0 0 3.5px #6294ff8c; }
 }

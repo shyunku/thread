@@ -33,6 +33,7 @@ export function daysLeftInWeek(now, weekStart = 0) {
 // The list's date groups in display order. 완료됨 holds every done task of the view.
 export const DATE_GROUPS = Object.freeze([
   { id: "over", name: "기한 지남" },
+  { id: "running", name: "진행 중" }, // only with 진행 중인 할 일 > 별도로 보이기 (#122)
   { id: "today", name: "오늘" },
   { id: "tomorrow", name: "내일" },
   { id: "week", name: "이번 주" }, // the rest of this calendar week

@@ -5,7 +5,7 @@ import { CheckIcon, MemoIcon, PhotoIcon, RepeatIcon, ShieldIcon, StarIcon, Subta
 import { categoryColor } from "utils/categoryColors";
 import { periodLeft, periodText } from "utils/periodDisplay";
 import { normalRepeat, repeatShortName } from "utils/repeatRule";
-import { taskStart } from "utils/taskPeriod";
+import { periodRunning, taskStart } from "utils/taskPeriod";
 import { dueMs, formatTaskTimes, timeDisplayOptions } from "utils/timeDisplay";
 import { usePhotoCount } from "../photo/photoStore";
 import { highlightParts } from "./listModel";
@@ -26,21 +26,21 @@ export function Highlighted({ text, query }) {
 // below (muted; left out when 남은 시간 보이기 is off or the task is done). Red when overdue.
 // Re-renders only when its text changes (shared clock).
 // A period (#109) shows "11.09 ~ 11.12" (inside one day "내일 오후 7시 ~ 9시", #111) on top and "N 뒤 시작" /
-// "N 뒤 종료" / "N 지남" below.
+// "N 뒤 종료" / "N 지남" below; its dates are blue while it is on (#122), as in the panel's day list.
 function TimeColumn({ due, done, options, task, start }) {
   const text = useClock((now) => {
     if (start !== null) {
       const o = timeDisplayOptions(options);
       const left = !done && o.showRemain ? periodLeft(task, now, o.remainFormat) : null;
-      return [periodText(task, o.timeFormat, now, o), left?.text ?? "", !done && due < now ? "1" : "", left?.tone ?? ""].join(SEP);
+      return [periodText(task, o.timeFormat, now, o), left?.text ?? "", done ? "" : due < now ? " over" : periodRunning(task, now) ? " run" : "", left?.tone ?? ""].join(SEP);
     }
     const t = formatTaskTimes(due, now, options);
-    return [t.due, done ? "" : t.remain ?? "", !done && t.overdue ? "1" : "", due - now < 0 ? "over" : ""].join(SEP);
+    return [t.due, done ? "" : t.remain ?? "", !done && t.overdue ? " over" : "", due - now < 0 ? "over" : ""].join(SEP);
   });
-  const [when, remain, overdue, tone] = text.split(SEP);
+  const [when, remain, state, tone] = text.split(SEP);
   return (
     <div className={"rcol" + (remain ? "" : " one")}>
-      <span className={"when" + (overdue ? " over" : "")}>{when}</span>
+      <span className={"when" + state}>{when}</span>
       {remain && <span className={"left" + (tone ? ` ${tone}` : "")}>{remain}</span>}
     </div>
   );

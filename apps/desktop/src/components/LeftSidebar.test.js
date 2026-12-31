@@ -121,7 +121,7 @@ afterEach(() => {
 test("nav order, labels and undone counts follow the #102 rules", () => {
   const { container } = setup();
   const labels = [...container.querySelectorAll("[data-menu]")].map((el) => el.textContent.replace(/\d+$/, ""));
-  expect(labels).toEqual(["모든 할 일", "오늘", "다음 7일", "중요"]);
+  expect(labels).toEqual(["모든 할 일", "진행 중", "오늘", "다음 7일", "중요"]);
   // Secret tasks (any secret category) stay out; done tasks are not counted.
   expect(count(navRow(container, TODO_MENU_TYPE.ALL))).toBe("5");
   // 오늘 = today + overdue, red because something is overdue.
@@ -157,6 +157,24 @@ test("secret categories are listed only while unlocked, with the shield and no c
   act(() => session.lock());
   expect(container.querySelector('[data-catrow="diary"]')).toBeNull();
   expect(count(navRow(container, TODO_MENU_TYPE.ALL))).toBe("5");
+});
+
+test("진행 중 is always there, above 오늘, with its count in the colour of running tasks (#122)", () => {
+  const { container, unmount } = setup();
+  expect(count(navRow(container, TODO_MENU_TYPE.RUNNING))).toBe("");
+  unmount();
+  const running = task("run", { due: at(3, 10) });
+  running.startOffset = at(3, 10) - at(-1, 9);
+  const { container: second } = setup({ tasks: [running, task("later", { due: at(3, 10) })] });
+  const row = navRow(second, TODO_MENU_TYPE.RUNNING);
+  expect(count(row)).toBe("1");
+  expect(row.querySelector(".n")).toHaveClass("run");
+  expect(row.querySelector("svg")).not.toBeNull();
+  // 오늘에 보이기 is the default, so it counts in 오늘 too; that count stays plain.
+  expect(count(navRow(second, TODO_MENU_TYPE.TODAY))).toBe("1");
+  expect(navRow(second, TODO_MENU_TYPE.TODAY).querySelector(".n")).not.toHaveClass("run");
+  fireEvent.click(row);
+  expect(setSelected).toHaveBeenCalledWith(TODO_MENU_TYPE.RUNNING);
 });
 
 test("no overdue task means no red 오늘, and a blank zero", () => {

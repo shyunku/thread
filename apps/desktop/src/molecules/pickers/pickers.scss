@@ -333,7 +333,8 @@ $ring: #5a6475;
       font-weight: inherit;
       transition: background-color .1s, color .1s;
     }
-    i { position: absolute; bottom: 1px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
+    // 3px under its day, whatever the height of the cell.
+    i { position: absolute; top: 29px; left: 50%; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--muted); }
     i.over { background: var(--danger); }
     &:focus-visible { outline: none; b { outline: 2px solid var(--accent); outline-offset: 1px; } }
   }
@@ -343,10 +344,11 @@ $ring: #5a6475;
   .tp-mm-c.out { color: #4d5666; }
   .tp-mm-c.out.sun { color: #7a4a50; }
   .tp-mm-c.out.sat { color: #44587f; }
-  // Today = accent ring; picked = solid deep blue; both = the fill with a halo.
+  // Today = accent ring; picked = solid deep blue; both = the fill with a bright line inside.
   .tp-mm-c.today b { background: none; color: #a9c3ff; font-weight: 700; box-shadow: inset 0 0 0 1.5px var(--accent); }
   .tp-mm-c.picked b { background: $picked; color: #fff; font-weight: 700; box-shadow: none; }
-  .tp-mm-c.today.picked b { box-shadow: 0 0 0 2px var(--surface), 0 0 0 3.5px #6294ff8c; }
+  .tp-mm-c.today.picked b { box-shadow: inset 0 0 0 1.5px #cfe0ff; }
+  &.marks .tp-mm-c { height: 38px; }
   .tp-mm-c:not(.picked):hover b { background: var(--raise); color: var(--text); }
   .tp-mm-c.picked:hover b { background: $picked-hover; }
   .tp-mm-c:active b { transform: scale(.94); }

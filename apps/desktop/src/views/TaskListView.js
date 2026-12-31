@@ -7,7 +7,7 @@ import useClock from "hooks/UseClock";
 import { ChevIcon, ShieldIcon } from "molecules/pickers/icons";
 
 const DONE_PAGE = 50;
-const dayOf = (now) => new Date(now).setHours(0, 0, 0, 0);
+const minuteOf = (now) => Math.floor(now / 60000) * 60000;
 
 // A group: the heading on the background (name, count, fold arrow) and its rows in one box.
 function Section({ id, name, count, over, closed, onFold, children, footer }) {
@@ -15,7 +15,7 @@ function Section({ id, name, count, over, closed, onFold, children, footer }) {
     <section className="tl-group" data-group={id}>
       <button
         type="button"
-        className={"tl-sec" + (over ? " over" : "")}
+        className={"tl-sec" + (over ? " over" : id === "running" ? " running" : "")}
         aria-expanded={!closed}
         aria-label={`${name} ${count}개`}
         onClick={() => onFold(id, !closed)}
@@ -35,7 +35,7 @@ function Section({ id, name, count, over, closed, onFold, children, footer }) {
 // position (overflow-anchor off) and the bottom keeps 80px free above the quick add.
 // tasks: the screen's tasks (secret ones already filtered) in stored order; in search, the tasks
 // searched (results: their searchSections, when the caller has them already).
-// prefs: group, noneTop, sort, density, hideDone, groupClosed, weekStart and the time formats.
+// prefs: group, runningPlace, noneTop, sort, density, hideDone, groupClosed, weekStart and the time formats.
 // row: { catsOf(task), selectedId, onSelect, onToggleDone, onToggleStar, onMenu, onKeyDown,
 //   isHidden(task) (search hits in hidden secret categories), unlocked, onUnlock(task) }.
 // Search wins over the locked state (a locked category screen still shows the results).
@@ -43,10 +43,11 @@ export default function TaskListView({
   tasks = [], prefs = {}, onFold, row = {}, query = "", search = false, results = null, categoryName, locked = null,
   emptyTitle = "할 일이 없어요",
 }) {
-  const day = useClock(dayOf);
+  // The groups follow the clock: a period starts and ends at its minute (#122).
+  const minute = useClock(minuteOf);
   const [doneLimit, setDoneLimit] = useState(DONE_PAGE);
   const [searchClosed, setSearchClosed] = useState({});
-  const { group, noneTop, sort, hideDone, weekStart, density } = prefs;
+  const { group, runningPlace, noneTop, sort, hideDone, weekStart, density } = prefs;
   const closed = prefs.groupClosed ?? { done: true };
   const timeOptions = useMemo(
     () => ({
@@ -56,8 +57,8 @@ export default function TaskListView({
     [prefs.showRemain, prefs.remainFormat, prefs.dueFormat, prefs.timeFormat, prefs.dateSep, prefs.yearDigits, prefs.datePad, prefs.dateCompact]
   );
   const sections = useMemo(
-    () => (search || locked ? [] : listSections(tasks, { now: Math.max(Date.now(), day), weekStart, group, noneTop, sort, hideDone })),
-    [tasks, day, weekStart, group, noneTop, sort, hideDone, search, locked]
+    () => (search || locked ? [] : listSections(tasks, { now: Math.max(Date.now(), minute), weekStart, group, runningPlace, noneTop, sort, hideDone })),
+    [tasks, minute, weekStart, group, runningPlace, noneTop, sort, hideDone, search, locked]
   );
   const found = useMemo(
     () => (search ? results ?? searchSections(tasks, query, categoryName, { hideDone }) : null),

@@ -72,7 +72,8 @@ const IN_VIEW = {
   today: (f, now) => !!f.due_date && (dayDifference(f.due_date, now) <= 0 ||
     (!f.done && taskStart(f) !== null && dayDifference(taskStart(f), now) <= 0 && f.due_date >= now)),
   overdue: (f, now) => !f.done && !!f.due_date && f.due_date < now,
-  next_7_days: (f, now) => !!f.due_date && dayDifference(f.due_date, now) < 7,
+  // An open period that has not started counts by its start (#122).
+  next_7_days: (f, now) => !!f.due_date && dayDifference(!f.done && taskStart(f) > now ? taskStart(f) : f.due_date, now) < 7,
   important: (f) => f.important === true,
   no_date: (f) => !f.due_date,
 };

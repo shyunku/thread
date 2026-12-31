@@ -17,6 +17,7 @@ export const VIEWS = [
 // group (#111).
 const SECTIONS = [
   { head: "묶기", key: "group", items: [["date", "날짜별"], ["none", "묶지 않기 (기한 순)"]] },
+  { head: "진행 중인 할 일", key: "runningPlace", items: [["today", "오늘에 보이기"], ["end", "끝나는 날에 보이기"], ["apart", "별도로 보이기 (오늘 위)"]] },
   { head: "기한 없음 묶음", key: "noneTop", items: [[false, "맨 아래"], [true, "맨 위"]] },
   { head: "정렬 (묶음 안에서)", key: "sort", items: [["due", "기한 순"], ["created", "생성일 순"]] },
   { head: "줄", key: "density", items: [["normal", "보통 (두 줄)"], ["compact", "촘촘 (한 줄)"]], toggle: ["showRemain", "남은 시간 보이기"] },

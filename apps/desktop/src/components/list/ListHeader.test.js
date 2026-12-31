@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import ListHeader from "./ListHeader";
 
-const prefs = { group: "date", noneTop: false, sort: "due", density: "normal", showRemain: true, hideDone: false };
+const prefs = { runningPlace: "today", group: "date", noneTop: false, sort: "due", density: "normal", showRemain: true, hideDone: false };
 
 function setup(extra = {}) {
   const onPref = jest.fn(), onView = jest.fn();
@@ -27,7 +27,9 @@ test("the view menu sets every option through prefs and stays open", () => {
   const menu = screen.getByRole("menu", { name: "보기 옵션" });
   expect(screen.getByRole("menuitemradio", { name: "날짜별" })).toHaveAttribute("aria-checked", "true");
   // #111: groups with bold heads, a radio mark before choices and a check box before check items.
-  expect(menu.querySelectorAll(".vm-g")).toHaveLength(4);
+  expect([...menu.querySelectorAll(".vm-g")].map((g) => g.getAttribute("aria-label"))).toEqual(expect.arrayContaining(["묶기", "진행 중인 할 일"]));
+  expect(menu.querySelectorAll(".vm-g")).toHaveLength(5);
+  expect(screen.getByRole("menuitemradio", { name: "오늘에 보이기" })).toHaveAttribute("aria-checked", "true");
   expect(screen.getByRole("group", { name: "묶기" }).querySelector(".tp-hd")).toHaveTextContent("묶기");
   expect(screen.getByRole("menuitemradio", { name: "날짜별" }).querySelector(".pk-rd")).not.toBeNull();
   expect(screen.getByRole("menuitemradio", { name: "날짜별" }).querySelector(".tp-ok")).toBeNull();
@@ -38,7 +40,7 @@ test("the view menu sets every option through prefs and stays open", () => {
   expect(hide.querySelector(".pk-cbx")).not.toBeNull();
   expect(hide.querySelector(".pk-cbx.on")).toBeNull();
   expect(hide.querySelector(".pk-rd")).toBeNull();
-  const pick = [["묶지 않기 (기한 순)", { group: "none" }], ["맨 위", { noneTop: true }], ["생성일 순", { sort: "created" }], ["촘촘 (한 줄)", { density: "compact" }]];
+  const pick = [["묶지 않기 (기한 순)", { group: "none" }], ["끝나는 날에 보이기", { runningPlace: "end" }], ["별도로 보이기 (오늘 위)", { runningPlace: "apart" }], ["맨 위", { noneTop: true }], ["생성일 순", { sort: "created" }], ["촘촘 (한 줄)", { density: "compact" }]];
   for (const [name, patch] of pick) {
     fireEvent.click(screen.getByRole("menuitemradio", { name }));
     expect(onPref).toHaveBeenLastCalledWith(patch);
@@ -62,12 +64,12 @@ test("arrow keys move over the options only, skipping the heads and rules", () =
   fireEvent.click(screen.getByRole("button", { name: "보기 옵션" }));
   const menu = screen.getByRole("menu", { name: "보기 옵션" });
   const items = [...menu.querySelectorAll(".tp-mi")];
-  expect(items).toHaveLength(10);
+  expect(items).toHaveLength(13);
   items[0].focus();
   fireEvent.keyDown(menu, { key: "ArrowDown" });
   expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "묶지 않기 (기한 순)" }));
   fireEvent.keyDown(menu, { key: "ArrowDown" });
-  expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "맨 아래" }));
+  expect(document.activeElement).toBe(screen.getByRole("menuitemradio", { name: "오늘에 보이기" }));
   fireEvent.keyDown(menu, { key: "End" });
   expect(document.activeElement).toBe(screen.getByRole("menuitemcheckbox", { name: "완료한 할 일 숨기기" }));
   fireEvent.keyDown(menu, { key: "ArrowUp" });
@@ -85,7 +87,7 @@ test("the timeline's view menu has 타임라인 줄 배치 on top (계단 반복
   expect(screen.getByRole("menuitemradio", { name: "계단 반복" })).toHaveAttribute("aria-checked", "true");
   fireEvent.click(screen.getByRole("menuitemradio", { name: "빈 자리에 채우기" }));
   expect(onPref).toHaveBeenLastCalledWith({ timelineFlow: "fill" });
-  expect(menu.querySelectorAll(".tp-mi")).toHaveLength(12);
+  expect(menu.querySelectorAll(".tp-mi")).toHaveLength(15);
   unmount();
   setup({ view: "calendar" });
   fireEvent.click(screen.getByRole("button", { name: "보기 옵션" }));

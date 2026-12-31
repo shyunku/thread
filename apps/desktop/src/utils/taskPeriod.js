@@ -29,7 +29,7 @@ export function taskStart(task) {
   return due !== null && Number.isSafeInteger(offset) && offset > 0 && offset < due ? due - offset : null;
 }
 
-// The time a task is ordered by (#113): a period's start, else the due; null without a due.
+// The start of a period, else the due; null without a due: the calendar's order inside a day (#113).
 export function sortTime(task) {
   return taskStart(task) ?? dueOf(task);
 }
@@ -81,11 +81,17 @@ export function periodCoversDay(task, day) {
   return startOfDay(start) <= d && d <= startOfDay(end);
 }
 
-// Started by today (the start's day is today or earlier) and not over yet: such a period shows in
-// 오늘 until it ends (the mock's rule).
-export function periodStartedBy(task, now = Date.now()) {
+// Whether a period is on at `now` (진행 중, #122). Whether the task is done is up to the caller.
+export function periodRunning(task, now = Date.now()) {
   const p = taskPeriod(task);
-  return !!p && startOfDay(p.start) <= startOfDay(now) && p.end >= now;
+  return !!p && startMinute(p.start) <= now && now <= p.end;
+}
+
+// The time a task counts by in the lists (#122), for its order and its date group: a period by its
+// start until it starts and by its end from then on, any other task by its due. null without a due.
+export function countedTime(task, now = Date.now()) {
+  const p = taskPeriod(task);
+  return p && now < startMinute(p.start) ? p.start : dueOf(task);
 }
 
 /* ------------------------------ Alerts ------------------------------ */

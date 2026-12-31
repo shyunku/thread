@@ -4,6 +4,7 @@ import { useOutletContext } from "react-router-dom";
 import Toast from "molecules/Toast";
 import Category from "objects/Category";
 import { accountInfoSlice } from "store/accountSlice";
+import { prefsSelector } from "store/prefsSlice";
 import { categoryMoveAnchor, sortCategories } from "utils/categoryOrder";
 import { categoryColor, nextPaletteColor } from "utils/categoryColors";
 import IpcSender from "utils/IpcSender";
@@ -24,6 +25,7 @@ import {
   ConfirmDialog,
   GearIcon,
   PlusIcon,
+  RunningIcon,
   ShieldIcon,
   StarIcon,
   SunIcon,
@@ -41,6 +43,7 @@ export { TODO_MENU_TYPE };
 
 const MENU_ICON = {
   [TODO_MENU_TYPE.ALL]: <AllIcon />,
+  [TODO_MENU_TYPE.RUNNING]: <RunningIcon />,
   [TODO_MENU_TYPE.TODAY]: <SunIcon />,
   [TODO_MENU_TYPE.NEXT_7_DAYS]: <WeekIcon />,
   [TODO_MENU_TYPE.IMPORTANT]: <StarIcon />,
@@ -161,10 +164,11 @@ const LeftSidebar = ({ setSelectedTodoMenuType, selectedTodoMenuType, mode = "fu
   /* -------------------------------- Counts -------------------------------- */
   // Recounted every minute so 오늘 / 다음 7일 / overdue follow the clock.
   const minute = useClock((now) => Math.floor(now / 60000));
+  const { runningPlace } = useSelector(prefsSelector);
   const { counts, overdue } = useMemo(
-    () => sidebarCounts(taskMap, categories, { showSecret: secret.showSecret, now: Date.now() }),
+    () => sidebarCounts(taskMap, categories, { showSecret: secret.showSecret, now: Date.now(), runningPlace }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [taskMap, categories, secret.showSecret, minute]
+    [taskMap, categories, secret.showSecret, minute, runningPlace]
   );
 
   /* -------------------------------- Popups -------------------------------- */
@@ -356,7 +360,7 @@ const LeftSidebar = ({ setSelectedTodoMenuType, selectedTodoMenuType, mode = "fu
             >
               <span className="ic">{MENU_ICON[id]}</span>
               <span className="lbl">{label}</span>
-              <span className={"n" + (red ? " due" : "")}>{counts[id] || ""}</span>
+              <span className={"n" + (red ? " due" : id === TODO_MENU_TYPE.RUNNING ? " run" : "")}>{counts[id] || ""}</span>
               {red && <i className="badge" />}
             </div>
           );

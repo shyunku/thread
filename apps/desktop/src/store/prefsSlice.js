@@ -8,6 +8,8 @@ export const START_VIEWS = ["list", "calendar", "timeline"];
 export const LIST_GROUPS = ["date", "none"]; // 날짜별 / 묶지 않기 (기한 순)
 export const LIST_SORTS = ["due", "created"]; // inside a group: 기한 순 / 생성일 순 (newest first)
 export const LIST_DENSITIES = ["normal", "compact"]; // 보통 (두 줄) / 촘촘 (한 줄)
+// 진행 중인 할 일 (#122): 오늘에 / 끝나는 날에 / 별도로 보이기 (a group of its own above 오늘).
+export const RUNNING_PLACES = ["today", "end", "apart"];
 // The timeline's rows (#113, its view options): 계단 반복 / 빈 자리에 채우기.
 export const TIMELINE_FLOWS = ["stair", "fill"];
 // Right panel width the splitter drag leaves (#102), in px; null = the layout's default.
@@ -33,6 +35,7 @@ const initialState = Object.freeze({
   dateCompact: true, // 기간 줄여 쓰기 under 년 월 일: "12월 7일 ~ 9일" (#113)
   // List view options (#102).
   group: "date",
+  runningPlace: "today", // 진행 중인 할 일 (#122)
   noneTop: false, // 기한 없음 group on top instead of at the bottom
   sort: "due",
   density: "normal",
@@ -62,6 +65,7 @@ function applyPatch(state, patch) {
   // The pre-#102 choice still arrives from old dev preview links: 기한 = no remaining time.
   else if (TIME_DISPLAYS.includes(patch.timeDisplay)) state.showRemain = patch.timeDisplay !== "due";
   if (LIST_GROUPS.includes(patch.group)) state.group = patch.group;
+  if (RUNNING_PLACES.includes(patch.runningPlace)) state.runningPlace = patch.runningPlace;
   if (typeof patch.noneTop === "boolean") state.noneTop = patch.noneTop;
   if (LIST_SORTS.includes(patch.sort)) state.sort = patch.sort;
   if (LIST_DENSITIES.includes(patch.density)) state.density = patch.density;

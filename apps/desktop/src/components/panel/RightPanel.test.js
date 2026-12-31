@@ -13,7 +13,7 @@ import { SecretSessionProvider, useSecretSession } from "../../hooks/useSecretSe
 import { useTaskSelection } from "../list/taskSelection";
 import { HomeLayoutContext, layoutForWidth } from "../../layouts/homeLayoutContext";
 import { usePickedDay } from "./pickedDay";
-import { dayTasks, sortByDue } from "./CalendarTab";
+import { dayTasks } from "./CalendarTab";
 import { panelTab } from "./RightPanel";
 import { stampText } from "./DetailPanel";
 
@@ -803,16 +803,14 @@ test("day list: open ones by due, then the done ones struck through, hidden secr
   expect(tab("할 일 상세")).toHaveAttribute("aria-selected", "true");
 });
 
-test("dayTasks / sortByDue", () => {
+test("dayTasks: open ones first, a period by its start until it starts and then by its end (#122)", () => {
   const a = makeTask("a", "a", at(0, 20)), b = makeTask("b", "b", at(0, 9)), c = makeTask("c", "c", at(1, 9));
   const d = makeTask("d", "d", at(0, 9), { done: true });
   expect(dayTasks({ a, b, c, d }, NOW.getTime()).map((t) => t.id)).toEqual(["b", "a", "d"]);
   expect(dayTasks({ a, b, c, d }, NOW.getTime(), { hideDone: true }).map((t) => t.id)).toEqual(["b", "a"]);
-  expect(sortByDue([makeTask("n", "n", null), a]).map((t) => t.id)).toEqual(["a", "n"]);
-  // A period sorts by its start, also on its last day (#113).
   const p = makeTask("p", "p", at(0, 18), { startOffset: at(0, 18) - at(-2, 9) });
-  expect(dayTasks({ a, b, p }, NOW.getTime()).map((t) => t.id)).toEqual(["p", "b", "a"]);
-  expect(sortByDue([a, p]).map((t) => t.id)).toEqual(["p", "a"]);
+  expect(dayTasks({ a, b, p }, NOW.getTime(), { now: NOW.getTime() }).map((t) => t.id)).toEqual(["b", "p", "a"]);
+  expect(dayTasks({ a, b, p }, NOW.getTime(), { now: at(-3, 9) }).map((t) => t.id)).toEqual(["p", "b", "a"]);
 });
 
 test("calendar view: the panel shows only 선택한 날; a day item opens the detail beside the list", () => {

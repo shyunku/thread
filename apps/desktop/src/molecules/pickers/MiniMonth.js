@@ -18,9 +18,11 @@ export function monthCells(year, month, weekStart = 0, minWeeks = 0) {
 }
 
 // The small month calendar of the date picker and the panel's calendar tab (#102 mock .mini).
-// Today has the accent ring, the picked day the deep blue fill, both together a halo.
+// Today has the accent ring, the picked day the deep blue fill, both together the fill with a
+// bright line inside it (#122: a ring around it ran into the dots above and below).
 // Arrow keys move the pick (onPick) by a day or a week, PageUp/PageDown change the month.
-// marks(date) can return "open" or "over" for the 4px dot under a day (calendar tab).
+// marks(date) can return "open" or "over" for the 4px dot under a day (calendar tab); the weeks are
+// then 4px further apart, so a dot is nearer to its own day (#122).
 // arrowTips gives the month arrows a tooltip (the timeline's jump popup). minWeeks=6 keeps the
 // height the same in every month (the date picker, #106). range [start, end] (Dates or ms) draws
 // a band behind the days of a period (the date picker, #109). shownRange [first, last] tints the
@@ -55,7 +57,7 @@ export default function MiniMonth({ year, month, picked, today = new Date(), wee
   };
 
   return (
-    <div className={`tp-mm ${className}`}>
+    <div className={`tp-mm${marks ? " marks" : ""} ${className}`}>
       <div className="tp-mm-h">
         <span className="tp-mm-title" aria-live="polite">{year}년 {month + 1}월</span>
         <span className="tp-mm-nav">

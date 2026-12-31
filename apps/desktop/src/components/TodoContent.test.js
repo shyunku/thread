@@ -269,6 +269,64 @@ test("the selection is dropped on a menu that does not show the task", () => {
   expect(screen.queryByRole("alertdialog")).toBeNull();
 });
 
+// Periods for the menus that go by the time (#122). NOW is Wednesday 14:30.
+function periodsIn(menu, periods) {
+  const taskMap = {};
+  let prev = null;
+  for (const [id, from, to] of periods) {
+    const task = makeTask(id, id, to, { startOffset: to - from });
+    if (prev) { task.prev = prev; prev.next = task; }
+    taskMap[id] = prev = task;
+  }
+  mockContext = { ...mockContext, selectedTodoMenuType: menu, category: { title: menu, default: true }, states: { ...mockContext.states, taskMap } };
+}
+const heads = (container) => [...container.querySelectorAll(".tl-group")].map((s) => s.dataset.group);
+
+test("진행 중: the running periods in the groups of their end, whatever the option; its own empty text (#122)", () => {
+  periodsIn("진행 중인 할일", [["long", at(-3, 9), at(12, 9)], ["soon", at(-1, 9), at(0, 18)], ["later", at(1, 9), at(2, 9)]]);
+  const { container, rerender } = view();
+  expect(screen.getByRole("heading", { name: "진행 중" })).toBeInTheDocument();
+  expect(rowIds(container)).toEqual(["soon", "long"]);
+  expect(heads(container)).toEqual(["today", "later"]);
+  act(() => { store.dispatch(setPrefs({ runningPlace: "apart" })); });
+  expect(heads(container)).toEqual(["today", "later"]);
+  // Tomorrow's one starts: it joins by itself.
+  act(() => { jest.setSystemTime(at(1, 9)); jest.advanceTimersByTime(1000); });
+  expect(rowIds(container)).toEqual(["later", "long"]);
+  mockContext = { ...mockContext, states: { ...mockContext.states, taskMap: {} } };
+  rerender(ui());
+  expect(screen.getByText("진행 중인 할 일이 없어요")).toBeInTheDocument();
+});
+
+test("오늘 follows 진행 중인 할 일 in the view options (#122)", () => {
+  periodsIn("오늘의 할일", [["long", at(-3, 9), at(12, 9)], ["soon", at(-1, 9), at(0, 18)]]);
+  const { container } = view();
+  expect(rowIds(container)).toEqual(["soon", "long"]);
+  act(() => { store.dispatch(setPrefs({ runningPlace: "end" })); });
+  expect(rowIds(container)).toEqual(["soon"]);
+  act(() => { store.dispatch(setPrefs({ runningPlace: "apart" })); });
+  expect(heads(container)).toEqual(["running"]);
+});
+
+test("진행 중: the open task stays when it ends, until another one is opened; a change to it applies at once (#122)", () => {
+  periodsIn("진행 중인 할일", [["long", at(-3, 9), at(12, 9)], ["soon", at(-1, 9), at(0, 18)]]);
+  const { container, rerender } = view();
+  fireEvent.click(row(container, "soon"));
+  act(() => { jest.setSystemTime(at(0, 18, 5)); jest.advanceTimersByTime(1000); });
+  expect(rowIds(container)).toEqual(["soon", "long"]);
+  expect(selectionProbe.selectedTaskId).toBe("soon");
+  // Its memo comes back from the store as a new object; the detail stays.
+  const { taskMap } = mockContext.states;
+  const edited = Object.assign(makeTask("soon", "soon", at(0, 18)), { startOffset: taskMap.soon.startOffset, memo: "메모", prev: taskMap.long });
+  mockContext = { ...mockContext, states: { ...mockContext.states, taskMap: { long: taskMap.long, soon: edited } } };
+  taskMap.long.next = edited;
+  rerender(ui());
+  expect(selectionProbe.selectedTaskId).toBe("soon");
+  fireEvent.click(row(container, "long"));
+  act(() => { jest.setSystemTime(at(0, 18, 6)); jest.advanceTimersByTime(1000); });
+  expect(rowIds(container)).toEqual(["long"]);
+});
+
 test("keyboard: Enter opens, Space completes (with the animation), arrows move", () => {
   const { container } = view();
   const first = row(container, "first");

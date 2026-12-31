@@ -75,6 +75,9 @@ test("list_tasks: the app's lists, filters, order and short lines",()=>{
  const list=args=>titles(w.ok("list_tasks",args));
  assert.equal(list({}),"지남 정오 오늘 주 먼 기간 없음");
  assert.equal(list({view:"today"}),"지남 정오 오늘 기간");assert.equal(list({view:"overdue"}),"지남 정오");assert.equal(list({view:"next_7_days"}),"지남 정오 오늘 주");assert.equal(list({view:"important"}),"오늘");assert.equal(list({view:"no_date"}),"없음");
+ // next_7_days: a period that has not started counts by its start, as in the app (#122).
+ const spans=new World({now:NOW}).user(["task/addTask",[{tid:"a",title:"곧",due_date:at(20),start_offset:at(20)-at(3,9,0,0)}]],["task/addTask",[{tid:"b",title:"나중",due_date:at(20),start_offset:at(20)-at(8,9,0,0)}]],["task/addTask",[{tid:"c",title:"중",due_date:at(20),start_offset:at(20)-at(-1,9,0,0)}]]);
+ assert.equal(titles(spans.ok("list_tasks",{view:"next_7_days"})),"곧");assert.equal(titles(spans.ok("list_tasks",{view:"today"})),"중");
  assert.equal(list({status:"done"}),"새 옛");assert.equal(list({status:"any",view:"no_date"}),"없음 새");assert.equal(list({done_from:day(0)}),"새");assert.equal(list({done_to:day(-1)}),"옛");
  assert.equal(list({due_from:day(0),due_to:day(6)}),"정오 오늘 주");assert.equal(list({category_id:"k"}),"오늘");
  // Words in a title, a memo or a subtask; Korean typed on a Mac too.

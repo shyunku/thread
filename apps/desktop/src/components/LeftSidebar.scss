@@ -233,6 +233,10 @@
   .n.due {
     color: var(--danger);
   }
+  // 진행 중 (#122).
+  .n.run {
+    color: #8fb0f0;
+  }
   .badge {
     display: none;
   }

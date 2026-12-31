@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { useDispatch, useSelector } from "react-redux";
 import { useOutletContext } from "react-router-dom";
 import { v4 } from "uuid";
-import { TODO_MENU_LABEL, TODO_MENU_TYPE, inMenu, isMenuType, isOverdue, isSecretTask } from "utils/menuFilters";
+import { TODO_MENU_LABEL, TODO_MENU_TYPE, inMenu, isMenuType, isOverdue, isSecretTask, isTimedMenu } from "utils/menuFilters";
 import { osAuthName, useSecretSession } from "../hooks/useSecretSession";
 import Task from "objects/Task";
 import TaskListView from "views/TaskListView";
@@ -96,6 +96,8 @@ const TodoContent = ({ children }) => {
 
   // The one selected task (#102); phase F's right panel reads it through useTaskSelection().
   const [selectedTaskId, setSelectedTaskId] = useState(null);
+  const selectedRef = useRef(null);
+  selectedRef.current = selectedTaskId;
   const [menu, setMenu] = useState(null); // task menu: { taskId, point, row }
   const [newCategoryFor, setNewCategoryFor] = useState(null); // { taskId, point }
   // Initial view follows 설정 > 일반 > 시작할 때 보기; every menu can switch (#102).
@@ -119,11 +121,12 @@ const TodoContent = ({ children }) => {
   /* ------------------------------ Filters ------------------------------ */
   const secretSession = useSecretSession();
   const customCategory = category != null && category.default === false ? category : null;
+  const { runningPlace } = prefs;
   const categoryFilter = useMemo(() => {
-    // Built-in menus (#102): 오늘 = due today or overdue, 다음 7일 = due within 7 days.
-    if (isMenuType(selectedTodoMenuType)) return (task) => inMenu(selectedTodoMenuType, task);
+    // Built-in menus (#102, #122): 진행 중, 오늘 and 다음 7일 go by the time of day (inMenu).
+    if (isMenuType(selectedTodoMenuType)) return (task) => inMenu(selectedTodoMenuType, task, Date.now(), runningPlace);
     return (task) => !(customCategory && task.categories[customCategory.id] == null);
-  }, [customCategory, selectedTodoMenuType]);
+  }, [customCategory, selectedTodoMenuType, runningPlace]);
 
   // A task is secret when any of its categories is secret. Secret tasks show everywhere while the
   // top-bar lock is open (#104; showSecret and unlocked are the same flag), nowhere while locked.
@@ -138,10 +141,23 @@ const TodoContent = ({ children }) => {
   secretFilterRef.current = secretFilter;
 
   const ordered = useMemo(() => storedOrder(taskMap), [taskMap]);
-  const viewTasks = useMemo(
-    () => ordered.filter((task) => categoryFilter(task) && secretFilter(task)),
-    [ordered, categoryFilter, secretFilter]
-  );
+  // Those menus are looked at again every minute (#122). The same tasks stay the same list. The
+  // open task stays when only the time has passed for it, so its detail does not close under the
+  // user (a period that ends while its memo is written in 진행 중).
+  const timed = isTimedMenu(selectedTodoMenuType);
+  const minute = useClock((now) => (timed ? Math.floor(now / 60000) : 0));
+  const lastView = useRef({ list: [] });
+  const viewTasks = useMemo(() => {
+    const last = lastView.current;
+    const open = timed && last.categoryFilter === categoryFilter ? last.list.find((task) => task.id === selectedRef.current) : null;
+    const stays = (task) => !!open && task.id === open.id && task.done === open.done &&
+      dueMs(task.dueDate) === dueMs(open.dueDate) && task.startOffset === open.startOffset;
+    const list = ordered.filter((task) => (categoryFilter(task) || stays(task)) && secretFilter(task));
+    const same = list.length === last.list.length && list.every((task, i) => task === last.list[i]);
+    lastView.current = { categoryFilter, list: same ? last.list : list };
+    return lastView.current.list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ordered, categoryFilter, secretFilter, timed, minute]);
 
   const query = searchQuery.trim();
   const searching = query.length > 0;
@@ -772,6 +788,9 @@ const TodoContent = ({ children }) => {
 
   /* ------------------------------ Header ------------------------------ */
   const isToday = selectedTodoMenuType === TODO_MENU_TYPE.TODAY;
+  const isRunning = selectedTodoMenuType === TODO_MENU_TYPE.RUNNING;
+  // 진행 중 holds only running periods, so its groups are the days they end (#122).
+  const listPrefs = useMemo(() => (isRunning ? { ...prefs, runningPlace: "end" } : prefs), [prefs, isRunning]);
   const title = searching ? "검색" : TODO_MENU_LABEL[selectedTodoMenuType] ?? customCategory?.title ?? "모든 할 일";
   const openCount = useMemo(() => viewTasks.filter((t) => !t.done).length, [viewTasks]);
   const overCount = useClock((now) => {
@@ -883,7 +902,7 @@ const TodoContent = ({ children }) => {
             <TaskListView
               key={selectedTodoMenuType}
               tasks={searching ? ordered : viewTasks}
-              prefs={prefs}
+              prefs={listPrefs}
               onFold={onFold}
               row={rowHandlers}
               query={query}
@@ -891,7 +910,7 @@ const TodoContent = ({ children }) => {
               results={found}
               categoryName={searching ? anyName : categoryName}
               locked={searching ? null : lockedState}
-              emptyTitle={isToday ? "오늘 할 일을 모두 끝냈어요" : "할 일이 없어요"}
+              emptyTitle={isToday ? "오늘 할 일을 모두 끝냈어요" : isRunning ? "진행 중인 할 일이 없어요" : "할 일이 없어요"}
             />
             {!searching && !locked && (
               <QuickAdd

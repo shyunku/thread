@@ -6,25 +6,20 @@ import { categoryColor } from "utils/categoryColors";
 import { isOverdue } from "utils/menuFilters";
 import { shortDate } from "utils/dateFormat";
 import { clockRange } from "utils/periodDisplay";
-import { hasStartTime, periodCoversDay, sortTime, taskStart } from "utils/taskPeriod";
+import { countedTime, hasStartTime, periodCoversDay, taskStart } from "utils/taskPeriod";
 import { dueMs, formatClockShort, hasDueTime } from "utils/timeDisplay";
 import { markCategory } from "views/viewParts";
 import { startOfDay, usePickedDay } from "./pickedDay";
 
 const WEEKDAYS = "일월화수목금토";
 
-// Order of a day's list (#101 selected-day order, as the calendar view's sortByDue): earliest due
-// first, a period by its start (#113); ties keep the screen's order.
-export function sortByDue(tasks) {
-  return [...tasks].sort((a, b) => (sortTime(a) ?? Infinity) - (sortTime(b) ?? Infinity));
-}
-
 // The tasks due on `day` among the shown ones, and the periods covering it (#109; done ones too,
-// unless 완료한 할 일 숨기기): open ones first, each part by the due, a period by its start (#113).
-export function dayTasks(tasks, day, { hideDone = false } = {}) {
+// unless 완료한 할 일 숨기기): open ones first, each part in the list's order (a period by its start
+// until it starts, then by its end, #122).
+export function dayTasks(tasks, day, { hideDone = false, now = Date.now() } = {}) {
   const start = startOfDay(day);
   const list = Object.values(tasks ?? {}).filter((task) => dueMs(task.dueDate) !== null && periodCoversDay(task, start) && !(hideDone && task.done));
-  return [...list].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || sortTime(a) - sortTime(b));
+  return [...list].sort((a, b) => (a.done ? 1 : 0) - (b.done ? 1 : 0) || countedTime(a, now) - countedTime(b, now));
 }
 
 // Day marks of the mini calendar: a dot under days with open tasks (every day of a period), red
@@ -67,9 +62,12 @@ export function dayTime(task, day, now, timeFormat = "12", dateFormat) {
 export function DayList({ tasks, catsOf, prefs, onOpen, onMenu }) {
   const { pickedDay } = usePickedDay();
   const tf = prefs?.timeFormat === "24" ? "24" : "12";
-  const list = useMemo(() => dayTasks(tasks, pickedDay, { hideDone: !!prefs?.hideDone }), [tasks, pickedDay, prefs?.hideDone]);
   const today = useClock((now) => startOfDay(now));
   const minute = useClock((now) => Math.floor(now / 60000));
+  const list = useMemo(
+    () => dayTasks(tasks, pickedDay, { hideDone: !!prefs?.hideDone, now: Math.max(Date.now(), minute * 60000) }),
+    [tasks, pickedDay, prefs?.hideDone, minute]
+  );
   const d = new Date(pickedDay);
   const left = list.filter((t) => !t.done).length;
   return (

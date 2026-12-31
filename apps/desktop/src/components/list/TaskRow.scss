@@ -7,8 +7,9 @@ $accent-hover: #7aa5ff;
   display: flex;
   align-items: flex-start;
   gap: var(--ck-gap);
-  min-height: 64px;
-  padding: 12px var(--row-x, 14px);
+  // 10px above and below the two lines (40px), 촘촘 8px around the star (28px) (#122 mock).
+  min-height: 60px;
+  padding: 10px var(--row-x, 14px);
   box-sizing: border-box;
   cursor: pointer;
   position: relative;
@@ -162,6 +163,8 @@ $accent-hover: #7aa5ff;
     .when { display: block; font-size: 13px; line-height: 20px; color: var(--secondary); }
     .left { display: block; font-size: 12px; line-height: 18px; margin-top: 2px; color: var(--muted); }
     .when.over { color: var(--danger); }
+    // A period that is on now (#122): the blue of the panel's day list.
+    .when.run { color: #8fb0f0; }
     .left.over { color: #cf7a81; }
     // A period not started yet (#109).
     .left.soon { color: #a9c3ff; }
@@ -190,7 +193,7 @@ $accent-hover: #7aa5ff;
   }
 
   // 촘촘 (한 줄): no meta line, the category dot before the title.
-  &.compact { min-height: 44px; }
+  &.compact { min-height: 44px; padding-top: 8px; padding-bottom: 8px; }
   &.compact .meta { display: none; }
   &.compact .ic-cat { display: inline-block; }
   &.compact .rcol .left { display: none; }

@@ -71,26 +71,38 @@ test("matches are split case-insensitively and memo snippets centre on the match
   expect(memoSnippet("앞부분이 아주 길게 이어지는 메모에서 리뷰 받은 내용을 정리", "리뷰", 6)).toBe("… 메모에서 리뷰 받은 내용…");
 });
 
-test("a period that has started stays in 오늘 until it ends (#109)", () => {
-  const span = (title, startDays, endDays, extra = {}) => {
-    const due = on(WED, endDays, 23, 59);
-    return task(title, due, { startOffset: due.getTime() - on(WED, startDays, 0, 0).getTime(), ...extra });
-  };
+const span = (title, startDays, endDays, extra = {}) => {
+  const due = on(WED, endDays, 23, 59);
+  return task(title, due, { startOffset: due.getTime() - on(WED, startDays, 0, 0).getTime(), ...extra });
+};
+
+test("a period is in the group of its start until it starts, then in 오늘, the soonest end first (#109, #122)", () => {
   const tasks = [
     span("running", -1, 2), span("long", -15, 10), span("later", 2, 4), span("starts today", 0, 9),
     span("ended", -5, -1), task("due", on(WED, 2)),
   ];
   expect(ids(listSections(tasks, { now: WED, weekStart: 0 }))).toEqual([
-    ["over", ["ended"]], ["today", ["long", "running", "starts today"]], ["week", ["due"]], ["next", ["later"]],
+    ["over", ["ended"]], ["today", ["running", "starts today", "long"]], ["week", ["later", "due"]],
   ]);
 });
 
-test("기한 순: a period sorts by its start, not its end; groups stay by the end (#113)", () => {
+test("진행 중인 할 일: in the group of the end, or in a group of its own above 오늘 (#122)", () => {
+  const tasks = [span("long", -15, 10), span("short", -1, 2), span("ends today", -2, 0), task("due", on(WED, 0, 18)), task("late", on(WED, -1)), span("done", -1, 1, { done: true })];
+  const at = (runningPlace, extra) => ids(listSections(tasks, { now: WED, weekStart: 0, hideDone: true, runningPlace, ...extra }));
+  expect(at("today")).toEqual([["over", ["late"]], ["today", ["due", "ends today", "short", "long"]]]);
+  expect(at("end")).toEqual([["over", ["late"]], ["today", ["due", "ends today"]], ["week", ["short"]], ["next", ["long"]]]);
+  expect(at("apart")).toEqual([["over", ["late"]], ["running", ["ends today", "short", "long"]], ["today", ["due"]]]);
+  expect(listSections(tasks, { now: WED, runningPlace: "apart" })[1].name).toBe("진행 중");
+  // One box: only the order, whatever the place.
+  expect(at("apart", { group: "none" })).toEqual([["todo", ["late", "due", "ends today", "short", "long"]]]);
+});
+
+test("기한 순: a period sorts by its start until it starts, by its end from then on (#113, #122)", () => {
   const a = task("A only end", on(WED, 5, 23, 59));
   const b = task("B period", on(WED, 7, 23, 59), { startOffset: on(WED, 7, 23, 59) - on(WED, 3, 0, 0) });
   expect(ids(listSections([a, b], { now: WED, group: "none" }))).toEqual([["todo", ["B period", "A only end"]]]);
-  expect(ids(listSections([a, b], { now: WED }))).toEqual([["next", ["B period", "A only end"]]]);
-  expect(searchSections([a, b], "o").title.map((t) => t.title)).toEqual(["B period", "A only end"]);
+  expect(ids(listSections([a, b], { now: WED }))).toEqual([["week", ["B period"]], ["next", ["A only end"]]]);
+  expect(ids(listSections([a, b], { now: on(WED, 3, 0, 0), group: "none" }))).toEqual([["todo", ["A only end", "B period"]]]);
   // Without a period, the due as before.
   expect([task("late", on(WED, 2)), task("early", on(WED, 1))].sort(taskSorter("due")).map((t) => t.title)).toEqual(["early", "late"]);
 });

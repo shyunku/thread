@@ -69,6 +69,9 @@
     &:hover .tl-tog { background: var(--raise); color: var(--text); }
     &.over { color: var(--danger); }
     &.over .tl-c { background: #3a2226; color: var(--danger); }
+    // 진행 중 in the blue of a running period's time (#122).
+    &.running { color: #8fb0f0; }
+    &.running .tl-c { background: #243150; color: #8fb0f0; }
   }
   .tl-box { border-radius: 10px; background: var(--surface); overflow: hidden; }
   .tl-more {

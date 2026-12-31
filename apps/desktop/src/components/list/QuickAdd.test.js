@@ -38,6 +38,10 @@ test("defaults follow the screen", () => {
   expect(quickAddDefaults({ menuType: "diary", category: diary, secretUnlocked: true }).categoryIds).toEqual(["diary"]);
   // Calendar / timeline: the picked day, also over 오늘's today.
   const picked = new Date(2026, 9, 30, 8);
+  // 진행 중: a period over today, so the new task is in it; another picked day as it is (#122).
+  const start = new Date(2026, 9, 21).getTime();
+  expect(quickAddDefaults({ menuType: TODO_MENU_TYPE.RUNNING, now: NOW })).toMatchObject({ due: endOf(NOW), start });
+  expect(quickAddDefaults({ menuType: TODO_MENU_TYPE.RUNNING, day: picked, now: NOW })).toMatchObject({ due: endOf(picked), start: null });
   expect(quickAddDefaults({ menuType: TODO_MENU_TYPE.TODAY, day: picked, now: NOW }).due).toBe(endOf(picked));
 });
 

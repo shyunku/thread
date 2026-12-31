@@ -33,6 +33,18 @@ test("년 월 일, 기간 줄여 쓰기 and the picker's own 12h / 24h (#113)", 
     .toMatchObject({ dateSep: "ymd", dateCompact: false, pickerTimeFormat: "24" });
 });
 
+test("진행 중인 할 일 is 오늘에 보이기 unless one of the other two is picked (#122)", () => {
+  expect(fresh().runningPlace).toBe("today");
+  const next = prefsReducer(fresh(), setPrefs({ runningPlace: "apart" }));
+  expect(next.runningPlace).toBe("apart");
+  expect(prefsReducer(next, setPrefs({ runningPlace: "tomorrow" })).runningPlace).toBe("apart");
+  expect(prefsReducer(next, setPrefs({ runningPlace: "end" })).runningPlace).toBe("end");
+  // Saved before #122: the default.
+  expect(migratePrefs({ group: "none" })).toMatchObject({ group: "none", runningPlace: "today" });
+  expect(migratePrefs({ runningPlace: "end" }).runningPlace).toBe("end");
+  expect(prefsSelector({ prefs: { group: "date" } }).runningPlace).toBe("today");
+});
+
 test("list view options have defaults and accept only their own values", () => {
   const initial = fresh();
   expect(initial).toMatchObject({ group: "date", noneTop: false, sort: "due", density: "normal", hideDone: false, agentChangesOnly: false, groupClosed: { done: true } });

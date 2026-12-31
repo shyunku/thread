@@ -40,7 +40,7 @@ describe("date groups", () => {
   };
 
   test("ids are in display order and include 완료됨", () => {
-    expect(DATE_GROUP_IDS).toEqual(["over", "today", "tomorrow", "week", "next", "later", "none", "done"]);
+    expect(DATE_GROUP_IDS).toEqual(["over", "running", "today", "tomorrow", "week", "next", "later", "none", "done"]);
   });
 
   test("no due is 기한 없음; earlier today is still 오늘", () => {

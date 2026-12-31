@@ -1,7 +1,7 @@
 import Task from "../objects/Task";
 import {
-  alertName, alertsLabel, DEFAULT_ALERT_SETTINGS, hasStartTime, isMultiDayPeriod, normalAlertSettings, periodCoversDay,
-  periodOffset, periodStartedBy, periodStatus, startMinute, taskAlerts, taskPeriod, taskStart,
+  alertName, alertsLabel, countedTime, DEFAULT_ALERT_SETTINGS, hasStartTime, isMultiDayPeriod, normalAlertSettings, periodCoversDay,
+  periodOffset, periodRunning, periodStatus, startMinute, taskAlerts, taskPeriod, taskStart,
 } from "./taskPeriod";
 
 // Synthetic times around the mock's now, Tue 2026-11-10 13:20 (local).
@@ -105,12 +105,16 @@ describe("periods", () => {
     expect(periodCoversDay(wrap, new Date(2027, 0, 1).getTime())).toBe(true);
   });
 
-  test("started by today and not over (shown in 오늘)", () => {
-    expect(periodStartedBy(period(day0(11, 9), at(11, 12)), NOW)).toBe(true);
-    expect(periodStartedBy(period(at(11, 10, 18, 0), at(11, 12)), NOW)).toBe(true);
-    expect(periodStartedBy(period(day0(11, 11), at(11, 12)), NOW)).toBe(false);
-    expect(periodStartedBy(period(day0(11, 5), at(11, 9, 12, 0)), NOW)).toBe(false);
-    expect(periodStartedBy(row({ due_date: at(11, 12) }), NOW)).toBe(false);
+  test("running now; a period counts by its start until it starts, then by its end (#122)", () => {
+    const on = period(day0(11, 9), at(11, 12)), later = period(at(11, 10, 18, 0), at(11, 12)), over = period(day0(11, 5), at(11, 9, 12, 0));
+    expect([on, later, over, row({ due_date: at(11, 12) }), row({})].map((t) => periodRunning(t, NOW))).toEqual([true, false, false, false, false]);
+    expect([on, later, over].map((t) => countedTime(t, NOW))).toEqual([at(11, 12), at(11, 10, 18, 0), at(11, 9, 12, 0)]);
+    // The minute it starts and the end itself are on.
+    const s = at(11, 10, 18, 0);
+    expect([s - 1, s, at(11, 12), at(11, 12) + 1].map((now) => periodRunning(later, now))).toEqual([false, true, true, false]);
+    expect([s - 1, s].map((now) => countedTime(later, now))).toEqual([s, at(11, 12)]);
+    expect(countedTime(row({ due_date: at(11, 12) }), NOW)).toBe(at(11, 12));
+    expect(countedTime(row({}), NOW)).toBeNull();
   });
 });
 

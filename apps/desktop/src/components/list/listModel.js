@@ -1,8 +1,7 @@
 // The list's sections (#102 mock listBody / groupsNow): date groups or one 해야 할 일 box, then
 // 완료됨, and the search sections. Pure functions; tasks are renderer Task objects.
 import { DATE_GROUPS, dateGroupOf } from "utils/dateGroups";
-import { periodStartedBy, sortTime } from "utils/taskPeriod";
-import { dueMs } from "utils/timeDisplay";
+import { countedTime, periodRunning } from "utils/taskPeriod";
 
 const DONE = DATE_GROUPS.find((g) => g.id === "done");
 const OPEN_GROUPS = DATE_GROUPS.filter((g) => g.id !== "done");
@@ -23,12 +22,13 @@ export function storedOrder(taskMap) {
   return ordered;
 }
 
-// 기한 순: due ascending (a period by its start, #113), no due last (first with noneTop). 생성일
-// 순: newest first. Ties keep the stored order (Array.prototype.sort is stable).
-export function taskSorter(sort = "due", noneTop = false) {
+// 기한 순: due ascending (a period by its start until it starts, then by its end, #122), no due last
+// (first with noneTop). 생성일 순: newest first. Ties keep the stored order (Array.prototype.sort is
+// stable).
+export function taskSorter(sort = "due", noneTop = false, now = Date.now()) {
   if (sort === "created") return (a, b) => time(b.createdAt) - time(a.createdAt);
   return (a, b) => {
-    const x = sortTime(a), y = sortTime(b);
+    const x = countedTime(a, now), y = countedTime(b, now);
     if (x === null && y === null) return 0;
     if (x === null) return noneTop ? -1 : 1;
     if (y === null) return noneTop ? 1 : -1;
@@ -40,18 +40,21 @@ export function taskSorter(sort = "due", noneTop = false) {
 const doneSorter = (a, b) => time(b.doneAt) - time(a.doneAt);
 
 // [{ id, name, tasks, over }] in display order. Empty groups are left out; 완료됨 holds every done
-// task (left out with hideDone). A period that has started stays in 오늘 until it ends (#109).
-export function listSections(tasks, { now = Date.now(), weekStart = 0, group = "date", noneTop = false, sort = "due", hideDone = false } = {}) {
+// task (left out with hideDone). A period is in the group of its start until it starts; while it is
+// on, runningPlace says where (#122): 오늘 ("today"), the group of its end ("end") or 진행 중 above
+// 오늘 ("apart").
+export function listSections(tasks, { now = Date.now(), weekStart = 0, group = "date", noneTop = false, sort = "due", hideDone = false, runningPlace = "today" } = {}) {
   const open = tasks.filter((t) => !t.done);
   const done = tasks.filter((t) => t.done);
-  const sorter = taskSorter(sort, noneTop);
+  const sorter = taskSorter(sort, noneTop, now);
   const sections = [];
   if (group === "none") {
     if (open.length) sections.push({ id: "todo", name: "해야 할 일", tasks: [...open].sort(sorter) });
   } else {
     const byGroup = {};
     for (const t of open) {
-      const id = periodStartedBy(t, now) ? "today" : dateGroupOf(dueMs(t.dueDate), now, weekStart);
+      const id = runningPlace !== "end" && periodRunning(t, now) ? (runningPlace === "apart" ? "running" : "today")
+        : dateGroupOf(countedTime(t, now), now, weekStart);
       (byGroup[id] = byGroup[id] || []).push(t);
     }
     const order = noneTop ? [OPEN_GROUPS[OPEN_GROUPS.length - 1], ...OPEN_GROUPS.slice(0, -1)] : OPEN_GROUPS;

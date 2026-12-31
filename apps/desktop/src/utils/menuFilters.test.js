@@ -1,4 +1,4 @@
-import { TODO_MENU_TYPE, inMenu, isSecretTask, sidebarCounts } from "./menuFilters";
+import { TODO_MENU_ORDER, TODO_MENU_TYPE, inMenu, isSecretTask, isTimedMenu, sidebarCounts } from "./menuFilters";
 import { contrastRatio, hexToHsv, hsvToHex, isLowContrast, nextPaletteColor, normalizeHex } from "./categoryColors";
 
 const NOW = new Date(2026, 9, 21, 14, 30).getTime();
@@ -62,6 +62,22 @@ test("오늘 also takes a period that has started and not ended (#109)", () => {
   expect(inMenu(TODO_MENU_TYPE.TODAY, period(0, 3), NOW)).toBe(true); // starts later today
   expect(inMenu(TODO_MENU_TYPE.TODAY, period(-1, 3), day(4).getTime())).toBe(true); // over: overdue anyway
   expect(sidebarCounts({ a: period(-1, 3), b: period(1, 3) }, {}, { now: NOW }).counts[TODO_MENU_TYPE.TODAY]).toBe(1);
+});
+
+test("진행 중 takes the periods on now; 오늘 follows 진행 중인 할 일, 다음 7일 the start of what has not begun (#122)", () => {
+  const period = (startDays, endDays, extra) => { const due = day(endDays, 18); return t(due, { startOffset: due.getTime() - day(startDays, 9).getTime(), ...extra }); };
+  const { RUNNING, TODAY, NEXT_7_DAYS } = TODO_MENU_TYPE;
+  const on = period(-1, 9), endsToday = period(-1, 0), later = period(3, 20), over = period(-4, -1), done = period(-1, 9, { done: true }), due = t(day(0, 18));
+  const all = [on, endsToday, later, over, done, due];
+  const menu = (id, place) => all.map((task) => inMenu(id, task, NOW, place));
+  for (const place of ["today", "end", "apart"]) expect(menu(RUNNING, place)).toEqual([true, true, false, false, false, false]);
+  expect(menu(TODAY, "today")).toEqual([true, true, false, true, false, true]);
+  // Under the other two only what ends today.
+  for (const place of ["end", "apart"]) expect(menu(TODAY, place)).toEqual([false, true, false, true, false, true]);
+  expect(menu(NEXT_7_DAYS)).toEqual([false, true, true, true, false, true]);
+  const { counts } = sidebarCounts(Object.assign({}, all), {}, { now: NOW, runningPlace: "end" });
+  expect([counts[RUNNING], counts[TODAY], counts[NEXT_7_DAYS]]).toEqual([2, 3, 4]);
+  expect(TODO_MENU_ORDER.filter(isTimedMenu)).toEqual([RUNNING, TODAY, NEXT_7_DAYS]);
 });
 
 test("a running period completed early leaves 오늘 (#109 review)", () => {
