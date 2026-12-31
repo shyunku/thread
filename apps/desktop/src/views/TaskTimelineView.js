@@ -33,13 +33,13 @@ export const AXIS_HEIGHT = 47;
 export const ROW = 36;
 export const GAP = 9;
 export const NAME_PAD = 9;
-// The narrowest a period's bar gets, and a due's short bar.
-export const BAR_MIN = 9;
-export const TAIL_MIN = 20;
+// The narrowest a bar gets, a period's or a due's (#122: thin, so a short one does not look like
+// days when zoomed out).
+export const BAR_MIN = 6;
 // The repeat mark (12px) and the "하루" chip (11px, 4px each side) after the name, 4px apart.
 const ICON = 12, CHIP_PAD = 4, NAME_GAP = 4;
-// Zoom limits in px per hour: about 6 weeks … under 2 hours across a 765px plot.
-export const MIN_PPH = 0.75;
+// Zoom limits in px per hour: 4 weeks (#122) … under 2 hours across a 765px plot.
+export const MIN_PPH = 765 / (28 * 24);
 export const MAX_PPH = 400;
 // A task without a category.
 const PLAIN_COLOR = "#7f8a9c";
@@ -75,7 +75,7 @@ export function textMeasure() {
 
 // How a task is drawn (mock geom): a period from its start to its end; a due without a time (the
 // date only) as a soft bar over its day; a due with a time as a period (#115) from an hour before
-// it (due: at least TAIL_MIN wide). null without a due.
+// it (due). null without a due.
 export function barOf(task) {
   const due = dueMs(task?.dueDate);
   if (due === null) return null;
@@ -169,28 +169,40 @@ export function timelineLayout(items, { flow = "stair", width, height }) {
 }
 
 // Where an item goes in a frame (mock itemHtml): `x` maps a time to the plot, `width` is the
-// plot's and `next` the x where the next item on the lane starts (a name outside stops 8px before
-// it). The bar: left, width, clipL / clipR (cut by the plot's edge, square there), inner (the name
-// inside), glyph (◂ before an inner name cut on the left); label: the name outside, GAP after the
-// bar or, without room there, GAP before it (before), or null. null when it is off the plot. A bar
-// at the right edge keeps its name inside while more than 22px of it shows; less puts the name in
-// front of it. A due's bar is TAIL_MIN wide at least, back from the due.
-export function itemFrame(item, x, width, next = Infinity) {
+// plot's, `next` the x where the next item on the lane starts and `prev` the x where what is drawn
+// before it ends (a name outside stays 8px from both). The bar: left, width, clipL / clipR (cut by
+// the plot's edge, square there), inner (the name inside), glyph (◂ before an inner name cut on the
+// left); label: the name outside, GAP after the bar or, without room there, GAP before it (before);
+// without room on both sides it is cut on the roomier one (#122), and null under 26px. null when it
+// is off the plot. A bar at the right edge keeps its name inside while more than 22px of it shows;
+// less puts the name in front of it.
+export function itemFrame(item, x, width, next = Infinity, prev = -Infinity) {
   const { g, labelW } = item;
   const roomR = Math.min(width - 6, next - 8);
   const label = (left, maxWidth = roomR - left, before = false) => (maxWidth < 26 ? null : { left, maxWidth, before });
-  const R = x(g.b), L = g.due ? Math.min(x(g.a), R - TAIL_MIN) : x(g.a);
+  const R = x(g.b), L = g.due ? Math.min(x(g.a), R - BAR_MIN) : x(g.a);
   if (R < 0 || L > width + 2) return null;
   const left = Math.max(L, -1), right = Math.min(Math.max(R, L + BAR_MIN), width + 1);
   const clipL = L < -1, clipR = R > width + 1;
   const shown = Math.min(right, width) - Math.max(left, 0), need = labelW + 2 * NAME_PAD + (clipL ? 12 : 0);
   let inner = false, out = null;
   if (need <= shown || (right >= width - 30 && shown > 22)) inner = true;
-  else if (shown >= 4) {
-    const lw = labelW + 4;
-    out = right + GAP + lw > roomR && left - GAP - lw > 6 ? label(left - GAP - lw, lw, true) : label(right + GAP);
+  else if (shown >= 2) {
+    const lw = labelW + 4, after = roomR - right - GAP, before = left - GAP - Math.max(6, prev + 8);
+    if (after >= lw || (before < lw && after >= before)) out = label(right + GAP);
+    else out = label(left - GAP - Math.min(lw, before), Math.min(lw, before), true);
   }
   return { left, width: right - left, clipL, clipR, inner, glyph: inner && clipL, label: out };
+}
+
+// The frames of a lane's items (null for one off the plot), each clear of the one before it.
+export function rowFrames(items, x, width) {
+  let prev = -Infinity;
+  return items.map((item, k) => {
+    const f = itemFrame(item, x, width, items[k + 1] ? x(items[k + 1].g.a) : Infinity, prev);
+    if (f) prev = Math.max(prev, f.left + f.width, f.label && !f.label.before ? f.label.left + Math.min(item.labelW + 4, f.label.maxWidth) : -Infinity);
+    return f;
+  });
 }
 
 // A bar's look (#118, mock paint): a soft fill in the category colour and a 1px line in one colour
@@ -810,11 +822,7 @@ const Waterfall = memo(function Waterfall({ apiRef, tasks, flow, colorOf, today,
               if (row.y + ROW < v.y - 2 || row.y > v.y + H + 2) return null;
               return (
                 <div key={row.key} className={"wf-row" + (row.items.some((item) => item.id === selectedId) ? " sel" : "")} style={{ top: row.y, height: ROW }}>
-                  {row.items.map((item, k) => {
-                    const next = row.items[k + 1];
-                    const f = itemFrame(item, x, W, next ? x(next.g.a) : Infinity);
-                    return f && drawItem(item, f);
-                  })}
+                  {rowFrames(row.items, x, W).map((f, k) => f && drawItem(row.items[k], f))}
                 </div>
               );
             })}

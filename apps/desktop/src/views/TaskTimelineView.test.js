@@ -6,7 +6,7 @@ import { PickedDayContext, startOfDay } from "components/panel/pickedDay";
 import { TaskSelectionContext } from "components/list/taskSelection";
 import prefsReducer, { setPrefs } from "store/prefsSlice";
 import TaskTimelineView, {
-  AXIS_HEIGHT, BAR_MIN, GAP, ROW, TAIL_MIN, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, gridLines, headerCentered, itemFrame, spanName,
+  AXIS_HEIGHT, BAR_MIN, GAP, MIN_PPH, ROW, axisMarks, barOf, barPaint, chartItem, defaultView, fillLanes, gridLines, headerCentered, itemFrame, rowFrames, spanName,
   stairCount, stairLanes, taskTip, timelineLayout, todayColumn, viewHead,
 } from "./TaskTimelineView";
 
@@ -144,8 +144,32 @@ describe("a bar in a frame", () => {
     expect(itemFrame(bar(-500, 1500), x, 800)).toMatchObject({ clipL: true, clipR: true });
     expect(itemFrame(bar(900, 950), x, 800)).toBeNull();
     expect(itemFrame(bar(-200, -10), x, 800)).toBeNull();
-    // A bar narrower than 4px in view leaves its name out.
-    expect(itemFrame(bar(-200, 2), x, 800)).toMatchObject({ inner: false, label: null });
+    // A bar with less than 2px in view leaves its name out.
+    expect(itemFrame(bar(-200, 1), x, 800)).toMatchObject({ inner: false, label: null });
+    expect(itemFrame(bar(-200, 2), x, 800)).toMatchObject({ inner: false, label: { left: 11, before: false } });
+  });
+
+  test("#122 short bars are 6px; a name has the room its lane leaves, on the side with more, and none under 26px", () => {
+    expect(itemFrame(bar(400, 401), x, 800)).toMatchObject({ left: 400, width: 6, label: { left: 415 } });
+    // Next to both neighbours: 40px after it, 20px before it, so it is cut after it.
+    expect(itemFrame(bar(100, 110), x, 800, 167, 63)).toMatchObject({ label: { left: 119, maxWidth: 40, before: false } });
+    // More room before it: cut there, 8px after the neighbour.
+    expect(itemFrame(bar(100, 110), x, 800, 140, 43)).toMatchObject({ label: { left: 51, maxWidth: 40, before: true } });
+    expect(itemFrame(bar(100, 110), x, 800, 140, 75)).toMatchObject({ label: null });
+  });
+
+  test("#122 a lane's names never run into each other's bars or names", () => {
+    // Four items close together, as when zoomed out.
+    const items = [due(100, 102, 80), bar(150, 160, 120), due(230, 232, 60), bar(238, 500, 40), bar(520, 526, 90)];
+    const frames = rowFrames(items, x, 600);
+    const boxes = frames.flatMap((f, k) => [
+      [f.left, f.left + f.width],
+      ...(f.label ? [[f.label.left, f.label.left + Math.min(items[k].labelW + 4, f.label.maxWidth)]] : []),
+    ]).sort((a, b) => a[0] - b[0]);
+    for (let k = 1; k < boxes.length; k++) expect(boxes[k][0]).toBeGreaterThanOrEqual(boxes[k - 1][1]);
+    expect(frames.filter((f) => f.label || f.inner).length).toBeGreaterThan(2);
+    // Off the plot: null, and it takes no room.
+    expect(rowFrames([bar(-50, -10), bar(20, 30)], x, 600)[0]).toBeNull();
   });
 
   test("#115 a bar cut by the right edge keeps its name inside with more than 22px shown, else has it in front", () => {
@@ -153,9 +177,9 @@ describe("a bar in a frame", () => {
     expect(itemFrame(bar(790, 900), x, 800)).toEqual({ left: 790, width: 11, clipL: false, clipR: true, inner: false, glyph: false, label: { left: 727, maxWidth: 54, before: true } });
   });
 
-  test("#115 a due: a period bar ending at it (20px at least), its name inside, after it or, at the right edge, before it", () => {
+  test("#115 a due: a period bar ending at it (6px at least), its name inside, after it or, at the right edge, before it", () => {
     expect(itemFrame(due(340, 400), x, 800)).toEqual({ left: 340, width: 60, clipL: false, clipR: false, inner: false, glyph: false, label: { left: 409, maxWidth: 385, before: false } });
-    expect(itemFrame(due(395, 400), x, 800)).toMatchObject({ left: 380, width: 20 });
+    expect(itemFrame(due(395, 400), x, 800)).toMatchObject({ left: 394, width: 6 });
     expect(itemFrame(due(700, 760), x, 800)).toMatchObject({ inner: false, label: { left: 637, maxWidth: 54, before: true } });
     // Within 30px of the right edge and more than 22px wide: the name inside (cut), as a period's.
     expect(itemFrame(due(720, 780), x, 800)).toMatchObject({ inner: true, label: null });
@@ -163,7 +187,7 @@ describe("a bar in a frame", () => {
     expect(itemFrame(due(100, 300), x, 800)).toMatchObject({ left: 100, width: 200, inner: true, label: null });
     // Mostly cut by the right edge: the name in front of it.
     expect(itemFrame(due(785, 845), x, 800)).toMatchObject({ left: 785, width: 16, clipR: true, inner: false, label: { left: 722, maxWidth: 54, before: true } });
-    expect(itemFrame(due(800, 815), x, 800)).toMatchObject({ left: 795, width: 6, label: { left: 732, before: true } });
+    expect(itemFrame(due(795, 815), x, 800)).toMatchObject({ left: 795, width: 6, clipR: true, label: { left: 732, before: true } });
     expect(itemFrame(due(-80, -1), x, 800)).toBeNull();
   });
 
@@ -306,9 +330,9 @@ describe("the view", () => {
     expect(bar("p").style.width).toBe("165px");
     expect(bar("p")).toHaveTextContent("학회");
     expect(bar("p").style.boxShadow).toBe("inset 0 0 0 1px #4fc3d999");
-    // A due: a period's bar (the same line, 4px corners) 20px back from it, its name after it.
+    // A due: a period's bar (the same line, 4px corners) 6px back from it, its name after it.
     expect(bar("d")).toHaveClass("wf-bar", "due", "bare");
-    expect([bar("d").style.left, bar("d").style.width]).toEqual(["180px", "20px"]);
+    expect([bar("d").style.left, bar("d").style.width]).toEqual(["194px", "6px"]);
     expect(bar("d").style.boxShadow).toBe("inset 0 0 0 1px #7f8a9c99");
     expect(label("d").style.left).toBe("209px");
     expect(label("d").querySelector(".wf-t")).toHaveClass("imp");
@@ -324,7 +348,9 @@ describe("the view", () => {
   });
 
   test("#114 sizes: 36px lanes, a 12px repeat mark; #115 today's column under the bars and its edges over them", () => {
-    expect([ROW, GAP, BAR_MIN, TAIL_MIN]).toEqual([36, 9, 9, 20]);
+    expect([ROW, GAP, BAR_MIN]).toEqual([36, 9, 6]);
+    // #122: zoomed out as far as it goes, a 765px plot shows 4 weeks.
+    expect(765 / MIN_PPH / 24).toBeCloseTo(28);
     setup({ filteredTaskMap: { ...tasks(), r: task("r", "분리수거", endOf(1), { repeatPeriod: "week" }) }, categories });
     const rows = [...document.querySelectorAll(".wf-row")];
     expect(rows.length).toBeGreaterThan(2);
