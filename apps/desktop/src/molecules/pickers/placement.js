@@ -24,8 +24,10 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 // flip: false keeps a "bottom" popup from flipping above its anchor (Popover passes it once the
 // first placement chose below, so paging a month or filtering a list does not make it jump to
 // the other side); when it does not fit below it moves up into the window instead.
+// cover: false keeps a "bottom" popup under its anchor, with a scroll, instead of moving it up over
+// it (a button that also closes the popup, #122), unless under 160px are left there.
 // Returns { left, top, maxHeight, flipped } where maxHeight is null when the popup fits.
-export function placePopover({ anchor, size, view, placement = "bottom-start", gap = 6, margin = POPUP_MARGIN, offset, flip = true }) {
+export function placePopover({ anchor, size, view, placement = "bottom-start", gap = 6, margin = POPUP_MARGIN, offset, flip = true, cover = true }) {
   const dx = offset?.x || 0, dy = offset?.y || 0;
   const a = { left: anchor.left + dx, right: anchor.right + dx, top: anchor.top + dy, bottom: anchor.bottom + dy };
   const [side, align = "start"] = placement.split("-");
@@ -45,7 +47,10 @@ export function placePopover({ anchor, size, view, placement = "bottom-start", g
     top = a.bottom + gap;
     if (top + height > view.height - margin) {
       const above = a.top - gap - height;
-      if (flip && above >= margin) { top = above; flipped = true; } else top = view.height - margin - height;
+      const below = view.height - margin - top;
+      if (flip && above >= margin) { top = above; flipped = true; }
+      else if (!cover && below >= 160) { height = below; maxHeight = below; }
+      else top = view.height - margin - height;
     }
   } else {
     top = a.top;

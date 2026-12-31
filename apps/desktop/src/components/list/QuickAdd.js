@@ -22,9 +22,8 @@ import { dueMs, formatDueChip } from "utils/timeDisplay";
 import { useDateFormat, useTimeFormat } from "utils/timeFormat";
 
 // What the chips start with, from the screen (#102): 오늘 and 다음 7일 → today; 진행 중 → a period
-// over today, so the new task is on it (#122); calendar /
-// timeline → the picked day (`day`); a category screen → that category (a secret one only while
-// unlocked); 중요 → starred, unless the star cannot be stored yet (canStar false: no sync
+// over today, so the new task is on it (#122); calendar / timeline → the picked day (`day`); a
+// category screen → that category (a secret one only while unlocked); 중요 → starred, unless the star cannot be stored yet (canStar false: no sync
 // status yet). A day means its end (no time). No period to start with elsewhere (start, #109).
 export function quickAddDefaults({ menuType, category, secretUnlocked = false, day = null, now = Date.now(), canStar = true } = {}) {
   const picked = day !== null && day !== undefined ? endOfDay(day) : null;
@@ -610,8 +609,13 @@ export default function QuickAdd({ defaults, contextKey, categories = [], onAdd,
           value={repeat}
           base={due}
           timeFormat={tf}
-          // A repeat needs a due: without a date, today's end of day becomes it.
-          onSelect={(period) => setDraft((d) => ({ ...d, repeat: period, due: period && dueMs(d.due) === null ? endOfDay(Date.now()) : d.due }))}
+          // A repeat needs a due: without a date, today's end of day becomes it, with the start this
+          // screen gives today (진행 중, #122).
+          onSelect={(period) => setDraft((d) => {
+            if (!period || dueMs(d.due) !== null) return { ...d, repeat: period };
+            const today = endOfDay(Date.now());
+            return { ...d, repeat: period, due: today, start: defaults.due === today ? defaults.start : null };
+          })}
           onClose={close}
         />
       )}

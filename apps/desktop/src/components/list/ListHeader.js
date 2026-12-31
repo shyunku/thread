@@ -13,7 +13,8 @@ export const VIEWS = [
 ];
 
 // The view options (#102 mock viewMenu), all remembered per device (prefs). It stays open while
-// options change; Esc, a press outside or the button close it. A rule and a bold head mark each
+// options change; Esc, a press outside or the button close it (so it never covers the button: a low
+// window gives it a scroll). A rule and a bold head mark each
 // group (#111).
 const SECTIONS = [
   { head: "묶기", key: "group", items: [["date", "날짜별"], ["none", "묶지 않기 (기한 순)"]] },
@@ -46,6 +47,7 @@ export function ViewMenu({ anchor, ignore, prefs, onPref, onClose, view }) {
       anchor={anchor}
       placement="bottom-end"
       gap={4}
+      cover={false}
       ignoreOutside={ignore}
       className="tp-menu tc-viewmenu"
       role="menu"

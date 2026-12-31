@@ -97,6 +97,16 @@ test("a repeat chosen without a date makes today's end of day the due", () => {
   expect(onAdd.mock.calls[0][0].toEntity()).toMatchObject({ due_date: endOf(NOW), repeat_period: "month", repeat_start_at: endOf(NOW) });
 });
 
+test("진행 중: a repeat chosen after the date was cleared brings the period back, so the task is in the menu (#122)", () => {
+  const { onAdd, input } = setup(quickAddDefaults({ menuType: TODO_MENU_TYPE.RUNNING }));
+  fireEvent.click(screen.getByRole("button", { name: "날짜 빼기" }));
+  fireEvent.click(screen.getByRole("button", { name: "반복 정하기" }));
+  fireEvent.click(screen.getByRole("radio", { name: /매월 21일/ }));
+  type(input, "관리비");
+  const entity = onAdd.mock.calls[0][0].toEntity();
+  expect(entity).toMatchObject({ due_date: endOf(NOW), start_offset: endOf(NOW) - new Date(2026, 9, 21).getTime(), repeat_period: "month" });
+});
+
 test("categories: several at once from the picker", () => {
   const { onAdd, input } = setup(quickAddDefaults({ menuType: TODO_MENU_TYPE.ALL }));
   fireEvent.click(screen.getByRole("button", { name: "카테고리 고르기" }));

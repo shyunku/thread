@@ -66,7 +66,8 @@ const categoryOf = (row) => ({
   ...(isSecret(row) ? { secret: true } : {}),
 });
 
-// The lists of the app's side bar (apps/desktop menuFilters.js inMenu, isOverdue).
+// The lists of the app's side bar (apps/desktop menuFilters.js inMenu, isOverdue). today has every
+// running period, the app's default; its view option 진행 중인 할 일 (#122) is not known here.
 const IN_VIEW = {
   all: () => true,
   today: (f, now) => !!f.due_date && (dayDifference(f.due_date, now) <= 0 ||

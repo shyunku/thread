@@ -324,7 +324,7 @@ test("the descriptions say what an AI app cannot see from the answers", () => {
   assert.match(update.inputSchema.properties.tasks.items.properties.title.description, /cut at 200 characters.*get_task/);
   assert.match(remove.description, /repeating task goes with all its later rounds/);
   // What a model that knew only these texts had to guess (blind trial, #117.3).
-  assert.match(list.description, /"next_7_days" is what is due today or in the 6 days after, with everything overdue before it/);
+  assert.match(list.description, /"next_7_days" is what is due today or in the 6 days after, with everything overdue before it, and periods that start in those days/);
   assert.match(list.description, /one row with its current round; each finished round is a done task/);
   assert.match(update.description, /More than 20 take several calls.*its own change_id/);
   assert.match(update.description, /only the current round, add a one-time copy .* date of its next round/);

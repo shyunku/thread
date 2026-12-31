@@ -68,6 +68,11 @@ test("flip: false never flips above; a popup that does not fit below moves up wh
   expect(tight).toEqual({ left: 100, top: 192, maxHeight: null, flipped: false });
   // Only taller than the window: capped, 8px from both edges.
   expect(placePopover({ anchor: rect(100, 300), size: { width: 300, height: 900 }, view, flip: false })).toMatchObject({ top: 8, maxHeight: 684 });
+  // cover false: it stays under its anchor with a scroll (#122), unless next to nothing is left there.
+  const under = placePopover({ anchor: rect(100, 100), size: { width: 300, height: 620 }, view, cover: false });
+  expect(under).toMatchObject({ top: 136, maxHeight: 700 - 8 - 136 });
+  expect(placePopover({ anchor: rect(100, 100), size: { width: 300, height: 400 }, view, cover: false })).toMatchObject({ top: 136, maxHeight: null });
+  expect(placePopover({ anchor: rect(100, 600), size: { width: 300, height: 620 }, view, cover: false })).toMatchObject({ top: 72, maxHeight: null });
 });
 
 test("the detail 기한 picker in a short window (mock fitPopups): shifted up over its row, never cut", () => {

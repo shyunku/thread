@@ -46,14 +46,14 @@ export function trapTab(event, root) {
 // Tab stays inside a non-menu popup. Focus moves into it when it opens (autoFocus) and back to
 // the opener (or returnFocus) when it closes.
 export default function Popover({
-  anchor, placement = "bottom-start", gap = 6, offset, className = "", style, children, onClose,
+  anchor, placement = "bottom-start", gap = 6, offset, cover = true, className = "", style, children, onClose,
   autoFocus = true, initialFocus, returnFocus, ignoreOutside, role = "dialog", label,
   onClick, onMouseDown, onContextMenu, onKeyDown, ...rest
 }) {
   const ref = useRef(null);
   const [opener] = useState(() => (typeof document !== "undefined" ? document.activeElement : null));
   const latest = useRef({});
-  latest.current = { anchor, placement, gap, offset };
+  latest.current = { anchor, placement, gap, offset, cover };
   const side = useRef(null); // "bottom" | "top" once a bottom-* popup has been placed
   const menu = role === "menu";
   const anchorEl = isElement(elementOf(anchor)) ? elementOf(anchor) : null;
@@ -69,7 +69,7 @@ export default function Popover({
   const place = () => {
     const el = ref.current;
     if (!el) return;
-    const { anchor: a, placement: wanted, gap: g, offset: o } = latest.current;
+    const { anchor: a, placement: wanted, gap: g, offset: o, cover: c } = latest.current;
     const [first, align = "start"] = wanted.split("-");
     const kept = first === "bottom" && side.current;
     const p = kept === "top" ? `top-${align}` : wanted;
@@ -81,7 +81,7 @@ export default function Popover({
     const width = el.offsetWidth, height = el.offsetHeight;
     const view = { width: window.innerWidth, height: window.innerHeight };
     const rect = anchorRect(a);
-    let pos = placePopover({ anchor: rect, size: { width, height }, view, placement: p, gap: g, offset: o, flip });
+    let pos = placePopover({ anchor: rect, size: { width, height }, view, placement: p, gap: g, offset: o, flip, cover: c });
     if (pos.maxHeight !== null) {
       el.style.maxHeight = `${pos.maxHeight}px`;
       el.style.overflowY = "auto";
@@ -90,7 +90,7 @@ export default function Popover({
       const bar = el.offsetWidth - el.clientWidth - (parseFloat(cs.borderLeftWidth) || 0) - (parseFloat(cs.borderRightWidth) || 0);
       if (bar > 0) {
         el.style.width = `${width + bar}px`;
-        pos = placePopover({ anchor: rect, size: { width: width + bar, height }, view, placement: p, gap: g, offset: o, flip });
+        pos = placePopover({ anchor: rect, size: { width: width + bar, height }, view, placement: p, gap: g, offset: o, flip, cover: c });
       }
     }
     if (first === "bottom" && !side.current) side.current = pos.flipped ? "top" : "bottom";
